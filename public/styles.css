@@ -132,3 +132,9 @@ footer{max-width:1120px;margin:0 auto;padding:24px 16px 90px;color:var(--muted);
   .lesson-card .row .btn{flex:1 1 140px}
   .big-btn{width:auto}
 }
+.intro-box{background:linear-gradient(160deg,var(--pink-soft),var(--lav-soft));border:1px solid var(--line);border-radius:20px;padding:18px}
+.intro-box .lesson-target{margin-bottom:2px}
+.intro-meaning{font-size:clamp(20px,5vw,26px);font-weight:900;margin:10px 0}
+.intro-example{background:rgba(255,255,255,.75);border-radius:14px;padding:12px 14px;margin:12px 0}
+.intro-example .ko{font-size:18px;margin:4px 0}
+.intro-box .row{margin-top:12px}

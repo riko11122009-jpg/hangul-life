@@ -10,8 +10,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||''};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:''}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; }
@@ -119,7 +119,7 @@ function viewHome(){
 
   <h2>練習メニュー</h2>
   <div class="grid">
-    ${[['lesson','수업','レッスン','10問連続、合間に発音チェックで定着'],['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現']].map(x=>`
+    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現']].map(x=>`
       <article class="card"><div class="scene-head"><div class="scene-icon">${x[1]}</div><div><h3>${x[2]}</h3><p class="muted small" style="margin:0">${x[3]}</p></div></div><p><button class="btn secondary" data-nav="${x[0]}">開く</button></p></article>`).join('')}
   </div>`;
   $('#missionDone')?.addEventListener('click', () => {
@@ -969,88 +969,155 @@ function mountAiPronunciation(area, opts = {}){
   stopBtn.addEventListener('click', ()=>{ if(recorder?.state==='recording') recorder.stop(); });
 }
 const LESSON_LEVELS = ['入門','初級','中級','上級','ミックス'];
-function buildLesson(level){
+const LESSON_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+const lessonItemId = (kind, item) => kind === 'word' ? `w:${item.ko}` : kind === 'grammar' ? `g:${item.pattern}` : `n:${item.expr}`;
+function lessonLevelFromTest(testLevel){
+  if(!testLevel) return '';
+  if(testLevel.includes('TOPIK5-6')) return '上級';
+  if(testLevel.includes('TOPIK3-4')) return '中級';
+  if(testLevel.includes('TOPIK2')) return '初級';
+  return '入門';
+}
+// レッスン生成: 初めて出る項目は必ず紹介カードを先に出し、少し間を置いてから
+// 同じ項目をクイズで出す。既出（seenItemsに記録あり）は紹介を省略して復習問題にし、
+// 7日以上空いた既出は軽い思い出しカードを挟む。新出は1レッスン3つまで。
+function buildLesson(level, opts = {}){
+  const seen = opts.seen || {};
+  const now = opts.now || Date.now();
   const conf = {
-    '入門': {cats:['挨拶・基本','推し活・K-POP'], grammar:['入門'], practice:['入門','推し活','日常']},
-    '初級': {cats:['挨拶・基本','推し活・K-POP','日常','食べ物','旅行'], grammar:['入門','初級（TOPIK1-2）'], practice:['初級','推し活','日常','旅行']},
-    '中級': {cats:['日常','食べ物','旅行','感情','学校・仕事','推し活・K-POP'], grammar:['初級（TOPIK1-2）','中級（TOPIK3-4）'], practice:['中級','日常','旅行']},
-    '上級': {cats:['上級表現','感情','学校・仕事'], grammar:['中級（TOPIK3-4）','上級（TOPIK5-6）'], practice:['上級','中級']},
-    'ミックス': {cats:null, grammar:null, practice:null}
-  }[level] || {cats:null, grammar:null, practice:null};
-  const wordPool = conf.cats ? D.words.filter(w=>conf.cats.includes(w.cat)) : [...D.words];
-  const grammarPool = conf.grammar ? D.grammar.filter(g=>conf.grammar.includes(g.level)) : [...D.grammar];
+    '入門': {cats:['挨拶・基本','推し活・K-POP'], grammar:['入門'], nativeLimit:20, practice:['入門','推し活']},
+    '初級': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP'], grammar:['入門','初級（TOPIK1-2）'], nativeLimit:40, practice:['入門','初級','推し活','日常','旅行']},
+    '中級': {cats:['日常','食べ物','旅行','感情','学校・仕事','推し活・K-POP','挨拶・基本'], grammar:['初級（TOPIK1-2）','中級（TOPIK3-4）'], nativeLimit:60, practice:['初級','中級','日常','旅行','推し活']},
+    '上級': {cats:['上級表現','感情','学校・仕事','日常'], grammar:['中級（TOPIK3-4）','上級（TOPIK5-6）'], nativeLimit:60, practice:['中級','上級']},
+    'ミックス': {cats:['挨拶・基本','推し活・K-POP','日常','食べ物','旅行','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], nativeLimit:60, practice:null}
+  }[level] || {cats:['挨拶・基本','推し活・K-POP','日常','食べ物','旅行','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], nativeLimit:60, practice:null};
+  // 学習順序を意識した並び（カテゴリ順→データ順）。新出はこの順に前から取る。
+  const ordered = (pool, rank) => pool.map((item,i)=>({item,i})).sort((a,b)=>rank(a.item)-rank(b.item) || a.i-b.i).map(x=>x.item);
+  const wordPool = ordered(D.words.filter(w=>conf.cats.includes(w.cat)), w=>conf.cats.indexOf(w.cat));
+  const grammarPool = ordered(D.grammar.filter(g=>conf.grammar.includes(g.level)), g=>conf.grammar.indexOf(g.level));
+  const nativePool = D.native.slice(0, conf.nativeLimit);
   const practicePool = conf.practice ? D.practice.filter(p=>conf.practice.includes(p.level)) : [...D.practice];
-  const nativePool = [...D.native];
-  const take = (pool, n, key) => {
-    const seen = new Set(), out = [];
-    for(const item of shuffle(pool)){
-      const k = key(item);
-      if(seen.has(k)) continue;
-      seen.add(k); out.push(item);
-      if(out.length >= n) break;
-    }
-    return out;
+  const seenTs = (kind,item) => seen[lessonItemId(kind,item)] || 0;
+  const split = (kind,pool) => ({
+    fresh: pool.filter(item=>!seenTs(kind,item)),
+    // 復習は久しぶりのもの（古い順）を優先
+    review: pool.filter(item=>seenTs(kind,item)).sort((a,b)=>seenTs(kind,a)-seenTs(kind,b))
+  });
+  const W = split('word', wordPool), G = split('grammar', grammarPool), N = split('native', nativePool);
+  // 新出は3つまで: 単語2つ＋文法かネイティブ表現1つ（レッスンごとに交互）。
+  // 足りない種類はほかの種類で補う。
+  const preferGrammar = (opts.lessonsDone || 0) % 2 === 0;
+  const newItems = [];
+  const addNew = (kind,item) => { if(item && newItems.length < 3 && !newItems.some(x=>x.id===lessonItemId(kind,item))) newItems.push({kind,item,id:lessonItemId(kind,item)}); };
+  addNew('word', W.fresh[0]); addNew('word', W.fresh[1]);
+  if(preferGrammar){ addNew('grammar', G.fresh[0]); addNew('native', N.fresh[0]); }
+  else { addNew('native', N.fresh[0]); addNew('grammar', G.fresh[0]); }
+  addNew('word', W.fresh[2]); addNew('grammar', G.fresh[1]); addNew('native', N.fresh[1]); addNew('word', W.fresh[3]);
+  const newWordItems = newItems.filter(x=>x.kind==='word').map(x=>x.item);
+  const newOther = newItems.find(x=>x.kind!=='word') || null;
+  const usedReview = new Set();
+  const takeReview = (kind,pool) => {
+    const item = pool.find(x=>!usedReview.has(lessonItemId(kind,x))) || pool[0] || null;
+    if(item) usedReview.add(lessonItemId(kind,item));
+    return item;
   };
   const choices = (correct, distractors) => {
-    const seen = new Set([correct]), opts = [{text:correct, ok:true}];
+    const seenSet = new Set([correct]), out = [{text:correct, ok:true}];
     for(const d of shuffle(distractors)){
-      if(seen.has(d)) continue;
-      seen.add(d); opts.push({text:d, ok:false});
-      if(opts.length >= 4) break;
+      if(seenSet.has(d)) continue;
+      seenSet.add(d); out.push({text:d, ok:false});
+      if(out.length >= 4) break;
     }
-    return shuffle(opts);
+    return shuffle(out);
   };
-  const words = take(wordPool, 6, w=>w.ko);
-  const grammars = take(grammarPool, 2, g=>g.pattern);
-  const natives = take(nativePool, 2, n=>n.expr);
-  const practices = take(practicePool, 4, p=>p.ko);
+  const introStep = (kind,item,isNew) => ({type:isNew?'intro':'remind', scored:false, isNew:!!isNew, kind, item, itemId:lessonItemId(kind,item),
+    label:isNew ? (kind==='word'?'新しい単語':kind==='grammar'?'新しい文法':'新しい表現') : '思い出そう',
+    prompt:isNew ? 'まず意味を覚えよう' : '久しぶりの言葉です。意味を思い出してね',
+    sub:kind==='word' ? item.cat : kind==='grammar' ? item.level : 'ネイティブ表現'});
   const wordQ = (w, reverse) => reverse
-    ? {type:'word', label:'単語', prompt:`「${w.ja}」は韓国語で？`, sub:w.cat, ko:w.ko, ja:w.ja,
+    ? {type:'word', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'単語クイズ', prompt:`「${w.ja}」は韓国語で？`, sub:w.cat, ko:w.ko, ja:w.ja,
        options:choices(w.ko, wordPool.map(x=>x.ko)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`}
-    : {type:'word', label:'単語', prompt:'この単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja, kana:w.kana,
+    : {type:'word', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'単語クイズ', prompt:'この単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja, kana:w.kana,
        options:choices(w.ja, wordPool.map(x=>x.ja)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`};
-  const listenQ = w => ({type:'listen', label:'聞いて選ぶ', prompt:'聞こえた単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja,
+  const listenQ = w => ({type:'listen', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'聞いて選ぶ', prompt:'聞こえた単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja,
     options:choices(w.ja, wordPool.map(x=>x.ja)), explain:`聞こえたのは ${w.ko}（${w.kana}）＝ ${w.ja} でした。`});
-  const grammarQ = g => ({type:'grammar', label:'文法', prompt:'空欄に入るのは？', sub:`${g.level}｜${g.pattern}：${g.meaning}`, ko:g.quiz, ja:g.meaning,
+  const grammarQ = g => ({type:'grammar', scored:true, kind:'grammar', item:g, itemId:lessonItemId('grammar',g), label:'文法クイズ', prompt:'空欄に入るのは？', sub:g.level, ko:g.quiz, ja:g.meaning,
     options:shuffle(g.options.map((text,i)=>({text, ok:i===g.answer}))),
-    explain:`${g.pattern}：${g.rule}。例：${g.ex1}（${g.ex1Ja}）`});
-  const nativeQ = n => ({type:'native', label:'ネイティブ表現', prompt:'この表現の意味は？', sub:'使う場面に注意', ko:n.expr, ja:n.meaning, kana:n.kana,
+    explain:`${g.pattern}（${g.meaning}）：${g.rule}。例：${g.ex1}（${g.ex1Ja}）`});
+  const nativeQ = n => ({type:'native', scored:true, kind:'native', item:n, itemId:lessonItemId('native',n), label:'ネイティブ表現クイズ', prompt:'この表現の意味は？', sub:'使う場面に注意', ko:n.expr, ja:n.meaning, kana:n.kana,
     options:choices(n.meaning, nativePool.map(x=>x.meaning)),
     explain:`${n.expr}（${n.kana}）＝ ${n.meaning}。${n.nuance} 注意：${n.caution}`});
-  const dictQ = p => ({type:'dictation', label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:p.level, ko:p.ko, ja:p.ja,
-    explain:`正解：${p.ko}（${p.ja}）`});
-  const speakWordQ = w => ({type:'speak', label:'発音', prompt:'声に出して読んでください', sub:w.cat, target:w.ex, ko:w.ex, ja:w.exJa});
-  const speakPracticeQ = p => ({type:'speak', label:'発音', prompt:'声に出して読んでください', sub:p.level, target:p.ko, ko:p.ko, ja:p.ja});
-  return [
-    wordQ(words[0], false),
-    listenQ(words[1]),
-    speakWordQ(words[2]),
-    grammarQ(grammars[0]),
-    nativeQ(natives[0]),
+  const otherQ = x => x.kind==='grammar' ? grammarQ(x.item) : nativeQ(x.item);
+  const dictQ = w => ({type:'dictation', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:w.cat, ko:w.ex, ja:w.exJa,
+    explain:`正解：${w.ex}（${w.exJa}）`});
+  const speakWordQ = w => ({type:'speak', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'発音', prompt:'声に出して読んでください', sub:w.cat, target:w.ex, ko:w.ex, ja:w.exJa});
+  const speakPracticeQ = p => ({type:'speak', scored:true, kind:'practice', item:p, itemId:`p:${p.ko}`, label:'発音', prompt:'声に出して読んでください', sub:p.level, target:p.ko, ko:p.ko, ja:p.ja});
+  const practices = shuffle(practicePool);
+  const reviewWord1 = takeReview('word', W.review);
+  const reviewWord2 = takeReview('word', W.review);
+  // 文法/ネイティブの復習は、新出で出ていない方を優先
+  const reviewOtherKind = newOther && newOther.kind==='grammar' ? 'native' : 'grammar';
+  const reviewOtherPool = reviewOtherKind==='grammar' ? G.review : N.review;
+  const reviewOtherItem = takeReview(reviewOtherKind, reviewOtherPool)
+    || takeReview(reviewOtherKind==='grammar'?'native':'grammar', reviewOtherKind==='grammar' ? N.review : G.review);
+  const reviewOther = reviewOtherItem ? {kind:reviewOtherItem.pattern ? 'grammar' : 'native', item:reviewOtherItem} : null;
+  const w1 = newWordItems[0] || reviewWord1 || wordPool[0];
+  const w2 = newWordItems[1] || reviewWord2 || reviewWord1 || wordPool[1] || w1;
+  const slots = [
+    listenQ(reviewWord1 || w1),
     speakPracticeQ(practices[0]),
-    dictQ(practices[1]),
-    wordQ(words[3], true),
-    speakPracticeQ(practices[2]),
-    Math.random() < .5 ? grammarQ(grammars[1]) : nativeQ(natives[1])
+    wordQ(w1, false),
+    wordQ(w2, true),
+    speakWordQ(w1),
+    newOther ? otherQ(newOther) : (reviewOther ? otherQ(reviewOther) : listenQ(w2)),
+    (newOther && reviewOther) ? otherQ(reviewOther) : listenQ(w2),
+    speakPracticeQ(practices[1] || practices[0]),
+    dictQ(w2)
   ];
+  const steps = [...newItems.map(x=>introStep(x.kind,x.item,true)), ...slots];
+  // 新出が少ない分は復習問題で補って12ステップ前後に保つ
+  const fillerMakers = [
+    () => { const w=takeReview('word',W.review); return w ? wordQ(w,false) : null; },
+    () => { const g=takeReview('grammar',G.review); return g ? grammarQ(g) : null; },
+    () => { const n=takeReview('native',N.review); return n ? nativeQ(n) : null; },
+    () => { const w=takeReview('word',W.review); return w ? listenQ(w) : null; },
+    () => speakPracticeQ(practices[2] || practices[0])
+  ];
+  for(const make of fillerMakers){
+    if(steps.length >= 12) break;
+    const q = make(); if(q) steps.push(q);
+  }
+  // 久しぶりの既出は、クイズの前に軽い思い出しカードを挟む（最大2枚）
+  const reminded = new Set();
+  for(let i=0;i<steps.length && reminded.size<2;i++){
+    const s = steps[i];
+    if(!s.scored || !s.kind || s.kind==='practice' || reminded.has(s.itemId)) continue;
+    const ts = seen[s.itemId] || 0;
+    if(ts && now - ts >= LESSON_STALE_MS){
+      steps.splice(i, 0, introStep(s.kind, s.item, false));
+      reminded.add(s.itemId);
+      i++;
+    }
+  }
+  return steps;
 }
 
 function viewLesson(){
-  let level = LESSON_LEVELS.includes(state.lastLessonLevel) ? state.lastLessonLevel : 'ミックス';
+  let level = LESSON_LEVELS.includes(state.lastLessonLevel) ? state.lastLessonLevel : (lessonLevelFromTest(state.testLevel) || '入門');
   let questions = [], idx = 0, correct = 0, xpEarned = 0, speakBest = {}, finished = false;
   const gain = n => { xpEarned += n; addXp(n, ''); };
   const renderStart = () => {
     $('#app').innerHTML = `
     <div class="eyebrow">Lesson</div><h1>レッスン</h1>
-    <p class="lead">単語・文法・聞き取りの合間に発音問題が入る、10問の連続レッスンです。声に出して覚えるから、定着しやすくなります。</p>
+    <p class="lead">初めて出る単語や文法は、まず意味を解説してから出題します。単語・文法・聞き取りの合間に発音問題も入るので、声に出して覚えられます。</p>
     <section class="card lesson-card">
       <h3>レベルを選ぶ</h3>
       <div class="chips" id="lessonLevels">${LESSON_LEVELS.map(l=>`<button class="chip ${l===level?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
       <div class="grid2">
-        <article class="card soft"><div class="stat">10問</div><p class="muted small">単語・聞いて選ぶ・文法・ネイティブ表現・書き取り</p></article>
+        <article class="card soft"><div class="stat">新出 3つ</div><p class="muted small">新しい単語・文法は紹介カードで意味を覚えてから、後半でクイズに出ます</p></article>
         <article class="card pink"><div class="stat">発音 3回</div><p class="muted small">録音してAI採点、60点以上で合格。再挑戦もスキップもできます</p></article>
       </div>
-      <p class="muted small">完了したレッスン：${state.lessonsDone || 0}回。発音採点は端末内のAIで行い、録音は端末の外に出ません。初回だけAIモデルのダウンロードがあります（Wi-Fi推奨）。</p>
+      <p class="muted small">完了したレッスン：${state.lessonsDone || 0}回。これまでに見た言葉：${Object.keys(state.seenItems || {}).length}件（見た言葉は次回から復習問題になります）。発音採点は端末内のAIで行い、録音は端末の外に出ません。初回だけAIモデルのダウンロードがあります（Wi-Fi推奨）。</p>
       <button class="btn pink big-btn" id="lessonStart">レッスンを始める</button>
     </section>`;
     $$('#lessonLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
@@ -1060,7 +1127,10 @@ function viewLesson(){
     $('#lessonStart').addEventListener('click', start);
   };
   const start = () => {
-    questions = buildLesson(level);
+    const seen = {...state.seenItems};
+    // 単語カードで「覚えた」単語も既出として扱う
+    Object.keys(state.learned || {}).forEach(ko=>{ if(!seen[`w:${ko}`]) seen[`w:${ko}`] = Date.now(); });
+    questions = buildLesson(level, {seen, lessonsDone: state.lessonsDone || 0});
     idx = 0; correct = 0; xpEarned = 0; speakBest = {}; finished = false;
     state.lastLessonLevel = level; save();
     renderQ();
@@ -1068,18 +1138,52 @@ function viewLesson(){
   const header = () => `
     <div class="lesson-head">
       <span class="chip active">${esc(level)}</span>
-      <span class="muted small">${Math.min(idx+1, questions.length)} / ${questions.length}問</span>
-      <span class="muted small">正解 ${correct}</span>
+      <span class="muted small">${Math.min(idx+1, questions.length)} / ${questions.length}ステップ</span>
+      <span class="muted small">正解 ${correct} / ${questions.filter(q=>q.scored).length}問</span>
     </div>
     <div class="progress" style="margin:10px 0 16px"><i style="width:${idx/questions.length*100}%"></i></div>`;
-  const nextButton = label => `<p style="margin-top:14px"><button class="btn pink big-btn" id="lessonNext">${label || (idx+1>=questions.length ? '結果を見る' : '次の問題')}</button></p>`;
+  const nextButton = label => `<p style="margin-top:14px"><button class="btn pink big-btn" id="lessonNext">${label || (idx+1>=questions.length ? '結果を見る' : '次へ')}</button></p>`;
+  const markSeen = q => { if(q.itemId && q.kind !== 'practice'){ state.seenItems[q.itemId] = Date.now(); save(); } };
   const bindNext = () => $('#lessonNext')?.addEventListener('click', ()=>{ idx++; renderQ(); });
   const renderQ = () => {
     if(idx >= questions.length) return renderFinish();
     const q = questions[idx];
     let answered = false;
     let body = '';
-    if(q.type === 'word' || q.type === 'native'){
+    if(q.type === 'intro' || q.type === 'remind'){
+      const it = q.item;
+      if(q.kind === 'word'){
+        body = `<div class="intro-box">
+          <p class="ko lesson-target">${esc(it.ko)}</p><p class="kana">${esc(it.kana)}</p>
+          <p class="intro-meaning">${esc(it.ja)}</p>
+          <div class="intro-example"><p class="ko">${esc(it.ex)}</p><p class="muted small">${esc(it.exJa)}</p></div>
+          <div class="row"><button class="speak-btn" data-speak="${esc(it.ko)}">単語を聞く</button>
+          <button class="speak-btn" data-speak="${esc(it.ex)}" data-rate="0.8">例文を聞く</button></div>
+        </div>`;
+      }else if(q.kind === 'grammar'){
+        body = `<div class="intro-box">
+          <p class="ko lesson-target">${esc(it.pattern)}</p>
+          <p class="intro-meaning">${esc(it.meaning)}</p>
+          <p><strong>つなぎ方：</strong>${esc(it.rule)}</p>
+          <div class="intro-example"><p class="ko">${esc(it.ex1)}</p><p class="muted small">${esc(it.ex1Ja)}</p>
+          <p class="ko">${esc(it.ex2)}</p><p class="muted small">${esc(it.ex2Ja)}</p></div>
+          ${it.note ? `<p class="muted small">${esc(it.note)}</p>` : ''}
+          <div class="row"><button class="speak-btn" data-speak="${esc(it.ex1)}" data-rate="0.8">例文を聞く</button></div>
+        </div>`;
+      }else{
+        body = `<div class="intro-box">
+          <p class="ko lesson-target">${esc(it.expr)}</p><p class="kana">${esc(it.kana)}</p>
+          <p class="intro-meaning">${esc(it.meaning)}</p>
+          <p><strong>使う場面：</strong>${esc(it.nuance)}</p>
+          <p class="muted small">注意：${esc(it.caution)}</p>
+          <div class="row"><button class="speak-btn" data-speak="${esc(it.expr)}">発音を聞く</button></div>
+        </div>`;
+      }
+      if(q.type === 'intro'){
+        body += `<div class="row" style="margin-top:14px"><button class="btn secondary" id="lessonIntroSpeak">声に出してみる（任意）</button></div>
+        <div id="lessonIntroMount" style="margin-top:12px"></div>`;
+      }
+    }else if(q.type === 'word' || q.type === 'native'){
       body = `<p class="ko lesson-target">${esc(q.ko)}</p>${q.kana ? `<p class="kana">${esc(q.kana)}</p>` : ''}
         <p><button class="speak-btn" data-speak="${esc(q.ko)}">発音を聞く</button></p>
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
@@ -1118,9 +1222,29 @@ function viewLesson(){
       $('#lessonFeedback').innerHTML = `<div class="feedback ${ok?'good':'bad'}">${html}</div>${nextButton()}`;
       bindNext();
     };
+    if(q.type === 'intro' || q.type === 'remind'){
+      markSeen(q);
+      if(q.type === 'intro') gain(2);
+      $('#lessonFeedback').innerHTML = nextButton(q.type === 'intro' ? '覚えた、次へ' : '思い出した、次へ');
+      bindNext();
+      const speakBtn = $('#lessonIntroSpeak');
+      if(speakBtn){
+        speakBtn.addEventListener('click',()=>{
+          speakBtn.disabled = true;
+          const it = q.item;
+          const target = q.kind === 'word' ? it.ex : q.kind === 'grammar' ? it.ex1 : it.expr;
+          let rewarded = false;
+          mountAiPronunciation($('#lessonIntroMount'), {
+            target, passScore: 60, recordLabel: '録音してAI採点',
+            onScore: score => { if(!rewarded && score >= 60){ rewarded = true; gain(5); } }
+          });
+        });
+      }
+    }
     if(q.options){
       $$('#app .option').forEach(btn=>btn.addEventListener('click',()=>{
         if(answered) return; answered = true;
+        markSeen(q);
         const ok = btn.dataset.ok === 'true';
         btn.classList.add(ok ? 'correct' : 'wrong');
         $$('#app .option').forEach(b=>{ b.disabled = true; if(b.dataset.ok==='true') b.classList.add('correct'); });
@@ -1131,6 +1255,7 @@ function viewLesson(){
     if(q.type === 'dictation'){
       $('#lessonDictCheck').addEventListener('click',()=>{
         if(answered) return; answered = true;
+        markSeen(q);
         const input = $('#lessonDictInput').value;
         const {score, marks} = scoreSpeech(q.ko, input);
         const ok = score >= 80;
@@ -1153,6 +1278,7 @@ function viewLesson(){
         passScore: 60,
         recordLabel: '録音してAI採点',
         onScore: score => {
+          markSeen(q);
           if(!attempted){ attempted = true; gain(score >= 60 ? 15 : 5); }
           speakBest[idx] = Math.max(speakBest[idx] ?? 0, score);
           if(score >= 60 && !counted){ counted = true; correct++; }
@@ -1177,10 +1303,11 @@ function viewLesson(){
     <div class="progress" style="margin:10px 0 16px"><i style="width:100%"></i></div>
     <section class="card lesson-card">
       <div class="grid">
-        <article class="card soft"><div class="stat">${correct}<span class="small muted"> / ${questions.length}問</span></div><p class="muted small">正解（発音は60点以上で正解）</p></article>
+        <article class="card soft"><div class="stat">${correct}<span class="small muted"> / ${questions.filter(q=>q.scored).length}問</span></div><p class="muted small">正解（発音は60点以上で正解）</p></article>
         <article class="card pink"><div class="stat">${avg === null ? '—' : avg}<span class="small muted">${avg === null ? '' : ' 点'}</span></div><p class="muted small">発音の平均${scores.length ? `（${scores.length}回挑戦）` : '（今回はスキップ）'}</p></article>
         <article class="card lav"><div class="stat">+${xpEarned} XP</div><p class="muted small">このレッスンで獲得（完了ボーナス含む）</p></article>
       </div>
+      ${questions.some(q=>q.type==='intro') ? `<p><strong>今日新しく覚えた言葉：</strong></p><div class="chips">${questions.filter(q=>q.type==='intro').map(q=>`<span class="chip active">${esc(q.kind==='word' ? q.item.ko : q.kind==='grammar' ? q.item.pattern : q.item.expr)}</span>`).join('')}</div>` : ''}
       <p class="muted">完了したレッスン：${state.lessonsDone}回。声に出した分だけ、単語と文が口に残ります。</p>
       <div class="row">
         <button class="btn pink big-btn" id="lessonAgain">もう1レッスン</button>
