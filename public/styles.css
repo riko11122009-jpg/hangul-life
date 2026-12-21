@@ -533,3 +533,5 @@ input[type=file]{width:100%;padding:10px 0}
   .mini-world.is-lesson{height:218px}
   .mini-world.is-lesson .mini-stage{width:118px;height:177px}
 }
+
+.mock-free-row{display:flex;gap:8px;margin-top:12px}.mock-free-input{flex:1;min-width:0;padding:12px 14px;border:1.5px solid var(--border,#e5e0f0);border-radius:999px;font-size:16px;background:var(--surface,#fff);color:inherit}
