@@ -1102,11 +1102,14 @@ const OSHI_CHEER_MESSAGES = [
   ['열심히 하는 모습, 정말 멋져요.', '頑張る姿、本当に素敵です。その調子です。'],
   ['한국어 실력이 늘고 있어요!', '韓国語の実力が伸びています。声に出した分だけ身につきます。'],
   ['조금씩, 하지만 꾸준히!', '少しずつ、でもコツコツと。今日の分はばっちりです。'],
-  ['다음 레슨도 같이 해요.', '次のレッスンも一緒にやりましょう。待っています。']
+  ['다음 레슨도 같이 해요.', '次のレッスンも私と一緒にやりましょう。待っています。']
 ];
 function oshiCheerMessage(lessonsDone, presetId){
   const profile = oshiToneProfile(presetId);
-  if(profile && profile.cheer) return profile.cheer[Math.abs(lessonsDone || 0) % profile.cheer.length];
+  if(profile && profile.cheer){
+    const [ko, ja] = profile.cheer[Math.abs(lessonsDone || 0) % profile.cheer.length];
+    return [ko, applyJapanesePronoun(ja, profile.pronoun)];
+  }
   return applyOshiTone(OSHI_CHEER_MESSAGES[Math.abs(lessonsDone || 0) % OSHI_CHEER_MESSAGES.length], profile, lessonsDone, 'complete');
 }
 
@@ -1329,7 +1332,10 @@ const COMPANION_MESSAGES = {
 };
 function companionMessage(scene, seed, presetId){
   const profile = oshiToneProfile(presetId);
-  if(profile && profile.lines && profile.lines[scene]) return profile.lines[scene];
+  if(profile && profile.lines && profile.lines[scene]){
+    const [ko, ja] = profile.lines[scene];
+    return [ko, applyJapanesePronoun(ja, profile.pronoun)];
+  }
   const list = COMPANION_MESSAGES[scene] || COMPANION_MESSAGES.home;
   return applyOshiTone(list[Math.abs(seed || 0) % list.length], profile, seed, scene);
 }
@@ -1340,7 +1346,7 @@ function companionMessage(scene, seed, presetId){
 // everyone else falls back to a gentle default tone.
 const OSHI_TONE_BTS = {
   rm: {label:'落ち着いて論理的で優しい', openers:[['음, ','うん、']], laugh:'', bang:0, lines:{
-    home:['오늘의 공부는 어제의 나보다 한 걸음 앞이에요. 천천히 가요.','今日の勉強は昨日の自分より一歩前です。ゆっくり行きましょう。'],
+    home:['오늘의 공부는 어제의 나보다 한 걸음 앞이에요. 천천히 가요.','今日の勉強は昨日の自分より一歩前です。僕とゆっくり行きましょう。'],
     streak:['꾸준함이 제일 어려운 건데, 그걸 해내고 있어요. 대단해요.','続けることが一番難しいのに、それをやっています。すごいです。'],
     start:['자, 오늘은 어떤 단어를 만나 볼까요?','さあ、今日はどんな単語に出会いましょうか？'],
     intro:['새로운 단어예요. 뜻을 먼저 이해하면 오래 기억에 남아요.','新しい単語です。意味を先に理解すると長く記憶に残ります。'],
@@ -1367,7 +1373,7 @@ const OSHI_TONE_BTS = {
            ['자신감 가져요. 당신은 생각보다 훨씬 잘하고 있어요.','自信を持って。あなたは思ったよりずっと上手くやっています。']]},
   suga: {label:'淡々と短く本音', openers:[['음. ','うん。']], laugh:'', bang:0, lines:{
     home:['왔네요. 조금만 해도 돼요.','来ましたね。少しだけでもいいですよ。'],
-    streak:['매일 하는 거, 쉽지 않은데. 잘하고 있어요.','毎日やるの、簡単じゃないのに。よくやってます。'],
+    streak:['매일 하는 거, 쉽지 않은데. 잘하고 있어요.','毎日やるの、簡単じゃないのに。俺はよくやってると思います。'],
     start:['시작해요. 천천히.','始めましょう。ゆっくり。'],
     intro:['새 단어. 뜻만 알면 돼요.','新しい単語。意味だけ分かればいいです。'],
     correct:['정답. 잘했어요.','正解。よくできました。'],
@@ -1395,7 +1401,7 @@ const OSHI_TONE_BTS = {
     home:['오늘도 와 줘서 고마워요~ 같이 공부해요.','今日も来てくれてありがとう〜 一緒に勉強しましょう。'],
     streak:['매일 꾸준히 하는 모습, 정말 예뻐요~','毎日コツコツやる姿、本当に素敵です〜'],
     start:['자, 시작해 볼까요~? 천천히 해도 괜찮아요.','さあ、始めましょうか〜？ゆっくりでも大丈夫ですよ。'],
-    intro:['새로운 단어예요~ 예쁜 단어니까 같이 외워요.','新しい単語です〜 素敵な単語だから一緒に覚えましょう。'],
+    intro:['새로운 단어예요~ 예쁜 단어니까 같이 외워요.','新しい単語です〜 素敵な単語だから僕と一緒に覚えましょう。'],
     correct:['정답이에요~ 정말 잘했어요!','正解です〜 本当によくできました！'],
     wrong:['괜찮아요~ 틀려도 괜찮으니까 천천히 봐요.','大丈夫です〜 間違えても大丈夫だから、ゆっくり見ましょう。'],
     speakPass:['발음 합격이에요~ 목소리가 너무 좋아요.','発音合格です〜 声がとても素敵です。'],
@@ -1418,12 +1424,12 @@ const OSHI_TONE_BTS = {
     cheer:[['오늘도 수고했어요. 보라해요, 라고 말하고 싶네요.','今日もお疲れさま。ボラへ、と言いたくなりますね。'],
            ['당신의 한국어가 조금씩 색을 입고 있어요.','あなたの韓国語が少しずつ色をまとっています。']]},
   jungkook: {label:'素直で少し照れ屋', openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:1, lines:{
-    home:['오늘도 공부하러 왔네요. 저도 응원할게요!','今日も勉強しに来ましたね。私も応援します！'],
-    streak:['연속으로 하는 거 진짜 대단해요. 저도 본받을게요.','連続でやるの本当にすごいです。私も見習います。'],
+    home:['오늘도 공부하러 왔네요. 저도 응원할게요!','今日も勉強しに来ましたね。俺も応援します！'],
+    streak:['연속으로 하는 거 진짜 대단해요. 저도 본받을게요.','連続でやるの本当にすごいです。俺も見習います。'],
     start:['자, 시작해요! 같이 해요.','さあ、始めましょう！一緒にやりましょう。'],
-    intro:['새 단어예요. 저랑 같이 읽어 봐요.','新しい単語です。私と一緒に読んでみて。'],
+    intro:['새 단어예요. 저랑 같이 읽어 봐요.','新しい単語です。俺と一緒に読んでみて。'],
     correct:['정답! 와, 진짜 잘했어요!','正解！わ、本当によくできました！'],
-    wrong:['괜찮아요. 저도 연습할 때 많이 틀려요 ㅎㅎ','大丈夫です。私も練習のときたくさん間違えます ㅎㅎ'],
+    wrong:['괜찮아요. 저도 연습할 때 많이 틀려요 ㅎㅎ','大丈夫です。俺も練習のときたくさん間違えます ㅎㅎ'],
     speakPass:['발음 합격! 목소리 듣기 좋았어요.','発音合格！声が聞き心地よかったです。'],
     speakFail:['조금만 더요. 한 번 더 하면 될 것 같아요!','あと少しです。もう一度やればできそうです！'],
     hint:['힌트예요. 천천히 따라 해 봐요.','ヒントです。ゆっくり真似してみて。'],
@@ -1490,12 +1496,67 @@ const OSHI_TONE_MEMBERS = {
   'riize-shotaro':{openers:[['음~ ','うーん〜 ']], laugh:' ㅎㅎ', bang:0},
   'riize-sungchan':{openers:[['와! ','わあ！']], laugh:' ㅎㅎ', bang:1}
 };
+
+// Japanese first-person pronoun by member, so translations sound like
+// the member (e.g. JUNGKOOK = 俺, JIMIN = 僕, many female members = 私/あたし).
+const OSHI_PRONOUNS = {
+  // BTS (specified)
+  rm:'僕', jin:'俺', suga:'俺', 'j-hope':'僕', jimin:'僕', v:'僕', jungkook:'俺',
+  // Female members with a brighter / more casual あたし image
+  'twice-nayeon':'あたし', 'twice-momo':'あたし', 'twice-sana':'あたし',
+  'twice-dahyun':'あたし', 'twice-chaeyoung':'あたし',
+  'blackpink-jennie':'あたし', 'blackpink-lisa':'あたし',
+  'aespa-karina':'あたし', 'aespa-ningning':'あたし',
+  'ive-rei':'あたし', 'ive-wonyoung':'あたし', 'ive-liz':'あたし',
+  'le-sserafim-chaewon':'あたし', 'le-sserafim-yunjin':'あたし',
+  'newjeans-hanni':'あたし',
+  'i-dle-soyeon':'あたし', 'i-dle-yuqi':'あたし',
+  'itzy-yeji':'あたし', 'itzy-ryujin':'あたし', 'itzy-yuna':'あたし',
+  // Male members: 俺 for a rougher / confident image, 僕 otherwise
+  'seventeen-s-coups':'俺', 'seventeen-jeonghan':'僕', 'seventeen-joshua':'僕',
+  'seventeen-jun':'僕', 'seventeen-hoshi':'俺', 'seventeen-wonwoo':'俺',
+  'seventeen-woozi':'俺', 'seventeen-the8':'僕', 'seventeen-mingyu':'俺',
+  'seventeen-dk':'俺', 'seventeen-seungkwan':'俺', 'seventeen-vernon':'俺',
+  'seventeen-dino':'俺',
+  'stray-kids-bang-chan':'俺', 'stray-kids-lee-know':'俺',
+  'stray-kids-changbin':'俺', 'stray-kids-hyunjin':'俺', 'stray-kids-han':'俺',
+  'stray-kids-felix':'僕', 'stray-kids-seungmin':'僕', 'stray-kids-i-n':'僕',
+  'enhypen-jungwon':'僕', 'enhypen-jay':'俺', 'enhypen-jake':'僕',
+  'enhypen-sunghoon':'俺', 'enhypen-sunoo':'僕', 'enhypen-ni-ki':'俺',
+  'tomorrow-x-together-yeonjun':'俺', 'tomorrow-x-together-soobin':'僕',
+  'tomorrow-x-together-beomgyu':'俺', 'tomorrow-x-together-taehyun':'僕',
+  'tomorrow-x-together-huening-kai':'僕',
+  'ateez-hongjoong':'俺', 'ateez-seonghwa':'僕', 'ateez-yunho':'俺',
+  'ateez-yeosang':'僕', 'ateez-san':'俺', 'ateez-mingi':'俺',
+  'ateez-wooyoung':'俺', 'ateez-jongho':'俺',
+  'zerobaseone-jiwoong':'俺', 'zerobaseone-hanbin':'僕',
+  'zerobaseone-matthew':'僕', 'zerobaseone-taerae':'僕',
+  'zerobaseone-gunwook':'俺',
+  'riize-shotaro':'僕', 'riize-eunseok':'俺', 'riize-sungchan':'俺',
+  'riize-wonbin':'俺', 'riize-sohee':'僕', 'riize-anton':'僕'
+};
+const OSHI_FEMALE_GROUPS = new Set(['twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy']);
+function oshiPronoun(presetId){
+  if(!presetId) return '';
+  if(OSHI_PRONOUNS[presetId]) return OSHI_PRONOUNS[presetId];
+  const preset = oshiPresetById(presetId);
+  if(!preset) return '';
+  return OSHI_FEMALE_GROUPS.has(preset.groupId) ? '私' : '僕';
+}
+function applyJapanesePronoun(ja, pronoun){
+  if(!ja || !pronoun || pronoun === '私') return ja;
+  return String(ja)
+    .replace(/私たち/g, `${pronoun}たち`)
+    .replace(/私/g, pronoun);
+}
 function oshiToneProfile(presetId){
   if(!presetId) return null;
-  if(OSHI_TONE_BTS[presetId]) return OSHI_TONE_BTS[presetId];
-  if(OSHI_TONE_MEMBERS[presetId]) return OSHI_TONE_MEMBERS[presetId];
+  const pronoun = oshiPronoun(presetId);
+  if(OSHI_TONE_BTS[presetId]) return {...OSHI_TONE_BTS[presetId], pronoun};
+  if(OSHI_TONE_MEMBERS[presetId]) return {...OSHI_TONE_MEMBERS[presetId], pronoun};
   const preset = oshiPresetById(presetId);
-  return preset ? (OSHI_TONE_GROUPS[preset.groupId] || null) : null;
+  const groupProfile = preset ? (OSHI_TONE_GROUPS[preset.groupId] || null) : null;
+  return groupProfile ? {...groupProfile, pronoun} : (pronoun ? {pronoun} : null);
 }
 // Apply a tone profile to a generic [ko, ja] line: opener, laughter on
 // happy scenes, extra exclamation. Keeps the sentence itself intact so
@@ -1503,6 +1564,7 @@ function oshiToneProfile(presetId){
 function applyOshiTone(line, profile, seed, scene){
   if(!profile || !line) return line;
   let [ko, ja] = line;
+  ja = applyJapanesePronoun(ja, profile.pronoun);
   const openers = profile.openers || [];
   if(openers.length && ['home','start','correct','complete','greeting'].includes(scene)){
     const [oko, oja] = openers[Math.abs(seed || 0) % openers.length];
@@ -1540,7 +1602,7 @@ const MOCK_SCENARIOS = [
    question:['응원법, 열심히 외웠어요?', '掛け声、一生懸命覚えましたか？'],
    questionOptions:[['네, 열심히 외웠어요!', 'はい、一生懸命覚えました！', true], ['아니요, 화장실에 가요.', 'いいえ、トイレに行きます。', false], ['다른 색상도 있어요?', '他の色もありますか？', false]],
    speakTarget:['다음 무대도 기대돼요. 항상 응원할게요.', '次のステージも楽しみです。いつも応援します。'],
-   closing:['응원해 줘서 고마워요. 조심히 들어가세요.', '応援してくれてありがとう。気をつけて帰ってください。'],
+   closing:['응원해 줘서 고마워요. 조심히 들어가세요.', '私を応援してくれてありがとう。気をつけて帰ってください。'],
    closingOptions:[['네, 조심히 들어갈게요. 감사합니다.', 'はい、気をつけて帰ります。ありがとうございます。', true], ['여기서 기다려 주세요.', 'ここで待ってください。', false], ['배가 고파요.', 'お腹が空きました。', false]]},
   {id:'daily', title:'日常の挨拶', desc:'ふだんの会話みたいに話す練習',
    greeting:['안녕하세요! 오늘 날씨가 좋네요.', 'こんにちは！今日は天気がいいですね。'],
@@ -1607,7 +1669,7 @@ function buildMockConversation(scenarioId, opts = {}){
   // Speak targets stay untouched so shadowing material remains clean.
   const toneProfile = oshiToneProfile(opts.presetId);
   if(toneProfile){
-    const scenes = ['greeting', null, 'question', null, null, 'closing'];
+    const scenes = ['greeting', null, 'question', 'question', null, 'closing'];
     turns.forEach((turn, i) => {
       if(turn.action === 'choice' && scenes[i]){
         const [ko, ja] = applyOshiTone([turn.oshiKo, turn.oshiJa], toneProfile, i, scenes[i]);
@@ -2017,26 +2079,40 @@ function oshiAvatarHtml(cls = ''){
 // and with no photo at all an initial badge, so the layout never breaks.
 function companionImgHtml(cls = ''){
   const visual = resolveOshiVisual(state.oshi);
-  if(visual.mini) return `<img class="mini-char ${cls}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.add('mini-char-photo')">`;
+  if(visual.mini) return `<img class="mini-char mini-cutout ${cls}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" draggable="false" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.remove('mini-cutout');this.classList.add('mini-char-photo')">`;
   // No mini character (non-BTS presets / free registration): photo avatar
   // in a group-color ring, so the companion layout stays the same.
   if(visual.image) return `<span class="mini-char-wrap ${cls}" style="--oshi-color:${esc(visual.color)}"><img class="mini-char mini-char-photo" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像"></span>`;
   const initial = esc((oshiDisplayName() || '推').slice(0, 1));
   return `<span class="mini-char-wrap ${cls}" style="--oshi-color:${esc(visual.color)}"><span class="mini-char mini-char-fallback" aria-hidden="true">${initial}</span></span>`;
 }
-// 3D-ish animated stage for the mini companion: floating motion, a soft
-// ground shadow that breathes with the float, pointer tilt, and mood
-// reactions (joy jump + hearts/stars on correct answers, droop + sweat
-// drop on wrong ones, wave sway on intro cards). CSS does the motion;
-// JS only feeds tilt variables and tap reactions (see bindCompanionMotion).
-function companionStageHtml(mood = 'home'){
+// Roaming 3D mini companion: no visible frame or card around the
+// character. The mini walks around a wide transparent stage with
+// depth (smaller/higher at the back, bigger/lower at the front),
+// turns around by flipping, bobs while walking, and its ground
+// shadow follows. Decor layers parallax against its movement.
+// Home gets a large stage; lessons get a compact strip at the top
+// of the question so it never blocks the exercise.
+function companionStageHtml(mood = 'home', cls = ''){
   const particles = ['♥','★','♥','★','♥','★']
     .map((g, i) => `<span class="mini-particle ${g === '♥' ? 'p-heart' : 'p-star'}" style="--i:${i}" aria-hidden="true">${g}</span>`).join('');
-  return `<span class="mini-stage mood-${esc(mood)}" role="button" tabindex="0" aria-label="${esc(oshiDisplayName())}のミニキャラをタップ">
-    <span class="mini-shadow" aria-hidden="true"></span>
-    <span class="mini-tilt"><span class="mini-float">${companionImgHtml()}</span></span>
-    <span class="mini-particles" aria-hidden="true">${particles}<span class="mini-sweat"></span></span>
-  </span>`;
+  const context = cls.includes('home-companion') ? 'home' : cls.includes('compact') ? 'lesson' : 'default';
+  const decor = [
+    ['★', '6%', '16%', '.55', '15px'], ['♥', '18%', '8%', '.35', '13px'],
+    ['한', '84%', '10%', '.28', '24px'], ['★', '93%', '30%', '.7', '12px'],
+    ['♥', '72%', '20%', '.45', '11px'], ['글', '38%', '6%', '.22', '18px'],
+    ['★', '55%', '14%', '.6', '10px'], ['♥', '28%', '28%', '.8', '10px']
+  ].map(([g, x, y, d, size]) =>
+    `<span class="mini-decor" style="left:${x};top:${y};--d:${d};font-size:${size}" aria-hidden="true">${g}</span>`).join('');
+  return `<div class="mini-world is-${context}" data-mini-world data-context="${context}" data-mood="${esc(mood)}" aria-label="${esc(oshiDisplayName())}のミニキャラが動き回るステージ。タップするとそこへ移動します">
+    <span class="mini-decor-layer" aria-hidden="true">${decor}</span>
+    <span class="mini-floor" aria-hidden="true"></span>
+    <span class="mini-stage mood-${esc(mood)}" role="button" tabindex="0" aria-label="${esc(oshiDisplayName())}のミニキャラをタップ">
+      <span class="mini-shadow" aria-hidden="true"></span>
+      <span class="mini-tilt"><span class="mini-float"><span class="mini-facing">${companionImgHtml()}</span></span></span>
+      <span class="mini-particles" aria-hidden="true">${particles}<span class="mini-sweat"></span></span>
+    </span>
+  </div>`;
 }
 // Speech-bubble companion block used on home, in lessons, on the finish
 // screen and next to pronunciation feedback. The scene doubles as the
@@ -2044,71 +2120,272 @@ function companionStageHtml(mood = 'home'){
 function companionHtml(scene = 'home', seed = 0, cls = ''){
   const [ko, ja] = companionMessage(scene, seed, state.oshi?.presetId);
   return `<div class="companion ${cls}" data-companion-scene="${esc(scene)}" data-companion-seed="${Number(seed) || 0}">
-    ${companionStageHtml(scene)}
+    ${companionStageHtml(scene, cls)}
     <div class="companion-bubble">
       <p class="ko companion-ko">${esc(ko)}</p>
       <p class="muted small companion-ja">${esc(ja)}</p>
     </div>
   </div>`;
 }
-// Tap / tilt reactions for every companion stage (delegated, bound once).
-// Tapping makes the mini character hop; on the home card it also cycles
-// the speech-bubble line. Pointer position tilts the character in 3D.
+
+// ---- Roaming engine (requestAnimationFrame, transform-only) ----
+const miniWorlds = new Map();
+const miniPoseMemory = {};
+let miniRafId = 0;
+let miniLastTime = 0;
+const miniReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const miniClamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+function miniActorState(world){
+  const context = world.dataset.context || 'default';
+  const saved = miniPoseMemory[context] || {};
+  const now = performance.now();
+  const st = {
+    world,
+    stage: world.querySelector('.mini-stage'),
+    context,
+    mood: world.dataset.mood || 'home',
+    x: saved.x ?? 0.66,
+    z: saved.z ?? 0.68,
+    dir: saved.dir ?? -1,
+    tx: null, tz: null,
+    pauseUntil: now + 500 + Math.random() * 900,
+    moodUntil: 0,
+    hopStart: 0, hopUntil: 0, hopHeight: 0, spin: false,
+    walking: false,
+    seed: Math.random() * 1000
+  };
+  miniApplyMood(st, st.mood, true);
+  return st;
+}
+function miniHop(st, height, ms, spin = false){
+  const now = performance.now();
+  st.hopStart = now;
+  st.hopUntil = now + ms;
+  st.hopHeight = height;
+  st.spin = spin;
+}
+function miniApplyMood(st, mood, initial = false){
+  const now = performance.now();
+  st.mood = mood;
+  if(st.stage){
+    st.stage.className = st.stage.className.replace(/\bmood-\S+/g, '').trim() + ` mood-${mood}`;
+  }
+  if(mood === 'intro'){
+    // Come close to the front-center to show the new word.
+    st.tx = 0.5; st.tz = 0.92; st.pauseUntil = 0;
+  }else if(mood === 'correct'){
+    miniHop(st, 30, 820);
+    st.tx = miniClamp(st.x + (st.dir > 0 ? 0.16 : -0.16), 0.08, 0.92);
+    st.tz = miniClamp(st.z + 0.18, 0.1, 0.95);
+    st.pauseUntil = 0;
+  }else if(mood === 'speakPass' || mood === 'complete'){
+    miniHop(st, 44, 1250, true);
+    st.tx = st.x < 0.5 ? 0.82 : 0.18;
+    st.tz = 0.9;
+    st.pauseUntil = 0;
+  }else if(mood === 'wrong'){
+    // Sit down / droop for a moment, then get back up.
+    st.moodUntil = now + 1700;
+    st.tx = null; st.tz = null;
+    st.pauseUntil = st.moodUntil + 250;
+  }else if(mood === 'speakFail'){
+    miniHop(st, 14, 620);
+    st.tx = miniClamp(st.x + (0.5 - st.x) * 0.45, 0.1, 0.9);
+    st.tz = miniClamp(st.z + 0.12, 0.1, 0.92);
+    st.pauseUntil = 0;
+  }else if(!initial){
+    st.pauseUntil = Math.min(st.pauseUntil, now + 350);
+  }
+}
+function miniPickTarget(st, now){
+  // Wander: mostly sideways, sometimes drifting front/back for depth.
+  const homeBias = st.context === 'home' ? 0.5 : 0.62;
+  st.tx = miniClamp(0.07 + Math.random() * 0.86, 0.07, 0.93);
+  st.tz = miniClamp(homeBias + (Math.random() - 0.5) * 0.85, 0.06, 0.96);
+  st.pauseUntil = 0;
+}
+function miniRenderActor(st, now){
+  const {world, stage} = st;
+  if(!stage) return;
+  const rect = world.getBoundingClientRect();
+  if(!rect.width || !rect.height) return;
+  const scale = 0.68 + st.z * 0.52;
+  let hopY = 0, spinDeg = 0;
+  if(now < st.hopUntil){
+    const p = miniClamp((now - st.hopStart) / Math.max(1, st.hopUntil - st.hopStart), 0, 1);
+    hopY = Math.sin(p * Math.PI) * st.hopHeight;
+    if(st.spin) spinDeg = p * 360;
+  }
+  const bob = st.walking
+    ? Math.abs(Math.sin(now / 92 + st.seed)) * (3.5 + st.z * 3.5)
+    : Math.sin(now / 880 + st.seed) * 1.6;
+  const sitting = st.mood === 'wrong' && now < st.moodUntil;
+  const sitY = sitting ? 9 : 0;
+  const squash = sitting ? ' scaleY(.9)' : '';
+  const xPx = (st.x - 0.5) * rect.width;
+  const bottomPx = 2 + (1 - st.z) * rect.height * 0.30;
+  stage.style.bottom = `${bottomPx.toFixed(1)}px`;
+  stage.style.zIndex = String(10 + Math.round(st.z * 20));
+  stage.style.transform =
+    `translate3d(calc(-50% + ${xPx.toFixed(1)}px), ${(-bob - hopY + sitY).toFixed(1)}px, 0) scale(${scale.toFixed(3)})${squash}`;
+  const facing = stage.querySelector('.mini-facing');
+  if(facing) facing.style.transform = `scaleX(${st.dir}) rotate(${spinDeg.toFixed(1)}deg)`;
+  const shadow = stage.querySelector('.mini-shadow');
+  if(shadow){
+    const lift = miniClamp((bob + hopY) / 46, 0, 1);
+    shadow.style.transform = `scaleX(${(1 - lift * 0.42).toFixed(3)})`;
+    shadow.style.opacity = String(0.9 - lift * 0.45);
+  }
+  world.style.setProperty('--actor-x', st.x.toFixed(3));
+  world.style.setProperty('--actor-z', st.z.toFixed(3));
+  miniPoseMemory[st.context] = {x: st.x, z: st.z, dir: st.dir};
+}
+function miniTick(now){
+  miniRafId = 0;
+  const dt = miniClamp((now - miniLastTime) / 1000, 0, 0.05);
+  miniLastTime = now;
+  let anyVisible = false;
+  for(const [world, st] of [...miniWorlds]){
+    if(!world.isConnected){ miniWorlds.delete(world); continue; }
+    const rect = world.getBoundingClientRect();
+    if(rect.bottom < -80 || rect.top > window.innerHeight + 80){
+      st.walking = false;
+      continue;
+    }
+    anyVisible = true;
+    const sitting = st.mood === 'wrong' && now < st.moodUntil;
+    if(!sitting && st.tx === null && now >= st.pauseUntil) miniPickTarget(st, now);
+    st.walking = false;
+    if(!sitting && st.tx !== null && rect.width){
+      const dxPx = (st.tx - st.x) * rect.width;
+      const dzPx = (st.tz - st.z) * rect.height * 0.85;
+      const dist = Math.hypot(dxPx, dzPx);
+      const speed = (st.context === 'home' ? 108 : 84) * (0.72 + st.z * 0.5);
+      const step = speed * dt;
+      if(dist <= Math.max(step, 2)){
+        st.x = st.tx; st.z = st.tz;
+        st.tx = null; st.tz = null;
+        st.pauseUntil = now + 650 + Math.random() * 2100;
+      }else if(dist > 0){
+        st.x += (dxPx / dist) * step / rect.width;
+        st.z += (dzPx / dist) * step / (rect.height * 0.85);
+        st.x = miniClamp(st.x, 0.05, 0.95);
+        st.z = miniClamp(st.z, 0.04, 0.97);
+        if(Math.abs(dxPx) > 3) st.dir = dxPx > 0 ? 1 : -1;
+        st.walking = true;
+      }
+    }
+    miniRenderActor(st, now);
+  }
+  if(anyVisible && !miniReducedMotion()){
+    miniRafId = requestAnimationFrame(miniTick);
+  }
+}
+function miniStartLoop(){
+  if(miniRafId || miniReducedMotion()) return;
+  miniLastTime = performance.now();
+  miniRafId = requestAnimationFrame(miniTick);
+}
+function scanMiniWorlds(){
+  document.querySelectorAll('[data-mini-world]').forEach(world => {
+    if(!miniWorlds.has(world)){
+      const st = miniActorState(world);
+      miniWorlds.set(world, st);
+      miniRenderActor(st, performance.now());
+    }
+  });
+  if(miniWorlds.size) miniStartLoop();
+}
+// Tap / tilt reactions (delegated, bound once). Tapping the stage
+// sends the mini hopping to that spot; on the home card it also
+// cycles the speech-bubble line.
 let companionMotionBound = false;
 function bindCompanionMotion(){
   if(companionMotionBound) return;
   companionMotionBound = true;
-  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const tapStage = stage => {
-    if(!stage) return;
-    stage.classList.remove('tapped');
-    void stage.offsetWidth; // restart the hop animation
-    stage.classList.add('tapped');
-    const box = stage.closest('.companion');
-    if(box && box.classList.contains('home-companion')){
-      const scene = box.dataset.companionScene || 'home';
-      const seed = (Number(box.dataset.companionSeed) || 0) + 1;
-      box.dataset.companionSeed = seed;
-      const [ko, ja] = companionMessage(scene, seed, state.oshi?.presetId);
-      const koEl = box.querySelector('.companion-ko');
-      const jaEl = box.querySelector('.companion-ja');
-      if(koEl) koEl.textContent = ko;
-      if(jaEl) jaEl.textContent = ja;
-      const bubble = box.querySelector('.companion-bubble');
-      if(bubble){ bubble.classList.remove('bubble-pop'); void bubble.offsetWidth; bubble.classList.add('bubble-pop'); }
+  const cycleHomeBubble = box => {
+    if(!box || !box.classList.contains('home-companion')) return;
+    const scene = box.dataset.companionScene || 'home';
+    const seed = (Number(box.dataset.companionSeed) || 0) + 1;
+    box.dataset.companionSeed = seed;
+    const [ko, ja] = companionMessage(scene, seed, state.oshi?.presetId);
+    const koEl = box.querySelector('.companion-ko');
+    const jaEl = box.querySelector('.companion-ja');
+    if(koEl) koEl.textContent = ko;
+    if(jaEl) jaEl.textContent = ja;
+    const bubble = box.querySelector('.companion-bubble');
+    if(bubble){ bubble.classList.remove('bubble-pop'); void bubble.offsetWidth; bubble.classList.add('bubble-pop'); }
+  };
+  const tapWorld = (world, clientX, clientY) => {
+    const st = miniWorlds.get(world);
+    if(!st) return;
+    const rect = world.getBoundingClientRect();
+    if(rect.width && clientX !== null){
+      st.tx = miniClamp((clientX - rect.left) / rect.width, 0.07, 0.93);
+      st.tz = miniClamp(((clientY - rect.top) / rect.height - 0.18) / 0.82, 0.06, 0.96);
+      if(Math.abs(st.tx - st.x) > 0.02) st.dir = st.tx > st.x ? 1 : -1;
+      st.pauseUntil = 0;
+      st.moodUntil = 0;
     }
+    miniHop(st, 26, 720);
+    if(st.stage){
+      st.stage.classList.remove('tapped');
+      void st.stage.offsetWidth;
+      st.stage.classList.add('tapped');
+    }
+    cycleHomeBubble(world.closest('.companion'));
+    miniStartLoop();
   };
   document.addEventListener('click', e => {
-    const stage = e.target.closest?.('.mini-stage');
-    if(stage) tapStage(stage);
+    const world = e.target.closest?.('[data-mini-world]');
+    if(world) tapWorld(world, e.clientX, e.clientY);
   });
   document.addEventListener('keydown', e => {
     if(e.key !== 'Enter' && e.key !== ' ') return;
     const stage = e.target.closest?.('.mini-stage');
-    if(stage){ e.preventDefault(); tapStage(stage); }
+    const world = stage?.closest('[data-mini-world]');
+    if(world){ e.preventDefault(); tapWorld(world, null, null); }
   });
   document.addEventListener('pointermove', e => {
-    if(reduced()) return;
-    const stage = e.target.closest?.('.mini-stage');
-    if(!stage) return;
-    const r = stage.getBoundingClientRect();
+    if(miniReducedMotion()) return;
+    const world = e.target.closest?.('[data-mini-world]');
+    if(!world) return;
+    const r = world.getBoundingClientRect();
     if(!r.width || !r.height) return;
     const dx = (e.clientX - r.left) / r.width - 0.5;
     const dy = (e.clientY - r.top) / r.height - 0.5;
-    stage.style.setProperty('--tilt-y', `${(dx * 22).toFixed(1)}deg`);
-    stage.style.setProperty('--tilt-x', `${(-dy * 16).toFixed(1)}deg`);
+    world.style.setProperty('--pointer-x', dx.toFixed(3));
+    world.style.setProperty('--pointer-y', dy.toFixed(3));
+    const stage = world.querySelector('.mini-stage');
+    if(stage){
+      stage.style.setProperty('--tilt-y', `${(dx * 18).toFixed(1)}deg`);
+      stage.style.setProperty('--tilt-x', `${(-dy * 12).toFixed(1)}deg`);
+    }
   }, { passive: true });
   document.addEventListener('pointerout', e => {
-    const stage = e.target.closest?.('.mini-stage');
-    if(stage && !stage.contains(e.relatedTarget)){
-      stage.style.setProperty('--tilt-x', '0deg');
-      stage.style.setProperty('--tilt-y', '0deg');
+    const world = e.target.closest?.('[data-mini-world]');
+    if(world && !world.contains(e.relatedTarget)){
+      world.style.setProperty('--pointer-x', '0');
+      world.style.setProperty('--pointer-y', '0');
+      const stage = world.querySelector('.mini-stage');
+      if(stage){
+        stage.style.setProperty('--tilt-x', '0deg');
+        stage.style.setProperty('--tilt-y', '0deg');
+      }
     }
   });
+  window.addEventListener('scroll', miniStartLoop, {passive: true});
+  window.addEventListener('resize', miniStartLoop, {passive: true});
+  // New companion blocks appear via innerHTML renders; pick them up.
+  new MutationObserver(() => scanMiniWorlds())
+    .observe(document.body, {childList: true, subtree: true});
+  scanMiniWorlds();
 }
 bindCompanionMotion();
 function setCompanion(el, scene, seed){
-  if(el) el.innerHTML = companionHtml(scene, seed, 'compact');
+  if(!el) return;
+  el.innerHTML = companionHtml(scene, seed, 'compact');
+  scanMiniWorlds();
 }
 function bondHtml(){
   const bond = bondLevel(state.xp, state.streak);

@@ -294,3 +294,58 @@ input[type=file]{width:100%;padding:10px 0}
   .mini-tilt{transition:none;transform:none}
   .mini-particles{display:none}
 }
+
+/* Roaming 3D mini companion: transparent wide stage, no frame.
+   The character walks left/right and front/back (depth scale),
+   flips when turning, and the shadow + decor parallax follow. */
+.companion{position:relative;display:block;margin:10px 0}
+.mini-world{position:relative;width:100%;height:224px;overflow:hidden;border-radius:28px;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;--actor-x:.66;--actor-z:.68;--pointer-x:0;--pointer-y:0}
+.mini-world.is-home{height:300px}
+.mini-world.is-lesson{height:152px;border-radius:22px}
+.mini-world::after{content:"";position:absolute;left:3%;right:3%;bottom:8px;height:64px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,126,182,.16),rgba(185,167,255,.08) 55%,rgba(255,255,255,0) 72%);transform:perspective(420px) rotateX(58deg);pointer-events:none}
+.mini-world.is-lesson::after{height:44px;bottom:4px}
+.mini-floor{position:absolute;left:6%;right:6%;bottom:22px;height:1px;background:linear-gradient(90deg,transparent,rgba(185,167,255,.45),rgba(255,126,182,.45),transparent);pointer-events:none}
+.mini-world.is-lesson .mini-floor{bottom:16px}
+.mini-decor-layer{position:absolute;inset:0;pointer-events:none}
+.mini-decor{position:absolute;line-height:1;color:rgba(255,126,182,.5);font-weight:900;transform:translate3d(calc((var(--actor-x) - .5) * -34px * var(--d) + var(--pointer-x) * -14px * var(--d)),calc(var(--pointer-y) * -8px * var(--d)),0);transition:transform .35s ease-out}
+.mini-decor:nth-child(3n){color:rgba(36,86,214,.32)}
+.mini-decor:nth-child(4n){color:rgba(185,167,255,.55)}
+.mini-stage{position:absolute;left:50%;bottom:8px;width:104px;height:156px;flex:none;perspective:520px;transform:translate3d(-50%,0,0) scale(1);transform-origin:50% 100%;will-change:transform;cursor:pointer}
+.mini-world.is-home .mini-stage{width:128px;height:192px}
+.mini-world.is-lesson .mini-stage{width:72px;height:108px}
+.mini-shadow{left:16%;right:16%;bottom:1px;height:13px;animation:none;will-change:transform,opacity}
+.mini-world.is-lesson .mini-shadow{height:9px}
+.mini-tilt{transition:transform .3s ease-out}
+.mini-float{animation:none;transform-origin:50% 92%}
+.mini-facing{display:block;width:100%;height:100%;transform-origin:50% 92%;transition:transform .22s ease-in-out;will-change:transform}
+.mini-stage .mini-char,.mini-stage .mini-char-wrap{width:100%;height:100%;background:transparent;border-radius:0;filter:none}
+.mini-stage .mini-cutout{mix-blend-mode:multiply;object-fit:contain}
+.mini-stage .mini-char-wrap{border:0;padding:0;background:transparent}
+.mini-stage .mini-char-photo,.mini-stage .mini-char-fallback{width:74%;height:52%;margin:42% auto 0;border-radius:50%;object-fit:cover;border:3px solid var(--oshi-color,var(--pink));box-shadow:0 10px 22px rgba(45,30,80,.18)}
+.mini-stage .mini-char-fallback{display:grid;place-items:center}
+.companion-bubble{position:absolute;top:8px;left:8px;z-index:40;max-width:min(70%,430px);pointer-events:none;background:rgba(255,255,255,.94);backdrop-filter:blur(6px);box-shadow:0 10px 26px rgba(45,30,80,.10)}
+.companion-bubble::before{display:none}
+.companion.compact .companion-bubble{max-width:min(76%,430px);padding:8px 12px}
+.companion.compact .companion-ko{font-size:15px}
+.home-companion .companion-bubble{top:12px;left:12px}
+.mini-stage.mood-intro .mini-float{animation:miniWave 1.05s ease-in-out 4}
+.mini-stage.mood-correct .mini-float{animation:miniJoy .9s cubic-bezier(.28,1.6,.4,1) 1}
+.mini-stage.mood-speakPass .mini-float,.mini-stage.mood-complete .mini-float{animation:miniBigJoy 1.3s cubic-bezier(.28,1.6,.4,1) 1}
+.mini-stage.mood-wrong .mini-float{animation:miniDroop 1.7s ease-in-out 1 forwards}
+.mini-stage.mood-wrong .mini-cutout{filter:grayscale(.22)}
+.mini-stage.mood-speakFail .mini-float{animation:miniCheer .75s ease-in-out 2}
+.mini-stage.tapped .mini-float{animation:miniTapHop .6s cubic-bezier(.28,1.6,.4,1) 1}
+@media(max-width:760px){
+  .mini-world{height:204px}
+  .mini-world.is-home{height:268px}
+  .mini-world.is-lesson{height:140px}
+  .mini-stage{width:92px;height:138px}
+  .mini-world.is-home .mini-stage{width:112px;height:168px}
+  .mini-world.is-lesson .mini-stage{width:64px;height:96px}
+  .companion-bubble{max-width:78%}
+}
+@media(prefers-reduced-motion:reduce){
+  .mini-decor{transition:none;transform:none}
+  .mini-facing{transition:none}
+  .mini-stage .mini-float,.mini-stage .mini-shadow,.mini-stage .mini-particle,.mini-stage .mini-sweat{animation:none!important}
+}
