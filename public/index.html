@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="ハングル0からネイティブ級を目指すロードマップまで。推し活から日常・旅行・TOPIKまで学べる韓国語学習サイト HANGUL LIFE">
+<title>HANGUL LIFE | 韓国語学習</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="brand" data-nav="home" aria-label="ホームへ">
+    <span class="brand-mark">한</span>
+    <span><strong>HANGUL LIFE</strong><small>한국어, 내 속도로.</small></span>
+  </button>
+  <div class="top-stats" aria-label="学習状況">
+    <span><b id="xpTop">0</b> XP</span>
+    <span><b id="streakTop">0</b> 日連続</span>
+  </div>
+</header>
+
+<div class="searchbar">
+  <label class="sr" for="globalSearch">全体検索</label>
+  <input id="globalSearch" type="search" placeholder="単語・文法・表現を検索（例：최애、感謝、-지만）" autocomplete="off">
+  <button id="searchBtn" type="button">検索</button>
+</div>
+
+<nav class="tabs" aria-label="メインメニュー">
+  <button data-nav="home" class="active">ホーム</button>
+  <button data-nav="hangul">ハングル</button>
+  <button data-nav="speak">発音</button>
+  <button data-nav="words">単語</button>
+  <button data-nav="grammar">文法</button>
+  <button data-nav="talk">会話</button>
+  <button data-nav="native">ネイティブ</button>
+  <button data-nav="listen">書き取り</button>
+  <button data-nav="test">レベル判定</button>
+  <button data-nav="letter">手紙ヘルパー</button>
+</nav>
+
+<main id="app" tabindex="-1"></main>
+
+<footer>
+  <p><strong>HANGUL LIFE</strong> — カタカナ読みは発音の目安です。正確な音はTTSと実際の発音で確認してください。</p>
+  <p>このサイトは「ネイティブ級になれる」と保証するものではなく、段階的に目指せるロードマップと練習素材を提供します。</p>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/data.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
