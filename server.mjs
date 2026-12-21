@@ -829,23 +829,30 @@ async function handleBoard(req, res, url){
   const clientId = String(url.searchParams.get('clientId') || '').slice(0, 64);
   if(req.method === 'GET' && url.pathname === '/api/board'){
     const group = url.searchParams.get('group') || '';
-    // The board is polled every 30s by every open tab; serve a cached,
-    // pre-gzipped body until the next post/reply/like bumps the version.
-    const cacheKey = group + '|' + clientId;
+    // Shared cache per group (not per client): with thousands of users a
+    // per-client cache meant re-serializing + re-gzipping for everyone.
+    // "liked" is tracked client-side in localStorage instead.
+    const cacheKey = group;
     let entry = boardGetCache.get(cacheKey);
     if(!entry || entry.version !== boardVersion){
       let posts = [...boardPosts].sort((a,b) => b.createdAt - a.createdAt);
       if(group) posts = posts.filter(p => p.groupId === group);
-      const body = Buffer.from(JSON.stringify({posts: posts.slice(0, 100).map(p => boardPublicPost(p, clientId))}));
+      const body = Buffer.from(JSON.stringify({posts: posts.slice(0, 100).map(p => boardPublicPost(p, ''))}));
       entry = {version: boardVersion, body, gz: body.length > 1024 ? gzipSync(body, {level: 6}) : null};
-      if(boardGetCache.size > 200) boardGetCache.clear();
+      if(boardGetCache.size > 64) boardGetCache.clear();
       boardGetCache.set(cacheKey, entry);
+    }
+    const etag = `W/"board-${boardVersion}-${group}"`;
+    if((req.headers['if-none-match'] || '').includes(etag)){
+      res.writeHead(304, {'ETag': etag, 'Cache-Control': 'no-cache'});
+      return res.end();
     }
     const useGz = entry.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     const payload = useGz ? entry.gz : entry.body;
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'no-cache',
+      'ETag': etag,
       'X-Content-Type-Options': 'nosniff',
       'Content-Length': payload.length,
       ...(useGz ? {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'} : {})
@@ -1084,7 +1091,7 @@ async function staticEntry(file, info){
 // Warm the main assets after listen so the first visitor does not pay
 // the compression cost; sequential with yields to stay responsive.
 async function warmStaticCache(){
-  for(const name of ['index.html','styles.css','data.js','app.js','i18n-data.js','i18n.js','sw.js','manifest.webmanifest']){
+  for(const name of ['index.html','sw.js','manifest.webmanifest']){
     try{
       const file = join(root, name);
       await staticEntry(file, await stat(file));
@@ -1095,7 +1102,7 @@ async function warmStaticCache(){
 function cacheControlFor(path, url){
   if(url.searchParams.has('v')) return 'public, max-age=31536000, immutable';
   if(path === '/index.html' || path === '/sw.js' || path === '/manifest.webmanifest') return 'no-cache';
-  return 'public, max-age=86400, stale-while-revalidate=604800';
+  return 'public, max-age=604800, stale-while-revalidate=2592000';
 }
 
 createServer(async (req, res) => {
