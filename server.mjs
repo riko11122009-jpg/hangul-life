@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const port = Number(process.env.PORT || 3000);
@@ -18,7 +19,8 @@ const types = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 
 // ---- Server-side speech recognition (Whisper tiny) ----
@@ -498,6 +500,242 @@ const boardReady = (async () => {
   }
 })();
 
+// ---- Site visitor stats (anonymous unique users) ----
+// The client keeps a random anonymous ID in localStorage and pings once
+// per day. Only a SHA-256 hash of that ID is stored (no IP, no name, no
+// personal data), in two new D1 tables that do not touch the board
+// tables. Without D1 env vars this falls back to in-memory counts.
+const statsMemoryVisitors = new Set();       // hashed visitor ids
+const statsMemoryDaily = new Map();          // day (JST) -> Set of hashes
+const statsPingedToday = new Set();          // day|hash already written (write dedupe)
+let statsTablesReady = false;
+
+function jstDay(date = new Date()){
+  return new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(date);
+}
+async function statsEnsureTables(){
+  if(statsTablesReady || !boardPersistEnabled) return;
+  await d1Query('CREATE TABLE IF NOT EXISTS site_visitors (visitor_hash TEXT PRIMARY KEY, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL)');
+  await d1Query('CREATE TABLE IF NOT EXISTS site_daily_visitors (day TEXT NOT NULL, visitor_hash TEXT NOT NULL, PRIMARY KEY (day, visitor_hash))');
+  statsTablesReady = true;
+}
+async function handleVisit(req, res){
+  let body; try{ body = await readJsonBody(req, 4 * 1024); }catch{ return sendJson(res, 400, {error:'bad_body'}); }
+  const visitorId = String(body.visitorId || '');
+  if(!/^[A-Za-z0-9-]{16,64}$/.test(visitorId)) return sendJson(res, 400, {error:'bad_visitor'});
+  const hash = createHash('sha256').update(visitorId).digest('hex');
+  const day = jstDay();
+  const now = Date.now();
+  // Always keep the in-memory copy so /api/stats still answers during a
+  // D1 outage (and in the no-env fallback).
+  statsMemoryVisitors.add(hash);
+  if(!statsMemoryDaily.has(day)) statsMemoryDaily.set(day, new Set());
+  statsMemoryDaily.get(day).add(hash);
+  if(boardPersistEnabled && !statsPingedToday.has(day + '|' + hash)){
+    try{
+      await statsEnsureTables();
+      await d1Query('INSERT INTO site_visitors (visitor_hash, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(visitor_hash) DO UPDATE SET last_seen=excluded.last_seen', [hash, now, now]);
+      await d1Query('INSERT OR IGNORE INTO site_daily_visitors (day, visitor_hash) VALUES (?, ?)', [day, hash]);
+      if(statsPingedToday.size > 200000) statsPingedToday.clear();
+      statsPingedToday.add(day + '|' + hash);
+    }catch(e){
+      console.error('[stats] persist failed:', e.message);
+    }
+  }
+  return sendJson(res, 200, {ok:true});
+}
+async function handleStats(req, res){
+  const today = jstDay();
+  let total = statsMemoryVisitors.size;
+  let daily = [...statsMemoryDaily.entries()].map(([day, set]) => ({day, users:set.size}));
+  let source = 'memory';
+  if(boardPersistEnabled){
+    try{
+      await statsEnsureTables();
+      const totalRows = await d1Query('SELECT COUNT(*) AS n FROM site_visitors');
+      const dailyRows = await d1Query('SELECT day, COUNT(*) AS n FROM site_daily_visitors GROUP BY day ORDER BY day DESC LIMIT 30');
+      total = Number(totalRows[0]?.n) || 0;
+      daily = dailyRows.map(r => ({day:r.day, users:Number(r.n) || 0}));
+      source = 'd1';
+    }catch(e){
+      console.error('[stats] read failed, serving memory counts:', e.message);
+    }
+  }
+  daily.sort((a, b) => b.day.localeCompare(a.day));
+  const todayUsers = daily.find(d => d.day === today)?.users || 0;
+  return sendJson(res, 200, {today, todayUsers, totalUsers: total, daily: daily.slice(0, 30), source});
+}
+
+// ---- Web Push: notifications from your oshi ----
+// Subscriptions live in D1 (push_subscriptions); without D1 env vars
+// they fall back to memory. VAPID keys come from env only:
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto: or https:)
+//   PUSH_SEND_SECRET protects POST /api/push/send-due (called by the
+//   daily periodic check). Secrets are never logged or returned; only
+//   the public key is exposed via /api/push/config.
+// The client sends a small pool of member-flavoured messages at
+// subscribe time; the server rotates through them so notifications do
+// not repeat the same template.
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'https://hangul-life.onrender.com';
+const PUSH_SEND_SECRET = process.env.PUSH_SEND_SECRET || '';
+const pushEnabled = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
+const pushMemorySubs = new Map(); // endpointHash -> sub record
+let pushTablesReady = false;
+let webPushPromise = null;
+function loadWebPush(){
+  if(!webPushPromise){
+    webPushPromise = import('web-push').then(m => {
+      const webPush = m.default || m;
+      webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+      return webPush;
+    }).catch(err => { webPushPromise = null; throw err; });
+  }
+  return webPushPromise;
+}
+async function pushEnsureTables(){
+  if(pushTablesReady || !boardPersistEnabled) return;
+  await d1Query(`CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint_hash TEXT PRIMARY KEY, endpoint TEXT NOT NULL, keys_json TEXT NOT NULL,
+    visitor_hash TEXT NOT NULL DEFAULT '', oshi_name TEXT NOT NULL DEFAULT '',
+    preset_id TEXT NOT NULL DEFAULT '', group_name TEXT NOT NULL DEFAULT '',
+    icon TEXT NOT NULL DEFAULT '', messages_json TEXT NOT NULL DEFAULT '[]',
+    notify_time TEXT NOT NULL DEFAULT 'night', notify_freq TEXT NOT NULL DEFAULT 'daily',
+    last_sent_day TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL)`);
+  pushTablesReady = true;
+}
+function pushCleanSettings(body){
+  const time = ['morning','noon','night'].includes(body?.time) ? body.time : 'night';
+  const freq = ['daily','weekdays','every3'].includes(body?.freq) ? body.freq : 'daily';
+  return {time, freq};
+}
+async function handlePushSubscribe(req, res){
+  let body; try{ body = await readJsonBody(req, 32 * 1024); }catch{ return sendJson(res, 400, {error:'bad_body'}); }
+  const sub = body.subscription || {};
+  const endpoint = String(sub.endpoint || '');
+  const p256dh = String(sub.keys?.p256dh || '');
+  const auth = String(sub.keys?.auth || '');
+  if(!/^https:\/\//.test(endpoint) || endpoint.length > 1024 || !p256dh || !auth){
+    return sendJson(res, 400, {error:'bad_subscription'});
+  }
+  const settings = pushCleanSettings(body.settings);
+  const messages = (Array.isArray(body.messages) ? body.messages : [])
+    .map(m => String(m || '').trim().slice(0, 160)).filter(Boolean).slice(0, 24);
+  const record = {
+    endpointHash: createHash('sha256').update(endpoint).digest('hex'),
+    endpoint, keys: {p256dh, auth},
+    visitorHash: /^[A-Za-z0-9-]{16,64}$/.test(String(body.visitorId || ''))
+      ? createHash('sha256').update(String(body.visitorId)).digest('hex') : '',
+    oshiName: String(body.oshi?.name || '').trim().slice(0, 30),
+    presetId: String(body.oshi?.presetId || '').trim().slice(0, 60),
+    groupName: String(body.oshi?.group || '').trim().slice(0, 30),
+    icon: /^\/oshi\/[A-Za-z0-9._-]+$/.test(String(body.icon || '')) ? String(body.icon) : '/oshi/mini-mascot.png',
+    messages, time: settings.time, freq: settings.freq,
+    lastSentDay: pushMemorySubs.get(createHash('sha256').update(endpoint).digest('hex'))?.lastSentDay || '',
+    updatedAt: Date.now()
+  };
+  pushMemorySubs.set(record.endpointHash, record);
+  if(boardPersistEnabled){
+    try{
+      await pushEnsureTables();
+      await d1Query(`INSERT INTO push_subscriptions (endpoint_hash, endpoint, keys_json, visitor_hash, oshi_name, preset_id, group_name, icon, messages_json, notify_time, notify_freq, last_sent_day, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(endpoint_hash) DO UPDATE SET endpoint=excluded.endpoint, keys_json=excluded.keys_json, visitor_hash=excluded.visitor_hash,
+        oshi_name=excluded.oshi_name, preset_id=excluded.preset_id, group_name=excluded.group_name, icon=excluded.icon,
+        messages_json=excluded.messages_json, notify_time=excluded.notify_time, notify_freq=excluded.notify_freq, updated_at=excluded.updated_at`,
+        [record.endpointHash, record.endpoint, JSON.stringify(record.keys), record.visitorHash, record.oshiName,
+         record.presetId, record.groupName, record.icon, JSON.stringify(record.messages), record.time, record.freq,
+         record.lastSentDay, record.updatedAt]);
+    }catch(e){ console.error('[push] subscribe persist failed:', e.message); }
+  }
+  return sendJson(res, 200, {ok:true, pushEnabled});
+}
+async function handlePushUnsubscribe(req, res){
+  let body; try{ body = await readJsonBody(req, 4 * 1024); }catch{ return sendJson(res, 400, {error:'bad_body'}); }
+  const endpoint = String(body.endpoint || '');
+  if(!endpoint) return sendJson(res, 400, {error:'bad_endpoint'});
+  const hash = createHash('sha256').update(endpoint).digest('hex');
+  pushMemorySubs.delete(hash);
+  if(boardPersistEnabled){
+    try{ await pushEnsureTables(); await d1Query('DELETE FROM push_subscriptions WHERE endpoint_hash = ?', [hash]); }
+    catch(e){ console.error('[push] unsubscribe persist failed:', e.message); }
+  }
+  return sendJson(res, 200, {ok:true});
+}
+async function pushLoadSubs(){
+  if(!boardPersistEnabled) return [...pushMemorySubs.values()];
+  await pushEnsureTables();
+  const rows = await d1Query('SELECT * FROM push_subscriptions');
+  return rows.map(r => ({
+    endpointHash: r.endpoint_hash, endpoint: r.endpoint,
+    keys: JSON.parse(r.keys_json || '{}'), visitorHash: r.visitor_hash,
+    oshiName: r.oshi_name, presetId: r.preset_id, groupName: r.group_name,
+    icon: r.icon, messages: JSON.parse(r.messages_json || '[]'),
+    time: r.notify_time, freq: r.notify_freq, lastSentDay: r.last_sent_day,
+    updatedAt: r.updated_at
+  }));
+}
+function pushSlotNow(){
+  const hour = Number(new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Tokyo', hour:'2-digit', hour12:false}).format(new Date()));
+  if(hour >= 6 && hour < 11) return 'morning';
+  if(hour >= 11 && hour < 16) return 'noon';
+  if(hour >= 16 && hour < 24) return 'night';
+  return '';
+}
+async function handlePushSendDue(req, res){
+  if(!PUSH_SEND_SECRET || req.headers['x-push-secret'] !== PUSH_SEND_SECRET){
+    return sendJson(res, 403, {error:'forbidden'});
+  }
+  if(!pushEnabled) return sendJson(res, 200, {ok:false, reason:'vapid_not_configured', sent:0});
+  const slot = pushSlotNow();
+  const today = jstDay();
+  const dow = new Date(new Date().toLocaleString('en-US', {timeZone:'Asia/Tokyo'})).getDay();
+  let subs = [];
+  try{ subs = await pushLoadSubs(); }
+  catch(e){ console.error('[push] load failed:', e.message); subs = [...pushMemorySubs.values()]; }
+  const due = subs.filter(s => {
+    if(s.time !== slot || s.lastSentDay === today) return false;
+    if(s.freq === 'weekdays' && (dow === 0 || dow === 6)) return false;
+    if(s.freq === 'every3' && s.lastSentDay){
+      const diff = (Date.parse(today) - Date.parse(s.lastSentDay)) / 86400000;
+      if(diff < 3) return false;
+    }
+    return true;
+  });
+  const webPush = await loadWebPush();
+  let sent = 0, removed = 0;
+  for(const s of due){
+    const pool = s.messages.length ? s.messages : ['今日のレッスン、少しだけやってみない？'];
+    const dayNum = Math.floor(Date.parse(today) / 86400000);
+    const body = pool[dayNum % pool.length];
+    const payload = JSON.stringify({
+      title: s.oshiName ? `${s.oshiName}からメッセージ` : 'HANGUL LIFE',
+      body, icon: s.icon || '/oshi/mini-mascot.png', url: '/'
+    });
+    try{
+      await webPush.sendNotification({endpoint: s.endpoint, keys: s.keys}, payload, {TTL: 6 * 3600});
+      sent++;
+      s.lastSentDay = today;
+      pushMemorySubs.set(s.endpointHash, s);
+      if(boardPersistEnabled){
+        try{ await d1Query('UPDATE push_subscriptions SET last_sent_day = ? WHERE endpoint_hash = ?', [today, s.endpointHash]); }catch{}
+      }
+    }catch(e){
+      if(e?.statusCode === 404 || e?.statusCode === 410){
+        removed++;
+        pushMemorySubs.delete(s.endpointHash);
+        if(boardPersistEnabled){
+          try{ await d1Query('DELETE FROM push_subscriptions WHERE endpoint_hash = ?', [s.endpointHash]); }catch{}
+        }
+      } else {
+        console.error('[push] send failed:', e?.statusCode || e?.message || e);
+      }
+    }
+  }
+  return sendJson(res, 200, {ok:true, slot, today, due: due.length, sent, removed});
+}
+
 const NG_WORDS = ['死ね','殺す','きもい','キモい','うざい','バカ','アホ','クズ','ゴミ','消えろ','씨발','병신','죽어','꺼져','fuck','shit','bitch'];
 const PERSONAL_PATTERNS = [
   /\b0\d{1,4}[- ]?\d{1,4}[- ]?\d{3,4}\b/,           // phone-like
@@ -727,6 +965,30 @@ createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/transcribe/status' && req.method === 'GET') {
       return sendJson(res, 200, { ready: modelReady, loading: modelLoading, busy: transcribeBusy, mode: 'server-fallback' });
+    }
+    if (url.pathname === '/api/visit') {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return await handleVisit(req, res);
+    }
+    if (url.pathname === '/api/stats') {
+      if (req.method !== 'GET') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return await handleStats(req, res);
+    }
+    if (url.pathname === '/api/push/config') {
+      if (req.method !== 'GET') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return sendJson(res, 200, { enabled: pushEnabled, publicKey: pushEnabled ? VAPID_PUBLIC_KEY : '' });
+    }
+    if (url.pathname === '/api/push/subscribe') {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return await handlePushSubscribe(req, res);
+    }
+    if (url.pathname === '/api/push/unsubscribe') {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return await handlePushUnsubscribe(req, res);
+    }
+    if (url.pathname === '/api/push/send-due') {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return await handlePushSendDue(req, res);
     }
     if (url.pathname === '/api/board' || url.pathname.startsWith('/api/board/')) {
       return await handleBoard(req, res, url);
