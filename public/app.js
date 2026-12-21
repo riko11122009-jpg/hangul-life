@@ -208,26 +208,97 @@ function encodeWav16k(samples){
   }
   return new Blob([buffer], {type:'audio/wav'});
 }
-async function blobToWav16k(blob){
+async function blobToSamples16k(blob){
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if(!AudioCtx) throw new Error('no_audio_context');
   const ctx = new AudioCtx();
   try{
     const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-    const frames = Math.min(Math.ceil(decoded.duration * 16000), 16000 * 15);
-    const offline = new OfflineAudioContext(1, frames, 16000);
+    const frames = Math.max(1, Math.min(Math.ceil(decoded.duration * 16000), 16000 * 15));
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if(!OfflineCtx) throw new Error('no_offline_audio_context');
+    const offline = new OfflineCtx(1, frames, 16000);
     const src = offline.createBufferSource();
     src.buffer = decoded; src.connect(offline.destination); src.start();
     const rendered = await offline.startRendering();
-    return encodeWav16k(rendered.getChannelData(0));
+    // Copy: the rendered buffer's channel data may be detached/reused later.
+    return new Float32Array(rendered.getChannelData(0));
   } finally { ctx.close?.(); }
+}
+async function blobToWav16k(blob){
+  return encodeWav16k(await blobToSamples16k(blob));
+}
+// ---- On-device Whisper (Transformers.js) ----
+// The recording never leaves the device in the normal flow. The model
+// (~44MB quantized) downloads on first use and is reused from browser cache.
+const WHISPER_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+let localTranscriberPromise = null;
+let localTranscriberReady = false;
+let localTranscribeBusy = false;
+function loadLocalTranscriber(onProgress){
+  if(!localTranscriberPromise){
+    localTranscriberPromise = (async () => {
+      const { pipeline, env } = await import(WHISPER_CDN);
+      env.allowLocalModels = false;
+      // Single-threaded WASM avoids SharedArrayBuffer/COOP-COEP requirements
+      // and keeps memory use predictable on mobile Safari/Chrome.
+      try{
+        if(env.backends?.onnx?.wasm){
+          env.backends.onnx.wasm.numThreads = 1;
+          env.backends.onnx.wasm.proxy = false;
+        }
+      }catch{}
+      const files = new Map();
+      const transcriber = await pipeline(
+        'automatic-speech-recognition',
+        'Xenova/whisper-tiny',
+        {
+          dtype: 'q8',
+          progress_callback: p => {
+            if(!p || !onProgress) return;
+            if(p.file && typeof p.loaded === 'number' && typeof p.total === 'number' && p.total > 0){
+              files.set(p.file, {loaded: p.loaded, total: p.total});
+              let loaded = 0, total = 0;
+              for(const f of files.values()){ loaded += f.loaded; total += f.total; }
+              onProgress({percent: total ? Math.min(100, Math.round(loaded / total * 100)) : null, loaded, total, file: p.file, status: p.status});
+            } else {
+              onProgress({percent: null, file: p.file || '', status: p.status});
+            }
+          }
+        }
+      );
+      localTranscriberReady = true;
+      return transcriber;
+    })().catch(err => {
+      // Allow a retry (e.g. transient network failure during download).
+      localTranscriberPromise = null;
+      localTranscriberReady = false;
+      throw err;
+    });
+  }
+  return localTranscriberPromise;
+}
+async function transcribeOnDevice(samples, onProgress){
+  if(localTranscribeBusy) throw new Error('busy');
+  localTranscribeBusy = true;
+  try{
+    const transcriber = await loadLocalTranscriber(onProgress);
+    const output = await transcriber(samples, {
+      language: 'korean',
+      task: 'transcribe',
+      max_new_tokens: 96
+    });
+    return String(output?.text || '').trim();
+  } finally {
+    localTranscribeBusy = false;
+  }
 }
 function viewSpeak(){
   const levels = ['すべて',...new Set(D.practice.map(p=>p.level))];
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   $('#app').innerHTML = `
   <div class="eyebrow">Pronunciation</div><h1>発音チェック</h1>
-  <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音してAIが聞き取る方法で、iPhoneでも採点できます。</p>
+  <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音して端末内のAIが聞き取る方法で、スマホでもPCでも採点できます。</p>
   <div class="chips" id="speakLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <label class="field">練習文<select id="practiceSelect"></select></label>
@@ -238,14 +309,14 @@ function viewSpeak(){
       <button class="btn" id="playNormal">普通に聞く</button>
     </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
-    <h3>録音してAI採点（iPhoneでもOK）</h3>
-    <p class="muted small">録音ボタンを押して韓国語で読み、停止するとAIが聞き取って採点します。録音は採点のためにサーバーへ送信されますが、保存されず採点後に破棄されます。初回はAIの準備に時間がかかることがあります。</p>
+    <h3>録音してAI採点（スマホでもPCでもOK）</h3>
+    <p class="muted small">録音ボタンを押して韓国語で読み、停止すると端末内のAIが聞き取って採点します。録音は端末の外に出ません。初回だけAIモデル（数十MB）のダウンロードがあるのでWi-Fi推奨です。次回から速くなります。古い端末で重い場合は、下のブラウザ音声認識や、失敗時に出るサーバー採点（最終手段）も使えます。</p>
     <div id="recordArea"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h3>ブラウザの音声認識でチェック</h3>
     ${Recognition
       ? '<p class="muted small">対応ブラウザではその場で文字起こしして採点します。うまくいかないときは上のAI採点を使ってください。</p>'
-      : '<div class="feedback">このブラウザでは音声認識が使えない可能性があります（iOS Safari / X内ブラウザなど）。上の「録音してAI採点」ならこの端末でも採点できます。</div>'}
+      : '<div class="feedback">このブラウザでは音声認識が使えない可能性があります。上の「録音してAI採点」なら、スマホでもPCでもこの端末で採点できます。</div>'}
     <div class="row"><button class="btn secondary" id="startRecog" ${Recognition?'':'disabled'}>音声認識でチェック</button></div>
     <div id="speakResult"></div>
   </section>`;
@@ -359,10 +430,19 @@ function mountAiPronunciation(area, opts = {}){
   const targetText = () => typeof opts.target === 'function' ? opts.target() : (opts.target || '');
   let recorder = null, chunks = [], recordTimer = null, recordStartedAt = 0;
   const setButtons = recording => { recordBtn.disabled = recording; stopBtn.disabled = !recording; };
-  const aiScore = async blob => {
-    const url = URL.createObjectURL(blob);
-    const player = `<audio controls src="${url}" style="width:100%;margin-top:10px"></audio><p class="small muted">自分の録音です。お手本と交互に再生して聞き比べもできます。</p>`;
-    result.innerHTML = `<div class="feedback ai-status">音声を準備しています…</div>${player}`;
+  const showAiResult = (text, player, sourceLabel) => {
+    const target = targetText();
+    const {score, marks} = scoreSpeech(target, text);
+    result.innerHTML = `<div class="feedback ${score>=passScore?'good':''}"><div class="score">${score}<span class="small">点</span></div>
+    <p><strong>${esc(sourceLabel)}：</strong>${esc(text)}</p>
+    <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
+    <p class="small muted">${score>=passScore ? `${passScore}点以上で合格です。` : `合格ラインは${passScore}点です。お手本をもう一度聞いて再挑戦できます。`}緑は一致した単語、赤は聞き取りと違う単語です。</p></div>${player}`;
+    opts.onScore?.(score, text);
+  };
+  // Final fallback only: send the recording to the server. Not used in the
+  // normal flow because server-side inference is unstable on the free tier.
+  const serverScore = async (blob, player) => {
+    result.innerHTML = `<div class="feedback ai-status">サーバー採点に送信しています…（録音は保存されず、採点後に破棄されます）</div>${player}`;
     let wav;
     try{ wav = await blobToWav16k(blob); }
     catch{
@@ -371,46 +451,85 @@ function mountAiPronunciation(area, opts = {}){
       return;
     }
     const startedAt = Date.now();
-    let statusNote = '';
-    try{
-      const st = await (await fetch('/api/transcribe/status')).json();
-      if(!st.ready) statusNote = 'AI準備中です。初回はモデル読み込みで1〜2分かかることがあります。そのまま待ってください。';
-      else if(st.busy) statusNote = 'ほかの人のAI採点が終わるのを待っています…';
-    }catch{}
     const tick = () => {
       const el = result.querySelector('.ai-status'); if(!el) return;
-      const sec = Math.round((Date.now()-startedAt)/1000);
-      el.textContent = `AIが聞き取って採点しています…（${sec}秒）${statusNote}`;
+      el.textContent = `サーバーが聞き取って採点しています…（${Math.round((Date.now()-startedAt)/1000)}秒）`;
     };
     tick();
     const ticker = setInterval(tick, 1000);
     try{
       const controller = new AbortController();
-      const abortTimer = setTimeout(()=>controller.abort(), 300000);
+      const abortTimer = setTimeout(()=>controller.abort(), 240000);
       const res = await fetch('/api/transcribe', {method:'POST', headers:{'Content-Type':'audio/wav'}, body:wav, signal:controller.signal});
       clearTimeout(abortTimer);
       const data = await res.json().catch(()=>({}));
       clearInterval(ticker);
-      if(!res.ok){
-        result.innerHTML = `<div class="feedback bad">${esc(data.message || 'AI採点に失敗しました。少し待ってからもう一度録音してください。')}</div>${player}`;
+      if(!res.ok || data.silent || !data.text){
+        result.innerHTML = `<div class="feedback bad">${esc(data.message || 'サーバー採点に失敗しました。少し待ってからもう一度録音するか、ブラウザの音声認識を試してください。')}</div>${player}`;
         opts.onError?.();
         return;
       }
-      if(data.silent || !data.text){
-        result.innerHTML = `<div class="feedback bad">${esc(data.message || '声を聞き取れませんでした。マイクに近づいて、もう少し大きな声で読んでください。')}</div>${player}`;
-        opts.onError?.();
-        return;
-      }
-      const target = targetText();
-      const {score, marks} = scoreSpeech(target, data.text);
-      result.innerHTML = `<div class="feedback ${score>=passScore?'good':''}"><div class="score">${score}<span class="small">点</span></div>
-      <p><strong>AIの聞き取り結果：</strong>${esc(data.text)}</p>
-      <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
-      <p class="small muted">${score>=passScore ? `${passScore}点以上で合格です。` : `合格ラインは${passScore}点です。お手本をもう一度聞いて再挑戦できます。`}緑は一致した単語、赤は聞き取りと違う単語です。</p></div>${player}`;
-      opts.onScore?.(score, data.text);
+      showAiResult(data.text, player, 'サーバーの聞き取り結果');
     }catch{
       clearInterval(ticker);
-      result.innerHTML = `<div class="feedback bad">AI採点に接続できませんでした。通信環境を確認して、もう一度録音してください。</div>${player}`;
+      result.innerHTML = `<div class="feedback bad">サーバー採点に接続できませんでした。通信環境を確認して、もう一度録音してください。</div>${player}`;
+      opts.onError?.();
+    }
+  };
+  const aiScore = async blob => {
+    const url = URL.createObjectURL(blob);
+    const player = `<audio controls src="${url}" style="width:100%;margin-top:10px"></audio><p class="small muted">自分の録音です。お手本と交互に再生して聞き比べもできます。</p>`;
+    result.innerHTML = `<div class="feedback ai-status">音声を準備しています…</div>${player}`;
+    let samples;
+    try{ samples = await blobToSamples16k(blob); }
+    catch{
+      result.innerHTML = `<div class="feedback bad">録音データを変換できませんでした。もう一度録音してください。</div>${player}`;
+      opts.onError?.();
+      return;
+    }
+    let sumSq = 0;
+    for(let i=0;i<samples.length;i++) sumSq += samples[i] * samples[i];
+    const rms = Math.sqrt(sumSq / Math.max(1, samples.length));
+    if(rms < 0.003){
+      result.innerHTML = `<div class="feedback bad">声がほとんど聞こえませんでした。マイクに近づいて、もう少し大きな声で読んでください。</div>${player}`;
+      opts.onError?.();
+      return;
+    }
+    const startedAt = Date.now();
+    let phase = localTranscriberReady
+      ? '端末内のAIが聞き取って採点しています…'
+      : 'AIモデルをダウンロードしています（初回のみ数十MB。Wi-Fi推奨です。次回から速くなります）…';
+    const tick = () => {
+      const el = result.querySelector('.ai-status'); if(!el) return;
+      el.textContent = `${phase}（${Math.round((Date.now()-startedAt)/1000)}秒）`;
+    };
+    tick();
+    const ticker = setInterval(tick, 1000);
+    try{
+      const text = await transcribeOnDevice(samples, p => {
+        if(p.percent !== null && p.percent !== undefined){
+          const mb = p.total ? ` ${(p.loaded/1048576).toFixed(1)} / ${(p.total/1048576).toFixed(1)}MB` : '';
+          phase = `AIモデルをダウンロードしています ${p.percent}%${mb}（初回のみ。Wi-Fi推奨、次回から速くなります）…`;
+        } else if(p.status === 'ready' || p.status === 'done'){
+          phase = '端末内のAIが聞き取って採点しています…';
+        }
+        tick();
+      });
+      clearInterval(ticker);
+      if(!text){
+        result.innerHTML = `<div class="feedback bad">声を聞き取れませんでした。マイクに近づいて、もう少し大きな声で読んでください。</div>${player}`;
+        opts.onError?.();
+        return;
+      }
+      showAiResult(text, player, '端末内AIの聞き取り結果');
+    }catch(err){
+      clearInterval(ticker);
+      const busy = err?.message === 'busy';
+      result.innerHTML = `<div class="feedback bad">${busy
+        ? 'ほかの発音採点が終わるのを待ってから、もう一度録音してください。'
+        : '端末内AI採点に失敗しました。通信環境を確認してもう一度録音するか、ブラウザの音声認識を試してください。最終手段としてサーバー採点も選べます。'}
+      ${busy ? '' : '<p style="margin-top:10px"><button type="button" class="btn secondary ai-server-btn">サーバー採点で試す（最終手段）</button></p>'}</div>${player}`;
+      result.querySelector('.ai-server-btn')?.addEventListener('click', () => serverScore(blob, player));
       opts.onError?.();
     }
   };
@@ -540,7 +659,7 @@ function viewLesson(){
         <article class="card soft"><div class="stat">10問</div><p class="muted small">単語・聞いて選ぶ・文法・ネイティブ表現・書き取り</p></article>
         <article class="card pink"><div class="stat">発音 3回</div><p class="muted small">録音してAI採点、60点以上で合格。再挑戦もスキップもできます</p></article>
       </div>
-      <p class="muted small">完了したレッスン：${state.lessonsDone || 0}回。録音は採点のためにサーバーへ送信されますが、保存されず採点後に破棄されます。</p>
+      <p class="muted small">完了したレッスン：${state.lessonsDone || 0}回。発音採点は端末内のAIで行い、録音は端末の外に出ません。初回だけAIモデルのダウンロードがあります（Wi-Fi推奨）。</p>
       <button class="btn pink big-btn" id="lessonStart">レッスンを始める</button>
     </section>`;
     $$('#lessonLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
