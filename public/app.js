@@ -4767,7 +4767,18 @@ function viewBoardSetup(isEdit){
 }
 
 renderTop();
-nav('home');
+try{
+  nav('home');
+  // Tell the boot watchdog in index.html that the first screen rendered,
+  // so it does not auto-reload. If rendering throws (e.g. stale cached
+  // data.js mixed with a new app.js), the watchdog reloads once with a
+  // cache-busting URL, then shows a retry button instead of a blank page.
+  window.__hlRendered = true;
+  if(window.__hlBootDone) window.__hlBootDone();
+}catch(e){
+  if(window.__hlBootFail) window.__hlBootFail();
+  throw e;
+}
 
 // Anonymous site-visitor ping (once per day per device) so the site
 // owner can see how many people use HANGUL LIFE. The ID is a random

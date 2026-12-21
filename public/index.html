@@ -11,7 +11,19 @@
 <link rel="apple-touch-icon" href="/oshi/mini-mascot.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HANGUL LIFE">
-<link rel="stylesheet" href="/styles.css?v=20261221-36">
+<style>
+/* Boot loading: inline so it shows even before styles.css / JS arrive.
+   The main area must never sit blank while scripts load slowly or a
+   stale cached file mixes with new ones. */
+.hl-boot{display:grid;justify-items:center;gap:14px;text-align:center;padding:72px 20px 84px;color:#191423;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Noto Sans KR",sans-serif}
+.hl-boot-mark{display:grid;place-items:center;width:72px;height:72px;border-radius:22px;color:#fff;font-weight:900;font-size:40px;background:linear-gradient(135deg,#2456d6 0 48%,#e83a4f 52% 100%);box-shadow:0 14px 34px rgba(36,86,214,.25)}
+.hl-boot-name{letter-spacing:.14em;font-weight:900;font-size:17px}
+.hl-boot-text{color:#6f687d;font-size:14px;line-height:1.7;margin:0;max-width:320px}
+.hl-boot-spinner{width:30px;height:30px;border-radius:50%;border:4px solid #f1edff;border-top-color:#ff7eb6;animation:hl-boot-spin .8s linear infinite}
+@keyframes hl-boot-spin{to{transform:rotate(360deg)}}
+.hl-boot-retry{border:0;border-radius:999px;padding:13px 30px;background:linear-gradient(135deg,#ff7eb6,#e83a4f);color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+</style>
+<link rel="stylesheet" href="/styles.css?v=20261221-37">
 </head>
 <body>
 <header class="topbar">
@@ -56,7 +68,14 @@
   <button data-nav="letter">手紙ヘルパー</button>
 </nav>
 
-<main id="app" tabindex="-1"></main>
+<main id="app" tabindex="-1">
+  <div class="hl-boot" id="bootLoading" role="status" aria-live="polite">
+    <span class="hl-boot-mark">한</span>
+    <span class="hl-boot-name">HANGUL LIFE</span>
+    <span class="hl-boot-spinner" aria-hidden="true"></span>
+    <p class="hl-boot-text" id="bootLoadingText">読み込み中…</p>
+  </div>
+</main>
 
 <footer>
   <p><strong>HANGUL LIFE</strong> — カタカナ読みは発音の目安です。正確な音はTTSと実際の発音で確認してください。</p>
@@ -64,9 +83,81 @@
 </footer>
 
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/data.js?v=20261221-36"></script>
-<script src="/app.js?v=20261221-36"></script>
-<script src="/i18n-data.js?v=20261221-36"></script>
-<script src="/i18n.js?v=20261221-36"></script>
+<script>
+// Boot watchdog: if the app has not rendered within 15s (slow network,
+// a script failed, or stale cached files mixed with new ones), reload
+// once with a cache-busting URL. If it still does not render, show a
+// retry button instead of leaving a blank screen.
+(function(){
+  var KEY = 'hangul-life-boot-retry';
+  function rendered(){ return window.__hlRendered === true; }
+  function cacheBustReload(){
+    try{
+      var u = new URL(location.href);
+      u.searchParams.set('hlr', Date.now().toString(36));
+      location.replace(u.toString());
+    }catch(e){ location.reload(); }
+  }
+  function showRetry(){
+    var app = document.getElementById('app');
+    if(!app || rendered()) return;
+    app.innerHTML =
+      '<div class="hl-boot" id="bootLoading">' +
+      '<span class="hl-boot-mark">한</span>' +
+      '<span class="hl-boot-name">HANGUL LIFE</span>' +
+      '<p class="hl-boot-text">読み込みに時間がかかっています。<br>通信環境を確認して、もう一度お試しください。</p>' +
+      '<button type="button" class="hl-boot-retry" id="hlBootRetry">再読み込み</button>' +
+      '</div>';
+    var btn = document.getElementById('hlBootRetry');
+    if(btn) btn.onclick = function(){
+      try{ sessionStorage.removeItem(KEY); }catch(e){}
+      cacheBustReload();
+    };
+  }
+  var failing = false;
+  function fail(){
+    if(rendered() || failing) return;
+    failing = true;
+    var tried = /[?&]hlr=/.test(location.search);
+    try{
+      if(sessionStorage.getItem(KEY) === '1') tried = true;
+      else sessionStorage.setItem(KEY, '1');
+    }catch(e){}
+    if(!tried){
+      var el = document.getElementById('bootLoadingText');
+      if(el) el.textContent = 'もう一度読み込み中…';
+      setTimeout(cacheBustReload, 600);
+    }else{
+      showRetry();
+    }
+  }
+  window.__hlBootFail = fail;
+  window.__hlBootDone = function(){
+    try{ sessionStorage.removeItem(KEY); }catch(e){}
+    try{
+      var u = new URL(location.href);
+      if(u.searchParams.has('hlr')){
+        u.searchParams.delete('hlr');
+        history.replaceState(null, '', u.toString());
+      }
+    }catch(e){}
+  };
+  // Localize the loading text to match the saved UI language.
+  try{
+    var lang = localStorage.getItem('hangul-life-lang') || '';
+    var el = document.getElementById('bootLoadingText');
+    if(el && lang === 'en') el.textContent = 'Loading…';
+    if(el && lang === 'zh') el.textContent = '加载中…';
+  }catch(e){}
+  window.addEventListener('error', function(e){
+    if(e && e.message && !rendered()) setTimeout(fail, 800);
+  });
+  setTimeout(fail, 15000);
+})();
+</script>
+<script src="/data.js?v=20261221-37" onerror="window.__hlBootFail&&window.__hlBootFail()"></script>
+<script src="/app.js?v=20261221-37" onerror="window.__hlBootFail&&window.__hlBootFail()"></script>
+<script src="/i18n-data.js?v=20261221-37"></script>
+<script src="/i18n.js?v=20261221-37"></script>
 </body>
 </html>
