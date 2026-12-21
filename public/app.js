@@ -4066,7 +4066,7 @@ function viewBoard(){
         <label class="board-toggle"><input type="checkbox" id="boardTranslateToggle" ${showTranslation ? 'checked' : ''}> 自動翻訳</label>
         <button class="btn pink" id="boardPost">投稿する</button>
       </div>
-      <p class="muted small" style="margin:8px 0 0">投稿はサーバーのメモリに保存されるため、サイトの更新や再起動で消えます。電話番号・SNSのIDなどの個人情報は投稿できません。</p>
+      <p class="muted small" style="margin:8px 0 0">投稿は保存されるので、サイトを更新しても消えません。電話番号・SNSのIDなどの個人情報は投稿できません。</p>
     </section>
     <div class="chips board-filters" id="boardFilters"></div>
     <div class="row" style="justify-content:space-between;margin:4px 0 10px">
