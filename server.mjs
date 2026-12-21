@@ -16,12 +16,16 @@ const types = {
   '.ico': 'image/x-icon'
 };
 
-// ---- AI speech recognition (Whisper tiny, lazy loaded) ----
+// ---- Server-side speech recognition (Whisper tiny) ----
+// FALLBACK ONLY. The normal flow transcribes on-device in the browser;
+// server inference on the 512MB free tier proved unstable (process crash
+// took the whole site down with 502), so the model is never pre-warmed,
+// loads only on an explicit fallback request, and is disposed afterwards.
 // Audio is processed in memory only and discarded after transcription.
 const MAX_BODY_BYTES = 1024 * 1024; // 15s of 16kHz PCM16 WAV is ~480KB
 const MAX_SECONDS = 15.5;
-const MODEL_LOAD_TIMEOUT_MS = 240_000;
-const INFERENCE_TIMEOUT_MS = 180_000;
+const MODEL_LOAD_TIMEOUT_MS = 180_000;
+const INFERENCE_TIMEOUT_MS = 120_000;
 
 let transcriberPromise = null;
 let modelReady = false;
@@ -189,8 +193,17 @@ async function handleTranscribe(req, res) {
   const startedAt = Date.now();
   const work = (async () => {
     const transcriber = await withTimeout(loadTranscriber(), MODEL_LOAD_TIMEOUT_MS, 'model_load_timeout');
-    const output = await transcriber(audio, { language: 'korean', task: 'transcribe' });
-    return String(output?.text || '').trim();
+    try {
+      const output = await transcriber(audio, { language: 'korean', task: 'transcribe', max_new_tokens: 96 });
+      return String(output?.text || '').trim();
+    } finally {
+      // Free the model right away so it cannot keep the small instance
+      // under memory pressure after a fallback request.
+      try { await transcriber.dispose?.(); } catch {}
+      transcriberPromise = null;
+      modelReady = false;
+      globalThis.gc?.();
+    }
   })();
   // Keep the busy flag until the underlying work really settles, even on timeout,
   // so two inferences never run at once on the small free-tier instance.
@@ -219,7 +232,7 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/transcribe/status' && req.method === 'GET') {
-      return sendJson(res, 200, { ready: modelReady, loading: modelLoading, busy: transcribeBusy });
+      return sendJson(res, 200, { ready: modelReady, loading: modelLoading, busy: transcribeBusy, mode: 'server-fallback' });
     }
     if (url.pathname === '/api/transcribe') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
@@ -249,9 +262,6 @@ createServer(async (req, res) => {
   }
 }).listen(port, () => {
   console.log(`HANGUL LIFE listening on ${port}`);
-  // Pre-warm the model in the background so the first AI scoring request
-  // does not wait for the download. Failures are retried on first request.
-  loadTranscriber()
-    .then(() => console.log(`whisper model ready rss=${Math.round(process.memoryUsage().rss / 1048576)}MB`))
-    .catch(err => console.error('whisper pre-warm failed:', err?.message || err));
+  // No model pre-warm: on-device transcription is the normal flow, and
+  // keeping Whisper resident destabilized the 512MB free-tier instance.
 });
