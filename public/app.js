@@ -46,6 +46,7 @@ let sharedAudioCtx = null;
 let silentLoopEl = null;
 let silentLoopStopTimer = null;
 let speakToken = 0;
+let ttsAudioEl = null;
 function setAudioSessionType(type){
   try{
     if(navigator.audioSession && navigator.audioSession.type !== type){
@@ -107,6 +108,8 @@ function prepareForMicrophone(){
   micActive = true;
   clearTimeout(silentLoopStopTimer);
   try{ silentLoopEl?.pause(); }catch{}
+  speakToken++;
+  try{ ttsAudioEl?.pause(); }catch{}
   if('speechSynthesis' in window) speechSynthesis.cancel();
   setAudioSessionType('play-and-record');
 }
@@ -118,13 +121,41 @@ function restorePlaybackAfterMicrophone(){
 // backgrounding / interruptions). Skipped while the mic is live so a
 // tap on "stop" never kills the recording track.
 document.addEventListener('pointerdown', unlockAudioForPlayback, {capture: true, passive: true});
-function speak(text, rate=0.92){
-  if(!('speechSynthesis' in window)){ toast('このブラウザでは音声読み上げが使えません'); return; }
-  // Must run inside the tap handler: raise the session to playback
-  // and keep the silent media loop running for the whole utterance.
-  unlockAudioForPlayback();
+// ---- TTS via <audio> element (マナーモードでも鳴る) ----
+// speechSynthesis is muted by the iOS Ring/Silent switch on real
+// devices even with audioSession='playback' + silent loop, so the
+// main path streams Korean TTS audio and plays it through a media
+// element, which the silent switch never mutes. Long text is split
+// into <=180-char chunks played back to back. Any failure falls
+// back to speechSynthesis.
+function ttsChunks(text){
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if(!clean) return [];
+  const parts = clean.match(/[^.!?。！？…]+[.!?。！？…]*/g) || [clean];
+  const chunks = [];
+  let cur = '';
+  const push = () => { if(cur.trim()) chunks.push(cur.trim()); cur = ''; };
+  for(const part of parts){
+    let rest = part.trim();
+    while(rest.length > 180){
+      let cut = rest.lastIndexOf(' ', 180);
+      if(cut < 60) cut = 180;
+      if(cur) push();
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if((cur + ' ' + rest).trim().length > 180) push();
+    cur = (cur + ' ' + rest).trim();
+  }
+  push();
+  return chunks;
+}
+function speakFallbackSynth(text, rate, token){
+  if(!('speechSynthesis' in window)){
+    if(token === speakToken) toast('このブラウザでは音声読み上げが使えません');
+    return;
+  }
   startSilentLoop();
-  const token = ++speakToken;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ko-KR'; u.rate = rate;
@@ -134,9 +165,48 @@ function speak(text, rate=0.92){
   u.onend = done;
   u.onerror = done;
   speechSynthesis.speak(u);
-  // onend is unreliable on some iOS versions; never leave the loop on.
   const estMs = Math.min(30000, Math.max(2500, 1200 + String(text).length * 240 / Math.max(rate, 0.3)));
   setTimeout(done, estMs);
+}
+function stopTtsAudio(){
+  try{ ttsAudioEl?.pause(); if(ttsAudioEl) ttsAudioEl.removeAttribute('src'); }catch{}
+}
+function speak(text, rate=0.92){
+  unlockAudioForPlayback();
+  const token = ++speakToken;
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+  stopTtsAudio();
+  const chunks = ttsChunks(text);
+  if(!chunks.length) return;
+  if(!ttsAudioEl){
+    ttsAudioEl = new Audio();
+    ttsAudioEl.preload = 'auto';
+    ttsAudioEl.setAttribute('playsinline', '');
+  }
+  const el = ttsAudioEl;
+  // Existing callers pass speechSynthesis rates (0.68 slow / 0.92
+  // normal); map them onto playbackRate so slow stays slow.
+  el.playbackRate = Math.min(1.5, Math.max(0.5, rate / 0.92));
+  try{ el.preservesPitch = true; }catch{}
+  let idx = 0;
+  let started = false;
+  const playNext = () => {
+    if(token !== speakToken) return;
+    if(idx >= chunks.length){ stopSilentLoopSoon(); return; }
+    const q = encodeURIComponent(chunks[idx++]);
+    el.src = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=${q}`;
+    el.play().then(() => { started = true; }).catch(() => {
+      if(token !== speakToken) return;
+      if(!started) speakFallbackSynth(text, rate, token);
+    });
+  };
+  el.onended = playNext;
+  el.onerror = () => {
+    if(token !== speakToken) return;
+    if(!started) speakFallbackSynth(text, rate, token);
+    else playNext();
+  };
+  playNext();
 }
 if('speechSynthesis' in window) speechSynthesis.getVoices();
 
@@ -2383,6 +2453,7 @@ function miniSetPose(st, pose){
   const layer0 = st.layers[0];
   const w = layer0.offsetWidth || 92;
   const h = layer0.offsetHeight || 138;
+  st.sheetW = w; st.sheetH = h;
   const bgSize = `${w * MINI_3D_POSES.length}px ${h * st.sheetRows}px`;
   const bgPos = `${-col * w}px ${-st.sheetRow * h}px`;
   // Walk frames swap ~6x/sec and blinks are brief: crossfading those
@@ -2534,7 +2605,7 @@ function miniPickTarget(st, now){
   st.tx = miniClamp(0.12 + Math.random() * 0.76, 0.12, 0.88);
   // Lesson stage is compact: keep the character toward the front so
   // depth scaling never shrinks it into a tiny squished figure.
-  const zMin = st.context === 'lesson' ? 0.38 : 0.14;
+  const zMin = st.context === 'lesson' ? 0.45 : 0.14;
   st.tz = miniClamp(homeBias + (Math.random() - 0.5) * 0.72, zMin, 0.9);
   st.pauseUntil = 0;
 }
@@ -2545,7 +2616,7 @@ function miniRenderActor(st, now){
   if(!rect.width || !rect.height) return;
   // Lesson: shallower depth range so the mini stays near home size
   // instead of shrinking when it wanders to the back of the lane.
-  const scale = st.context === 'lesson' ? 0.9 + st.z * 0.18 : 0.68 + st.z * 0.52;
+  const scale = st.context === 'lesson' ? 1 + st.z * 0.06 : 0.68 + st.z * 0.52;
   let hopY = 0, spinDeg = 0;
   if(now < st.hopUntil){
     const p = miniClamp((now - st.hopStart) / Math.max(1, st.hopUntil - st.hopStart), 0, 1);
@@ -2571,7 +2642,7 @@ function miniRenderActor(st, now){
   const stretching = now < (st.stretchUntil || 0);
   const squash = sitting ? ' scaleY(.9)' : stretching ? ' scaleY(1.05)' : '';
   const xPx = (st.x - 0.5) * rect.width;
-  const bottomPx = 4 + (1 - st.z) * rect.height * 0.26;
+  const bottomPx = st.context === 'lesson' ? 6 + (1 - st.z) * 14 : 4 + (1 - st.z) * rect.height * 0.26;
   stage.style.bottom = `${bottomPx.toFixed(1)}px`;
   stage.style.zIndex = String(10 + Math.round(st.z * 20));
   stage.style.transform =
@@ -2579,6 +2650,14 @@ function miniRenderActor(st, now){
   const facing = stage.querySelector('.mini-facing');
   if(facing) facing.style.transform =
     `rotate(${(roll + spinDeg).toFixed(2)}deg) scaleX(${(st.dir * turnSquash * squashX).toFixed(3)}) scaleY(${squashY.toFixed(3)})`;
+  // If layout changed since the sprite was sized (e.g. lesson stage
+  // grew), the old background-size leaves a small character anchored
+  // at the top with its shadow far below. Force a repaint at the
+  // current layer size.
+  if(st.sheetReady && st.layers.length){
+    const lw = st.layers[0].offsetWidth, lh = st.layers[0].offsetHeight;
+    if(lw && lh && (lw !== st.sheetW || lh !== st.sheetH)) st.pose = null;
+  }
   miniSetPose(st, miniDesiredPose(st, now));
   const shadow = stage.querySelector('.mini-shadow');
   if(shadow){
@@ -2655,7 +2734,7 @@ function miniTick(now){
         st.speedPx = st.vel;
         // Full 8-frame gait cycle per 118px travelled (preview lock),
         // scaled by depth so stride and speed stay in sync.
-        const cyclePx = 118 * (st.context === 'lesson' ? 0.9 + st.z * 0.18 : 0.68 + st.z * 0.52);
+        const cyclePx = 118 * (st.context === 'lesson' ? 1 + st.z * 0.06 : 0.68 + st.z * 0.52);
         st.gaitPhase += (step / cyclePx) * Math.PI * 2;
         const stepIndex = Math.floor(st.gaitPhase / Math.PI);
         if(stepIndex !== st.lastStep){
@@ -2718,7 +2797,7 @@ function bindCompanionMotion(){
     const rect = world.getBoundingClientRect();
     if(rect.width && clientX !== null){
       st.tx = miniClamp((clientX - rect.left) / rect.width, 0.12, 0.88);
-      st.tz = miniClamp(((clientY - rect.top) / rect.height - 0.18) / 0.82, 0.14, 0.9);
+      st.tz = miniClamp(((clientY - rect.top) / rect.height - 0.18) / 0.82, st.context === 'lesson' ? 0.45 : 0.14, 0.9);
       if(Math.abs(st.tx - st.x) > 0.02){ const nd = st.tx > st.x ? 1 : -1; if(nd !== st.dir){ st.dir = nd; st.turnStart = performance.now(); } }
       st.pauseUntil = 0;
       st.moodUntil = 0;

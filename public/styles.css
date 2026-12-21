@@ -514,3 +514,22 @@ input[type=file]{width:100%;padding:10px 0}
   .mini-world.is-lesson{height:186px}
   .mini-world.is-lesson .mini-stage{width:94px;height:141px}
 }
+
+/* v26: lesson mini large and grounded. The screenshot showed the
+   character small at the top of a tall lane with its shadow far
+   below: the sprite background had been sized from an earlier,
+   smaller layout. Stage is now ~81% of lane height on phones,
+   layers are pinned to the full stage box, and app.js repaints
+   the sprite whenever the layer size changes. */
+.mini-world.is-lesson{height:224px}
+.mini-world.is-lesson .mini-stage{width:124px;height:186px}
+.mini-world.is-lesson .mini-tilt,
+.mini-world.is-lesson .mini-float,
+.mini-world.is-lesson .mini-facing,
+.mini-world.is-lesson .mini-layers{position:absolute;inset:0;width:100%;height:100%}
+.mini-world.is-lesson .mini-layers .mini-cutout{position:absolute;inset:0;width:100%;height:100%}
+.mini-world.is-lesson .mini-shadow{left:14%;right:14%;bottom:2px;height:11px}
+@media(max-width:760px){
+  .mini-world.is-lesson{height:218px}
+  .mini-world.is-lesson .mini-stage{width:118px;height:177px}
+}
