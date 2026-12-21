@@ -10,8 +10,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; }
@@ -46,7 +46,7 @@ let currentView = 'home';
 function nav(view){
   currentView = view;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,test:viewTest,letter:viewLetter,search:viewSearch};
+  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,test:viewTest,letter:viewLetter,search:viewSearch};
   (views[view] || viewHome)();
   window.scrollTo({top:0,behavior:'smooth'});
   $('#app').focus({preventScroll:true});
@@ -122,7 +122,7 @@ function viewHome(){
 
   <h2>練習メニュー</h2>
   <div class="grid">
-    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現']].map(x=>`
+    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習']].map(x=>`
       <article class="card"><div class="scene-head"><div class="scene-icon">${x[1]}</div><div><h3>${x[2]}</h3><p class="muted small" style="margin:0">${x[3]}</p></div></div><p><button class="btn secondary" data-nav="${x[0]}">開く</button></p></article>`).join('')}
   </div>`;
   $('#missionDone')?.addEventListener('click', () => {
@@ -1269,7 +1269,8 @@ function oshiPresetById(id){ return OSHI_PRESETS.find(p => p.id === id) || null;
 // Resolve what to show for the registered oshi: preset photo/mini when a
 // preset is selected, otherwise the user's own uploaded photo (no mini).
 function resolveOshiVisual(oshi){
-  const preset = oshi ? oshiPresetById(oshi.presetId) : null;
+  if(!oshi) return {preset:null, image:'/oshi/mini-mascot.png', mini:'/oshi/mini-mascot.png', color:'#ff9ec4', mascot:true};
+  const preset = oshiPresetById(oshi.presetId);
   return {
     preset,
     image: (oshi && oshi.image) || (preset ? preset.image : ''),
@@ -1330,7 +1331,20 @@ const COMPANION_MESSAGES = {
     ['다음 레슨도 같이 해요.', '次のレッスンも一緒にやりましょう。']
   ]
 };
+const MASCOT_MESSAGES = {
+  home:[['안녕! 나는 한글이야. 같이 공부하자!','こんにちは！私はマスコットのハングルうさぎだよ。一緒に勉強しよう！'],['최애를 등록하면 최애가 응원해 줄 거야!','推しを登録すると、推しキャラが応援してくれるよ！'],['조금씩 해도 괜찮아. 내가 옆에 있을게!','少しずつで大丈夫。私がそばにいるよ！']],
+  streak:[['매일 와 줘서 고마워!','毎日来てくれてありがとう！']],
+  start:[['자, 시작하자! 화이팅!','さあ、始めよう！ファイト！']],
+  intro:[['새로운 말이야. 같이 외우자!','新しい言葉だよ。一緒に覚えよう！']],
+  correct:[['정답! 정말 잘했어!','正解！本当によくできたね！']],
+  wrong:[['괜찮아, 다음에 맞히면 돼!','大丈夫、次に当てればいいよ！']],
+  speakPass:[['발음 합격! 멋져!','発音合格！すごい！']],
+  speakFail:[['조금만 더! 한 번 더 해 보자.','あと少し！もう一回やってみよう。']],
+  hint:[['힌트를 보고 천천히 따라 해 봐.','ヒントを見てゆっくり真似してみて。']],
+  complete:[['레슨 완료! 수고했어!','レッスン完了！お疲れさま！']]
+};
 function companionMessage(scene, seed, presetId){
+  if(!state.oshi){ const list = MASCOT_MESSAGES[scene] || MASCOT_MESSAGES.home; return list[Math.abs(seed||0) % list.length]; }
   const profile = oshiToneProfile(presetId);
   if(profile && profile.lines && profile.lines[scene]){
     const [ko, ja] = profile.lines[scene];
@@ -1763,6 +1777,8 @@ function buildLesson(level, opts = {}){
     options:choices(n.meaning, nativePool.map(x=>x.meaning)),
     explain:`${n.expr}（${n.kana}）＝ ${n.meaning}。${n.nuance} 注意：${n.caution}`});
   const otherQ = x => x.kind==='grammar' ? grammarQ(x.item) : nativeQ(x.item);
+  const writeQ = w => ({type:'write', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書きレッスン', prompt:'指でなぞって書いてください', sub:w.cat, ko:w.ko, ja:w.ja});
+  const typeQ = w => ({type:'typing', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'キーボード打ち込み', prompt:'韓国語キーボードで打ち込んでください', sub:w.cat, ko:w.ko, ja:w.ja});
   const dictQ = w => ({type:'dictation', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:w.cat, ko:w.ex, ja:w.exJa,
     explain:`正解：${w.ex}（${w.exJa}）`});
   const speakWordQ = w => ({type:'speak', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'発音', prompt:'声に出して読んでください', sub:w.cat, target:w.ex, ko:w.ex, ja:w.exJa});
@@ -1787,6 +1803,8 @@ function buildLesson(level, opts = {}){
     newOther ? otherQ(newOther) : (reviewOther ? otherQ(reviewOther) : listenQ(w2)),
     (newOther && reviewOther) ? otherQ(reviewOther) : listenQ(w2),
     speakPracticeQ(practices[1] || practices[0]),
+    writeQ(w1),
+    typeQ(w2),
     dictQ(w2)
   ];
   const steps = [...newItems.map(x=>introStep(x.kind,x.item,true)), ...slots];
@@ -1916,6 +1934,10 @@ function viewLesson(){
         <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="0.95">普通に聞く</button></div>
         <label class="field">聞き取った韓国語<textarea id="lessonDictInput" placeholder="ここに韓国語で入力"></textarea></label>
         <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
+    }else if(q.type === 'write'){
+      body = `<p class="ko lesson-target">${esc(q.ko)}</p><p class="muted">${esc(q.ja)}（なぞり書き→自由書きに切り替えられます）</p><div id="lessonWriteMount"></div>`;
+    }else if(q.type === 'typing'){
+      body = `<p class="ko lesson-target">${esc(q.ko)}</p><p class="muted">${esc(q.ja)}</p><div id="lessonTypeMount"></div>`;
     }else if(q.type === 'speak'){
       const seg = segmentedReading(q.target);
       body = `<p class="ko lesson-target">${esc(q.target)}</p><p class="muted">${esc(q.ja)}</p>
@@ -1988,6 +2010,12 @@ function viewLesson(){
           <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
           <p>${esc(q.explain)}</p>`);
       });
+    }
+    if(q.type === 'write'){
+      mountWriting($('#lessonWriteMount'), {target:q.ko, ja:q.ja, onResult:(score,ok)=>{ if(answered) return; answered=true; markSeen(q); if(ok){correct++; gain(10);} else gain(2); feedback(ok, `<div class="score">${score}<span class="small">点</span></div><p>${ok?'きれいに書けました！':'お手本の形をよく見て、もう一度なぞってみましょう。'} ${esc(q.ko)}（${esc(q.ja)}）</p>`); }});
+    }
+    if(q.type === 'typing'){
+      mountTyping($('#lessonTypeMount'), {target:q.ko, ja:q.ja, onResult:(res)=>{ if(answered) return; answered=true; markSeen(q); if(res.ok){correct++; gain(10);} else gain(2); feedback(res.ok, `<p>${res.ok?'正しく打てました！':'おしいです。'} 正解：<span class="ko">${esc(q.ko)}</span>（${esc(q.ja)}）／ 正確さ ${res.accuracy}% ／ 速度 ${res.cpm}字/分</p>`); }});
     }
     if(q.type === 'speak'){
       let gate = {attempts: 0, best: 0, passed: false};
@@ -2078,6 +2106,7 @@ function oshiAvatarHtml(cls = ''){
 // a freely registered oshi falls back to their photo in a decorated ring,
 // and with no photo at all an initial badge, so the layout never breaks.
 function miniSheetInfo(preset){
+  if(!state.oshi) return {src:'/oshi/sheet-mascot.png', row:0, rows:1};
   if(!preset) return null;
   const group = OSHI_GROUPS.find(g => g.id === preset.groupId);
   if(!group) return null;
@@ -2091,7 +2120,7 @@ function companionImgHtml(cls = ''){
     const sheet = miniSheetInfo(visual.preset);
     const sheetAttrs = sheet ? ` data-mini-sheet data-sheet-src="${esc(sheet.src)}" data-sheet-row="${sheet.row}" data-sheet-rows="${sheet.rows}"` : '';
     const sheetLayers = sheet ? `<span class="mini-char mini-cutout mini-sheet-layer mini-layer-a" aria-hidden="true"></span><span class="mini-char mini-cutout mini-sheet-layer mini-layer-b" aria-hidden="true"></span>` : '';
-    return `<span class="mini-layers"${sheetAttrs}><img class="mini-char mini-cutout mini-base-img ${cls}" data-mini-base="${esc(visual.mini)}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" draggable="false" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.remove('mini-cutout');this.classList.add('mini-char-photo')">${sheetLayers}</span>`;
+    return `<span class="mini-layers"${sheetAttrs}><img class="mini-char mini-cutout mini-base-img ${cls}" data-mini-base="${esc(visual.mini)}" src="${esc(visual.mini)}" alt="${esc(state.oshi ? oshiDisplayName() : 'ハングルうさぎ')}のミニキャラ" draggable="false" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.remove('mini-cutout');this.classList.add('mini-char-photo')">${sheetLayers}</span>`;
   }
   // No mini character (non-BTS presets / free registration): photo avatar
   // in a group-color ring, so the companion layout stays the same.
@@ -2117,10 +2146,10 @@ function companionStageHtml(mood = 'home', cls = ''){
     ['★', '55%', '14%', '.6', '10px'], ['♥', '28%', '28%', '.8', '10px']
   ].map(([g, x, y, d, size]) =>
     `<span class="mini-decor" style="left:${x};top:${y};--d:${d};font-size:${size}" aria-hidden="true">${g}</span>`).join('');
-  return `<div class="mini-world is-${context}" data-mini-world data-context="${context}" data-mood="${esc(mood)}" aria-label="${esc(oshiDisplayName())}のミニキャラが動き回るステージ。タップするとそこへ移動します">
+  return `<div class="mini-world is-${context}" data-mini-world data-context="${context}" data-mood="${esc(mood)}" aria-label="${esc(state.oshi ? oshiDisplayName() : 'ハングルうさぎ')}のミニキャラが動き回るステージ。タップするとそこへ移動します">
     <span class="mini-decor-layer" aria-hidden="true">${decor}</span><span class="mini-trail" aria-hidden="true"></span>
     <span class="mini-floor" aria-hidden="true"></span>
-    <span class="mini-stage mood-${esc(mood)}" role="button" tabindex="0" aria-label="${esc(oshiDisplayName())}のミニキャラをタップ">
+    <span class="mini-stage mood-${esc(mood)}" role="button" tabindex="0" aria-label="${esc(state.oshi ? oshiDisplayName() : 'ハングルうさぎ')}のミニキャラをタップ">
       <span class="mini-shadow" aria-hidden="true"></span>
       <span class="mini-tilt"><span class="mini-float"><span class="mini-facing">${companionImgHtml()}</span></span></span>
       <span class="mini-particles" aria-hidden="true">${particles}<span class="mini-sweat"></span></span>
@@ -2602,6 +2631,7 @@ function oshiHomeCardHtml(){
   const o = state.oshi;
   if(!o){
     return `<section class="card oshi-card" style="margin-top:18px">
+      ${companionHtml(state.streak >= 2 ? 'streak' : 'home', state.lessonsDone || 0, 'home-companion')}
       <div class="oshi-head">${oshiAvatarHtml()}
         <div><h3 style="margin:0">推しを登録しよう</h3>
         <p class="muted small" style="margin:4px 0 0">人気グループのメンバーは写真が準備済みです。グループを選んでワンタップで登録すると、学習のお供として応援してくれます（BTSはミニキャラ付き）。自分の写真での登録もできます（画像はこの端末の中だけに保存され、サーバーには送信されません）。</p></div>
@@ -2631,7 +2661,7 @@ function oshiCheerCardHtml(){
   const [ko, ja] = oshiCheerMessage(state.lessonsDone || 0, state.oshi?.presetId);
   return `<div class="oshi-cheer">
     <div class="oshi-head">${oshiAvatarHtml('small')}
-      <div><strong>${esc(oshiDisplayName())}からの応援メッセージ風</strong>
+      <div><strong>${esc(state.oshi ? oshiDisplayName()+'からの応援メッセージ風' : 'ハングルうさぎからの応援メッセージ')}</strong>
       <p class="ko" style="margin:4px 0 0">${esc(ko)}</p>
       <p class="muted small" style="margin:2px 0 0">${esc(ja)}</p></div>
     </div>
@@ -3249,6 +3279,431 @@ function viewSearch(){
   <h2>ネイティブ表現（${native.length}）</h2><div class="grid">${native.slice(0,20).map(n=>`<article class="card"><span class="ko">${esc(n.expr)}</span><p><strong>${esc(n.meaning)}</strong></p><button class="btn secondary" data-nav="native">表現へ</button></article>`).join('')||'<div class="feedback">該当なし</div>'}</div>
   <h2>会話フレーズ（${scenes.length}）</h2><div class="grid2">${scenes.slice(0,20).map(p=>`<article class="card"><p class="muted small">${esc(p.scene)}</p><p class="ko" style="font-size:17px">${esc(p.ko)}</p><p>${esc(p.ja)}</p><button class="speak-btn" data-speak="${esc(p.ko)}">聞く</button></article>`).join('')||'<div class="feedback">該当なし</div>'}</div>`;
 }
+
+
+// ---- Writing lesson (trace / free writing on canvas) ----
+const JAMO_STROKES = {
+  'ㄱ':[[[.2,.25],[.8,.25],[.8,.8]]],'ㄴ':[[[.25,.2],[.25,.8],[.8,.8]]],
+  'ㄷ':[[[.75,.22],[.25,.22],[.25,.78],[.75,.78]]],'ㄹ':[[[.25,.18],[.75,.18],[.75,.42],[.25,.42],[.25,.82],[.78,.82]]],
+  'ㅁ':[[[.25,.22],[.75,.22],[.75,.78],[.25,.78],[.25,.22]]],
+  'ㅂ':[[[.28,.18],[.28,.82]],[[.72,.18],[.72,.82]],[[.28,.5],[.72,.5]],[[.28,.82],[.72,.82]]],
+  'ㅅ':[[[.5,.18],[.24,.82]],[[.5,.18],[.76,.82]]],
+  'ㅇ':[[[.5,.2],[.76,.32],[.78,.58],[.5,.82],[.24,.58],[.26,.32],[.5,.2]]],
+  'ㅈ':[[[.2,.24],[.8,.24]],[[.5,.24],[.26,.82]],[[.5,.24],[.74,.82]]],
+  'ㅊ':[[[.5,.1],[.5,.24]],[[.2,.3],[.8,.3]],[[.5,.3],[.26,.84]],[[.5,.3],[.74,.84]]],
+  'ㅋ':[[[.2,.24],[.8,.24],[.8,.82]],[[.2,.52],[.8,.52]]],
+  'ㅌ':[[[.75,.2],[.25,.2],[.25,.8],[.75,.8]],[[.25,.5],[.72,.5]]],
+  'ㅍ':[[[.18,.24],[.82,.24]],[[.32,.24],[.32,.82]],[[.68,.24],[.68,.82]],[[.18,.82],[.82,.82]]],
+  'ㅎ':[[[.34,.12],[.66,.12]],[[.2,.3],[.8,.3]],[[.5,.42],[.74,.54],[.72,.74],[.5,.86],[.28,.74],[.28,.54],[.5,.42]]],
+  'ㅏ':[[[.42,.14],[.42,.86]],[[.42,.5],[.76,.5]]],'ㅑ':[[[.42,.14],[.42,.86]],[[.42,.38],[.76,.38]],[[.42,.62],[.76,.62]]],
+  'ㅓ':[[[.58,.14],[.58,.86]],[[.24,.5],[.58,.5]]],'ㅕ':[[[.58,.14],[.58,.86]],[[.24,.38],[.58,.38]],[[.24,.62],[.58,.62]]],
+  'ㅗ':[[[.18,.62],[.82,.62]],[[.5,.62],[.5,.22]]],'ㅛ':[[[.18,.66],[.82,.66]],[[.36,.66],[.36,.3]],[[.64,.66],[.64,.3]]],
+  'ㅜ':[[[.18,.38],[.82,.38]],[[.5,.38],[.5,.8]]],'ㅠ':[[[.18,.34],[.82,.34]],[[.36,.34],[.36,.74]],[[.64,.34],[.64,.74]]],
+  'ㅡ':[[[.18,.5],[.82,.5]]],'ㅣ':[[[.5,.14],[.5,.86]]],
+  'ㅐ':[[[.34,.14],[.34,.86]],[[.34,.5],[.62,.5]],[[.68,.14],[.68,.86]]],
+  'ㅔ':[[[.34,.14],[.34,.86]],[[.34,.5],[.62,.5]],[[.7,.14],[.7,.86]]]
+};
+function decomposeSyllable(ch){
+  const code = ch.charCodeAt(0) - 0xAC00;
+  if(code < 0 || code >= 11172) return [ch];
+  const cho = Math.floor(code / 588), jung = Math.floor((code % 588) / 28), jong = code % 28;
+  const parts = [INITIALS[cho], MEDIALS[jung]];
+  if(jong) parts.push(FINALS[jong]);
+  return parts;
+}
+function writingTargetFont(ctx, text, w, h){
+  let size = Math.min(h * .72, w / Math.max(1, [...text].length) * 1.25);
+  ctx.font = `900 ${size}px "Noto Sans KR","Apple SD Gothic Neo",sans-serif`;
+  while(ctx.measureText(text).width > w * .9 && size > 20){ size -= 6; ctx.font = `900 ${size}px "Noto Sans KR","Apple SD Gothic Neo",sans-serif`; }
+  return size;
+}
+function mountWriting(el, opts){
+  if(!el) return;
+  const target = opts.target;
+  let mode = opts.mode || 'trace';
+  let strokes = [], current = null, checked = false;
+  const jamo = [...target].flatMap(decomposeSyllable).filter(c => JAMO_STROKES[c]);
+  el.innerHTML = `
+    <div class="row" style="margin:8px 0">
+      <button type="button" class="chip ${mode==='trace'?'active':''}" data-wmode="trace">なぞり書き</button>
+      <button type="button" class="chip ${mode==='free'?'active':''}" data-wmode="free">自由書き</button>
+      <button type="button" class="speak-btn" data-speak="${esc(target)}">発音を聞く</button>
+    </div>
+    ${jamo.length ? `<div class="write-order"><span class="small muted">書き順の目安：</span>${jamo.map((j,i)=>`<span class="write-order-item"><b>${i+1}</b>${esc(j)}</span>`).join('<span class="muted">→</span>')}<button type="button" class="btn secondary" id="writeAnim">書き順アニメ</button></div>` : ''}
+    <canvas class="write-canvas" width="640" height="360" aria-label="${esc(target)}を書くキャンバス"></canvas>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="btn secondary" id="writeUndo">1画戻す</button>
+      <button type="button" class="btn secondary" id="writeClear">消す</button>
+      <button type="button" class="btn pink" id="writeCheck">採点する</button>
+    </div>
+    <div class="write-result" aria-live="polite"></div>`;
+  const canvas = el.querySelector('.write-canvas');
+  const ctx = canvas.getContext('2d');
+  const draw = (animStrokes = null, animProgress = 1) => {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle = '#fffafd'; ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle = 'rgba(255,126,182,.25)'; ctx.lineWidth = 2; ctx.setLineDash([8,8]);
+    ctx.beginPath(); ctx.moveTo(w/2,10); ctx.lineTo(w/2,h-10); ctx.moveTo(10,h/2); ctx.lineTo(w-10,h/2); ctx.stroke();
+    ctx.setLineDash([]);
+    if(mode === 'trace' || animStrokes){
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      writingTargetFont(ctx, target, w, h);
+      ctx.fillStyle = 'rgba(90,70,160,.16)';
+      ctx.fillText(target, w/2, h/2 + 6);
+      ctx.restore();
+    }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const drawStroke = (pts, color, width) => {
+      if(pts.length < 2){ if(pts.length){ ctx.fillStyle = color; ctx.beginPath(); ctx.arc(pts[0][0],pts[0][1],width/2,0,7); ctx.fill(); } return; }
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.stroke();
+    };
+    if(animStrokes){
+      // Stroke-order animation for a single jamo / first syllable parts.
+      const box = Math.min(w,h) * .78, ox = (w-box)/2, oy = (h-box)/2;
+      const total = animStrokes.length;
+      animStrokes.forEach((stroke, si) => {
+        const local = Math.min(1, Math.max(0, animProgress * total - si));
+        if(local <= 0) return;
+        const pts = stroke.map(([x,y])=>[ox+x*box, oy+y*box]);
+        const upto = Math.max(2, Math.ceil(pts.length * local));
+        drawStroke(pts.slice(0, upto), '#7c5cff', 13);
+        ctx.fillStyle = '#ff5fa2'; ctx.font = '900 26px sans-serif'; ctx.textAlign='center';
+        ctx.fillText(String(si+1), pts[0][0]-16, pts[0][1]-16);
+      });
+      return;
+    }
+    strokes.forEach(s => drawStroke(s, '#3b2d5c', 15));
+    if(current) drawStroke(current, '#ff5fa2', 15);
+  };
+  const pos = e => {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX-r.left) * canvas.width / r.width, (e.clientY-r.top) * canvas.height / r.height];
+  };
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); current = [pos(e)]; draw(); });
+  canvas.addEventListener('pointermove', e => { if(!current) return; e.preventDefault(); current.push(pos(e)); draw(); });
+  const endStroke = () => { if(current && current.length) strokes.push(current); current = null; draw(); };
+  canvas.addEventListener('pointerup', endStroke);
+  canvas.addEventListener('pointercancel', endStroke);
+  el.querySelectorAll('[data-wmode]').forEach(b=>b.addEventListener('click',()=>{
+    mode = b.dataset.wmode;
+    el.querySelectorAll('[data-wmode]').forEach(x=>x.classList.toggle('active', x===b));
+    draw();
+  }));
+  el.querySelector('#writeUndo').addEventListener('click',()=>{ strokes.pop(); draw(); });
+  el.querySelector('#writeClear').addEventListener('click',()=>{ strokes = []; checked = false; el.querySelector('.write-result').innerHTML=''; draw(); });
+  const animBtn = el.querySelector('#writeAnim');
+  if(animBtn) animBtn.addEventListener('click',()=>{
+    const guide = jamo.flatMap(j => JAMO_STROKES[j] || []);
+    if(!guide.length) return;
+    const t0 = performance.now();
+    const tick = now => {
+      const p = Math.min(1, (now-t0) / (guide.length * 650));
+      draw(guide, p);
+      if(p < 1) requestAnimationFrame(tick); else setTimeout(draw, 500);
+    };
+    requestAnimationFrame(tick);
+  });
+  el.querySelector('#writeCheck').addEventListener('click',()=>{
+    if(checked && opts.onResult) return;
+    if(!strokes.length){ toast('まず指で書いてみてね'); return; }
+    const score = scoreWriting(target, strokes, canvas.width, canvas.height);
+    const ok = score >= 60;
+    el.querySelector('.write-result').innerHTML = `<div class="feedback ${ok?'good':'bad'}"><div class="score">${score}<span class="small">点</span></div><p>${ok?'合格！お手本の形にしっかり重なっています。':'あと少し。お手本を薄く表示する「なぞり書き」で形を確かめてみましょう。'}</p></div>`;
+    if(opts.onResult){ checked = true; opts.onResult(score, ok); }
+    else if(opts.onScore) opts.onScore(score, ok);
+  });
+  draw();
+  return {redraw:draw};
+}
+function scoreWriting(target, strokes, w, h){
+  const gw = 96, gh = 54;
+  const mask = document.createElement('canvas'); mask.width = gw; mask.height = gh;
+  const mctx = mask.getContext('2d', {willReadFrequently:true});
+  mctx.fillStyle = '#000'; mctx.textAlign='center'; mctx.textBaseline='middle';
+  writingTargetFont(mctx, target, gw, gh);
+  mctx.fillText(target, gw/2, gh/2 + 1);
+  const tdata = mctx.getImageData(0,0,gw,gh).data;
+  const targetCells = new Set(), userCells = new Set();
+  for(let y=0;y<gh;y++) for(let x=0;x<gw;x++) if(tdata[(y*gw+x)*4+3] > 40) targetCells.add(y*gw+x);
+  const mark = (x,y) => {
+    const cx = Math.round(x/w*gw), cy = Math.round(y/h*gh);
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+      const nx=cx+dx, ny=cy+dy;
+      if(nx>=0&&nx<gw&&ny>=0&&ny<gh) userCells.add(ny*gw+nx);
+    }
+  };
+  strokes.forEach(s=>{
+    for(let i=0;i<s.length;i++){
+      mark(s[i][0], s[i][1]);
+      if(i){ const [x1,y1]=s[i-1],[x2,y2]=s[i]; const steps=Math.max(1,Math.round(Math.hypot(x2-x1,y2-y1)/8));
+        for(let k=1;k<steps;k++) mark(x1+(x2-x1)*k/steps, y1+(y2-y1)*k/steps); }
+    }
+  });
+  if(!targetCells.size || !userCells.size) return 0;
+  let hit = 0; targetCells.forEach(c=>{ if(userCells.has(c)) hit++; });
+  let inside = 0; userCells.forEach(c=>{ if(targetCells.has(c)) inside++; });
+  const coverage = hit / targetCells.size;
+  const precision = inside / userCells.size;
+  return Math.max(0, Math.min(100, Math.round(100 * (coverage*.68 + precision*.32))));
+}
+const WRITE_LEVELS = [
+  {id:'jamo', label:'자모', title:'母音・子音', desc:'ハングルの部品から。書き順アニメ付き'},
+  {id:'syllable', label:'음절', title:'音節', desc:'가・한・글など1文字'},
+  {id:'word', label:'단어', title:'単語', desc:'推し活・日常の単語'},
+  {id:'sentence', label:'문장', title:'文', desc:'会話フレーズを書く'}
+];
+function writingPool(level){
+  if(level==='jamo') return [...D.vowels.map(v=>({ko:v[0],ja:v[1]})), ...D.consonants.map(v=>({ko:v[0],ja:v[1]}))];
+  if(level==='syllable') return ['가','나','다','라','마','바','사','아','자','차','카','타','파','하','한','글','사','랑','최','애','공','부','학','교','친','구','밥','물','집','꿈'].map(ko=>({ko,ja:'音節'}));
+  if(level==='word') return D.words.filter(w=>[...w.ko].length<=5).map(w=>({ko:w.ko,ja:w.ja}));
+  return D.scenes.flatMap(s=>s.phrases).filter(p=>[...p[0]].length<=14).map(p=>({ko:p[0],ja:p[1]}));
+}
+function viewWrite(){
+  let level = 'jamo', idx = 0, pool = shuffle(writingPool(level)), done = 0;
+  const render = () => {
+    const item = pool[idx % pool.length];
+    const prog = state.writing?.[level] || {done:0,best:0};
+    $('#app').innerHTML = `
+    <div class="eyebrow">Writing</div><h1>書きレッスン</h1>
+    <p class="lead">指でなぞってハングルを書く練習です。まず「なぞり書き」で形を覚えて、慣れたら「自由書き」に挑戦しましょう。60点以上で合格です。</p>
+    <div class="chips">${WRITE_LEVELS.map(l=>`<button class="chip ${l.id===level?'active':''}" data-wlevel="${l.id}">${l.label} ${l.title}</button>`).join('')}</div>
+    <section class="card lesson-card">
+      <div id="writeCompanion"></div>
+      <p class="muted small">${esc(WRITE_LEVELS.find(l=>l.id===level).desc)} ／ このレベルで合格 ${prog.done||0}回 ／ ベスト ${prog.best||0}点</p>
+      <p class="ko lesson-target">${esc(item.ko)}</p>
+      <p class="muted">${esc(item.ja)}</p>
+      <div id="writeMount"></div>
+      <p style="margin-top:14px"><button class="btn pink big-btn" id="writeNext" disabled>合格したら次へ</button></p>
+    </section>`;
+    setCompanion($('#writeCompanion'), 'intro', idx);
+    $$('#app [data-wlevel]').forEach(b=>b.addEventListener('click',()=>{ level=b.dataset.wlevel; pool=shuffle(writingPool(level)); idx=0; render(); }));
+    mountWriting($('#writeMount'), {target:item.ko, ja:item.ja, onScore:(score,ok)=>{
+      setCompanion($('#writeCompanion'), ok?'correct':'wrong', idx+score);
+      state.writing = state.writing || {};
+      const p = state.writing[level] || {done:0,best:0};
+      p.best = Math.max(p.best||0, score);
+      if(ok && !render._rewarded){ p.done=(p.done||0)+1; done++; addXp(10,'書きレッスン合格'); }
+      state.writing[level]=p; save();
+      if(ok) $('#writeNext').disabled = false;
+    }});
+    render._rewarded = false;
+    $('#writeNext').addEventListener('click',()=>{ idx++; render(); });
+  };
+  render();
+}
+
+// ---- Korean 2-beolsik keyboard typing lesson ----
+const KB_ROWS = [
+  ['ㅂ','ㅈ','ㄷ','ㄱ','ㅅ','ㅛ','ㅕ','ㅑ','ㅐ','ㅔ'],
+  ['ㅁ','ㄴ','ㅇ','ㄹ','ㅎ','ㅗ','ㅓ','ㅏ','ㅣ'],
+  ['ㅋ','ㅌ','ㅊ','ㅍ','ㅠ','ㅜ','ㅡ']
+];
+const KB_SHIFT = {'ㅂ':'ㅃ','ㅈ':'ㅉ','ㄷ':'ㄸ','ㄱ':'ㄲ','ㅅ':'ㅆ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+const KB_COMPLEX_VOWEL = {'ㅗㅏ':'ㅘ','ㅗㅐ':'ㅙ','ㅗㅣ':'ㅚ','ㅜㅓ':'ㅝ','ㅜㅔ':'ㅞ','ㅜㅣ':'ㅟ','ㅡㅣ':'ㅢ'};
+const KB_DOUBLE_FINAL = {'ㄱㅅ':'ㄳ','ㄴㅈ':'ㄵ','ㄴㅎ':'ㄶ','ㄹㄱ':'ㄺ','ㄹㅁ':'ㄻ','ㄹㅂ':'ㄼ','ㄹㅅ':'ㄽ','ㄹㅌ':'ㄾ','ㄹㅍ':'ㄿ','ㄹㅎ':'ㅀ','ㅂㅅ':'ㅄ'};
+const KB_FINAL_SPLIT = Object.fromEntries(Object.entries(KB_DOUBLE_FINAL).map(([k,v])=>[v,[...k]]));
+const KB_IS_VOWEL = j => MEDIALS.includes(j);
+function kbCompose(cho,jung,jong){
+  if(!cho) return jung || '';
+  if(!jung) return cho;
+  return composeHangul(INITIALS.indexOf(cho), MEDIALS.indexOf(jung), jong ? FINALS.indexOf(jong) : 0);
+}
+function createKoreanIME(){
+  let committed = '', cho='', jung='', jong='';
+  const current = () => committed + kbCompose(cho,jung,jong);
+  const flush = () => { committed += kbCompose(cho,jung,jong); cho=jung=jong=''; };
+  return {
+    get value(){ return current(); },
+    input(j){
+      if(j === ' '){ flush(); committed += ' '; return current(); }
+      if(KB_IS_VOWEL(j)){
+        if(!cho && !jung){ jung = j; }
+        else if(cho && !jung){ jung = j; }
+        else if(jung && !jong){
+          const complex = KB_COMPLEX_VOWEL[jung+j];
+          if(complex) jung = complex; else { flush(); jung = j; }
+        }else if(jong){
+          const split = KB_FINAL_SPLIT[jong];
+          if(split){ jong = split[0]; const nextCho = split[1]; flush(); cho = nextCho; jung = j; }
+          else { const nextCho = jong; jong=''; flush(); cho = nextCho; jung = j; }
+        }
+        return current();
+      }
+      // consonant
+      if(!cho && !jung){ cho = j; }
+      else if(!cho && jung){ flush(); cho = j; }
+      else if(cho && !jung){ flush(); cho = j; }
+      else if(cho && jung && !jong){
+        if(FINALS.includes(j) && !['ㄸ','ㅃ','ㅉ'].includes(j)) jong = j;
+        else { flush(); cho = j; }
+      }else if(jong){
+        const dbl = KB_DOUBLE_FINAL[jong+j];
+        if(dbl) jong = dbl; else { flush(); cho = j; }
+      }
+      return current();
+    },
+    backspace(){
+      if(jong){ const split = KB_FINAL_SPLIT[jong]; jong = split ? split[0] : ''; }
+      else if(jung){
+        const rev = Object.entries(KB_COMPLEX_VOWEL).find(([,v])=>v===jung);
+        jung = rev ? [...rev[0]][0] : '';
+      }
+      else if(cho){ cho=''; }
+      else if(committed){
+        const chars=[...committed]; const last=chars.pop(); committed=chars.join('');
+        const parts = decomposeSyllable(last);
+        if(parts.length>1){ cho=parts[0]; jung=parts[1]; jong=parts[2]||''; }
+        else if(KB_IS_VOWEL(last)) jung=last; else if(last!==' ') cho=last;
+        // one backspace removes one jamo from the reopened syllable
+        if(jong){ const split=KB_FINAL_SPLIT[jong]; jong=split?split[0]:''; }
+        else if(jung && cho){ const rev=Object.entries(KB_COMPLEX_VOWEL).find(([,v])=>v===jung); jung=rev?[...rev[0]][0]:''; }
+      }
+      return current();
+    },
+    reset(){ committed=''; cho=jung=jong=''; }
+  };
+}
+function targetJamoSequence(text){
+  const seq = [];
+  for(const ch of text){
+    if(ch===' '){ seq.push(' '); continue; }
+    if('.,!?'.includes(ch)){ seq.push(ch); continue; }
+    const parts = decomposeSyllable(ch);
+    for(const p of parts){
+      const splitFinal = KB_FINAL_SPLIT[p];
+      if(splitFinal){ seq.push(...splitFinal); continue; }
+      const revVowel = Object.entries(KB_COMPLEX_VOWEL).find(([,v])=>v===p);
+      if(revVowel){ seq.push(...revVowel[0]); continue; }
+      seq.push(p);
+    }
+  }
+  return seq;
+}
+function mountTyping(el, opts){
+  if(!el) return;
+  const target = opts.target;
+  const ime = createKoreanIME();
+  let shift = false, keys = 0, correctKeys = 0, startedAt = 0, finished = false;
+  const seq = targetJamoSequence(target);
+  let seqPos = 0;
+  el.innerHTML = `
+    <div class="typing-display" aria-live="polite"><span class="typing-done"></span><span class="typing-cursor">|</span></div>
+    <p class="small muted typing-guide">光っているキーが次に押すキーです。左手＝子音（青）、右手＝母音（ピンク）が基本です。ㄲ・ㅒなどは ⇧ を押してから。</p>
+    <div class="kb" role="group" aria-label="韓国語キーボード">
+      ${KB_ROWS.map((row,ri)=>`<div class="kb-row kb-row-${ri}">${ri===2?'<button type="button" class="kb-key kb-shift" data-kb-shift aria-label="シフト">⇧</button>':''}${row.map(j=>{
+        const shifted = KB_SHIFT[j];
+        const finger = KB_IS_VOWEL(j) ? 'vowel' : 'cons';
+        return `<button type="button" class="kb-key ${finger}" data-kb="${esc(j)}" aria-label="${esc(j)}">${shifted?`<small>${esc(shifted)}</small>`:''}<b>${esc(j)}</b></button>`;
+      }).join('')}${ri===2?'<button type="button" class="kb-key kb-back" data-kb-back aria-label="1文字消す">⌫</button>':''}</div>`).join('')}
+      <div class="kb-row"><button type="button" class="kb-key kb-space" data-kb=" ">스페이스</button></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="speak-btn" data-speak="${esc(target)}">お題を聞く</button>
+      <button type="button" class="btn secondary" id="typeReset">最初から</button>
+      <button type="button" class="btn pink" id="typeCheck">判定する</button>
+    </div>
+    <div class="typing-result" aria-live="polite"></div>`;
+  const display = el.querySelector('.typing-done');
+  const highlight = () => {
+    const next = seq[seqPos];
+    el.querySelectorAll('.kb-key').forEach(k=>{
+      const j = k.dataset.kb;
+      const isNext = j && (j === next || KB_SHIFT[j] === next);
+      k.classList.toggle('kb-next', !!isNext);
+      const b = k.querySelector('b');
+      if(b && j) b.textContent = shift && KB_SHIFT[j] ? KB_SHIFT[j] : j;
+    });
+    el.querySelector('[data-kb-shift]')?.classList.toggle('kb-next', !!next && Object.values(KB_SHIFT).includes(next) && !shift);
+    el.querySelector('[data-kb-shift]')?.classList.toggle('active', shift);
+  };
+  const update = () => { display.textContent = ime.value; highlight(); };
+  const press = j => {
+    if(finished) return;
+    if(!startedAt) startedAt = Date.now();
+    keys++;
+    if(j === seq[seqPos]){ correctKeys++; seqPos++; }
+    ime.input(j);
+    update();
+    if(ime.value === target) finish();
+  };
+  const finish = () => {
+    if(finished) return; finished = true;
+    const mins = Math.max((Date.now()-(startedAt||Date.now()))/60000, 1/60);
+    const cpm = Math.round([...target].length / mins);
+    const accuracy = keys ? Math.round(correctKeys/keys*100) : 100;
+    const ok = ime.value === target;
+    el.querySelector('.typing-result').innerHTML = `<div class="feedback ${ok?'good':'bad'}"><p>${ok?'完成！':'おしいです。'} 正確さ <strong>${accuracy}%</strong> ／ 速度 <strong>${cpm}字/分</strong></p></div>`;
+    if(opts.onResult) opts.onResult({ok, accuracy, cpm});
+  };
+  el.querySelectorAll('[data-kb]').forEach(k=>k.addEventListener('click',()=>{
+    let j = k.dataset.kb;
+    if(shift && KB_SHIFT[j]) j = KB_SHIFT[j];
+    shift = false;
+    press(j);
+  }));
+  el.querySelector('[data-kb-shift]')?.addEventListener('click',()=>{ shift = !shift; highlight(); });
+  el.querySelector('[data-kb-back]')?.addEventListener('click',()=>{
+    if(finished) return;
+    keys++; ime.backspace();
+    // Recompute progress from current value prefix.
+    seqPos = 0;
+    const val = ime.value;
+    let built = '';
+    const probe = createKoreanIME();
+    for(const j of seq){ probe.input(j); if(target.startsWith(probe.value) && probe.value.length <= val.length && val.startsWith(probe.value)) seqPos++; else break; }
+    update();
+  });
+  el.querySelector('#typeReset').addEventListener('click',()=>{ ime.reset(); keys=0; correctKeys=0; seqPos=0; startedAt=0; finished=false; el.querySelector('.typing-result').innerHTML=''; update(); });
+  el.querySelector('#typeCheck').addEventListener('click',finish);
+  update();
+}
+const TYPING_LEVELS = [
+  {id:'word', label:'단어', title:'単語', desc:'短い単語から'},
+  {id:'phrase', label:'문장', title:'文', desc:'会話フレーズ'},
+  {id:'listen', label:'듣기', title:'聞いて打つ', desc:'お題を隠して音声だけ'}
+];
+function typingPool(level){
+  if(level==='phrase' || level==='listen') return D.scenes.flatMap(s=>s.phrases).filter(p=>[...p[0]].length<=16).map(p=>({ko:p[0].replace(/[.!?]$/,''),ja:p[1]}));
+  return D.words.filter(w=>[...w.ko].length<=5).map(w=>({ko:w.ko,ja:w.ja}));
+}
+function viewTyping(){
+  let level='word', idx=0, pool=shuffle(typingPool(level));
+  const render = () => {
+    const item = pool[idx % pool.length];
+    const prog = state.typing?.[level] || {done:0,bestCpm:0,bestAcc:0};
+    $('#app').innerHTML = `
+    <div class="eyebrow">Typing</div><h1>キーボード打ち込み</h1>
+    <p class="lead">韓国語2ボル式キーボードで、お題を打ち込む練習です。子音と母音を打つと自動で1文字に組み合わさります（例：ㅎ→ㅏ→ㄴ→ㄱ→ㅜ→ㄱ ＝ 한국）。</p>
+    <div class="chips">${TYPING_LEVELS.map(l=>`<button class="chip ${l.id===level?'active':''}" data-tlevel="${l.id}">${l.label} ${l.title}</button>`).join('')}</div>
+    <section class="card lesson-card">
+      <div id="typeCompanion"></div>
+      <p class="muted small">${esc(TYPING_LEVELS.find(l=>l.id===level).desc)} ／ 合格 ${prog.done||0}回 ／ ベスト速度 ${prog.bestCpm||0}字/分 ／ ベスト正確さ ${prog.bestAcc||0}%</p>
+      ${level==='listen'
+        ? `<p class="muted">音声を聞いて打ち込んでください。</p><button class="btn blue big-btn" data-speak="${esc(item.ko)}" data-rate="0.8">お題を聞く</button><p class="muted small">意味：${esc(item.ja)}</p>`
+        : `<p class="ko lesson-target">${esc(item.ko)}</p><p class="muted">${esc(item.ja)}</p>`}
+      <div id="typeMount"></div>
+      <p style="margin-top:14px"><button class="btn pink big-btn" id="typeNext" disabled>合格したら次へ</button></p>
+    </section>`;
+    setCompanion($('#typeCompanion'), 'intro', idx);
+    $$('#app [data-tlevel]').forEach(b=>b.addEventListener('click',()=>{ level=b.dataset.tlevel; pool=shuffle(typingPool(level)); idx=0; render(); }));
+    mountTyping($('#typeMount'), {target:item.ko, ja:item.ja, onResult:res=>{
+      setCompanion($('#typeCompanion'), res.ok?'correct':'wrong', idx+res.cpm);
+      state.typing = state.typing || {};
+      const p = state.typing[level] || {done:0,bestCpm:0,bestAcc:0};
+      p.bestCpm = Math.max(p.bestCpm||0, res.cpm); p.bestAcc = Math.max(p.bestAcc||0, res.accuracy);
+      if(res.ok){ p.done=(p.done||0)+1; addXp(10,'打ち込み合格'); $('#typeNext').disabled=false; }
+      state.typing[level]=p; save();
+    }});
+    $('#typeNext').addEventListener('click',()=>{ idx++; render(); });
+  };
+  render();
+}
+
 
 renderTop();
 nav('home');
