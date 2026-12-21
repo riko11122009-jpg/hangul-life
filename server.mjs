@@ -512,14 +512,27 @@ const boardReady = (async () => {
 })();
 
 // ---- Site visitor stats (anonymous unique users) ----
-// The client keeps a random anonymous ID in localStorage and pings once
-// per day. Only a SHA-256 hash of that ID is stored (no IP, no name, no
-// personal data), in two new D1 tables that do not touch the board
-// tables. Without D1 env vars this falls back to in-memory counts.
+// The client keeps a random anonymous ID in localStorage. It pings once
+// per day for the daily/total counts, and every ~90s while the site is
+// open for the realtime "online now" count. Only a SHA-256 hash of that
+// ID is stored (no IP, no name, no personal data), in two D1 tables
+// that do not touch the board tables. Without D1 env vars this falls
+// back to in-memory counts. The online count is memory-only: the
+// periodic pings never write to D1.
 const statsMemoryVisitors = new Set();       // hashed visitor ids
 const statsMemoryDaily = new Map();          // day (JST) -> Set of hashes
 const statsPingedToday = new Set();          // day|hash already written (write dedupe)
+const onlineVisitors = new Map();            // hash -> last ping (ms), realtime only
+const ONLINE_WINDOW_MS = 180_000;            // pinged within the last 3 minutes = online
 let statsTablesReady = false;
+
+function onlineCount(now = Date.now()){
+  // Lazily drop stale entries so the map stays bounded by real traffic.
+  for(const [hash, seen] of onlineVisitors){
+    if(now - seen > ONLINE_WINDOW_MS) onlineVisitors.delete(hash);
+  }
+  return onlineVisitors.size;
+}
 
 function jstDay(date = new Date()){
   return new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(date);
@@ -537,13 +550,19 @@ async function handleVisit(req, res){
   const hash = createHash('sha256').update(visitorId).digest('hex');
   const day = jstDay();
   const now = Date.now();
+  // Realtime presence: memory only, no D1 write for periodic pings.
+  onlineVisitors.set(hash, now);
   statsMemoryVisitors.add(hash);
   if(!statsMemoryDaily.has(day)) statsMemoryDaily.set(day, new Set());
   statsMemoryDaily.get(day).add(hash);
   // Persist in the background: the ping must never wait on two D1
   // round-trips (that made every first visit of the day feel slow,
   // and 700+ users/day queueing on D1 slowed everything else too).
-  if(boardPersistEnabled && !statsPingedToday.has(day + '|' + hash)){
+  // Periodic online pings send countDaily:false once the day's visit
+  // is recorded, so they never touch D1 at all. Old clients that do
+  // not send the field keep the previous persist-once behaviour.
+  const countDaily = body.countDaily !== false;
+  if(countDaily && boardPersistEnabled && !statsPingedToday.has(day + '|' + hash)){
     if(statsPingedToday.size > 200000) statsPingedToday.clear();
     statsPingedToday.add(day + '|' + hash);
     (async () => {
@@ -557,7 +576,7 @@ async function handleVisit(req, res){
       }
     })();
   }
-  return sendJson(res, 200, {ok:true});
+  return sendJson(res, 200, {ok:true, online: onlineCount(now)});
 }
 let statsCache = null; // {at, payload}
 let statsInFlight = null;
@@ -580,7 +599,7 @@ async function computeStats(){
   }
   daily.sort((a, b) => b.day.localeCompare(a.day));
   const todayUsers = daily.find(d => d.day === today)?.users || 0;
-  return {today, todayUsers, totalUsers: total, daily: daily.slice(0, 30), source};
+  return {today, todayUsers, totalUsers: total, online: onlineCount(), daily: daily.slice(0, 30), source};
 }
 async function handleStats(req, res){
   // Counts change slowly; cache for 60s and coalesce concurrent
@@ -594,7 +613,9 @@ async function handleStats(req, res){
     if(!statsCache) await statsInFlight;
     else statsInFlight.catch(() => {}); // serve stale while refreshing
   }
-  return sendJson(res, 200, statsCache.payload, req);
+  // The daily/total counts may be up to 60s old, but "online" is
+  // realtime, so always report the fresh in-memory count.
+  return sendJson(res, 200, {...statsCache.payload, online: onlineCount()}, req);
 }
 
 // ---- Web Push: notifications from your oshi ----
