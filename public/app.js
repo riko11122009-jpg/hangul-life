@@ -51,9 +51,10 @@ function nav(view){
   window.scrollTo({top:0,behavior:'smooth'});
   $('#app').focus({preventScroll:true});
 }
+let pendingOshiGroup = '';
 document.addEventListener('click', e => {
   const navBtn = e.target.closest('[data-nav]');
-  if(navBtn){ nav(navBtn.dataset.nav); return; }
+  if(navBtn){ if(navBtn.dataset.oshiGroup) pendingOshiGroup = navBtn.dataset.oshiGroup; nav(navBtn.dataset.nav); return; }
   const sp = e.target.closest('[data-speak]');
   if(sp){ speak(sp.dataset.speak, Number(sp.dataset.rate || 0.92)); }
 });
@@ -1103,21 +1104,165 @@ const OSHI_CHEER_MESSAGES = [
   ['조금씩, 하지만 꾸준히!', '少しずつ、でもコツコツと。今日の分はばっちりです。'],
   ['다음 레슨도 같이 해요.', '次のレッスンも一緒にやりましょう。待っています。']
 ];
-function oshiCheerMessage(lessonsDone){
-  return OSHI_CHEER_MESSAGES[Math.abs(lessonsDone || 0) % OSHI_CHEER_MESSAGES.length];
+function oshiCheerMessage(lessonsDone, presetId){
+  const profile = oshiToneProfile(presetId);
+  if(profile && profile.cheer) return profile.cheer[Math.abs(lessonsDone || 0) % profile.cheer.length];
+  return applyOshiTone(OSHI_CHEER_MESSAGES[Math.abs(lessonsDone || 0) % OSHI_CHEER_MESSAGES.length], profile, lessonsDone, 'complete');
 }
 
-// Oshi presets with prepared photos + mini-character companions.
-// Photos/minis are served from /oshi/ so selecting a preset needs no upload.
-const OSHI_PRESETS = [
-  {id:'rm', name:'RM', nameKo:'RM', group:'BTS', image:'/oshi/member-rm.jpg', mini:'/oshi/mini-rm.png', color:'#ff8fab'},
-  {id:'jin', name:'JIN', nameKo:'진', group:'BTS', image:'/oshi/member-jin.jpg', mini:'/oshi/mini-jin.png', color:'#7fb2f0'},
-  {id:'suga', name:'SUGA', nameKo:'슈가', group:'BTS', image:'/oshi/member-suga.jpg', mini:'/oshi/mini-suga.png', color:'#b9a7ff'},
-  {id:'j-hope', name:'J-HOPE', nameKo:'제이홉', group:'BTS', image:'/oshi/member-j-hope.jpg', mini:'/oshi/mini-j-hope.png', color:'#ffb35c'},
-  {id:'jimin', name:'JIMIN', nameKo:'지민', group:'BTS', image:'/oshi/member-jimin.jpg', mini:'/oshi/mini-jimin.png', color:'#ffd166'},
-  {id:'v', name:'V', nameKo:'뷔', group:'BTS', image:'/oshi/member-v.jpg', mini:'/oshi/mini-v.png', color:'#8fd0b2'},
-  {id:'jungkook', name:'JUNGKOOK', nameKo:'정국', group:'BTS', image:'/oshi/member-jungkook.jpg', mini:'/oshi/mini-jungkook.png', color:'#ff7eb6'}
+// Oshi presets: popular groups with prepared member photos.
+// BTS members also have mini-character companions; other groups use
+// the photo in a group-color ring (mini can be added per member later
+// by filling the 5th tuple slot). Members without a verified photo
+// have an empty image slot and show an initial badge instead.
+// Member tuple: [id, name, nameKo, image, mini?, color?]
+const OSHI_GROUPS = [
+  {id:'bts', name:'BTS', alias:'방탄소년단', color:'#ff7eb6', members:[
+      ["rm", "RM", "RM", "/oshi/member-rm.jpg", "/oshi/mini-rm.png", "#ff8fab"],
+      ["jin", "JIN", "진", "/oshi/member-jin.jpg", "/oshi/mini-jin.png", "#7fb2f0"],
+      ["suga", "SUGA", "슈가", "/oshi/member-suga.jpg", "/oshi/mini-suga.png", "#b9a7ff"],
+      ["j-hope", "J-HOPE", "제이홉", "/oshi/member-j-hope.jpg", "/oshi/mini-j-hope.png", "#ffb35c"],
+      ["jimin", "JIMIN", "지민", "/oshi/member-jimin.jpg", "/oshi/mini-jimin.png", "#ffd166"],
+      ["v", "V", "뷔", "/oshi/member-v.jpg", "/oshi/mini-v.png", "#8fd0b2"],
+      ["jungkook", "JUNGKOOK", "정국", "/oshi/member-jungkook.jpg", "/oshi/mini-jungkook.png", "#ff7eb6"]
+  ]},
+  {id:"twice", name:"TWICE", alias:"트와이스", color:"#ff5fa2", members:[
+      ["twice-nayeon", "NAYEON", "나연", "/oshi/twice-nayeon.jpg"],
+      ["twice-jeongyeon", "JEONGYEON", "정연", "/oshi/twice-jeongyeon.jpg"],
+      ["twice-momo", "MOMO", "모모", "/oshi/twice-momo.jpg"],
+      ["twice-sana", "SANA", "사나", "/oshi/twice-sana.jpg"],
+      ["twice-jihyo", "JIHYO", "지효", "/oshi/twice-jihyo.jpg"],
+      ["twice-mina", "MINA", "미나", "/oshi/twice-mina.jpg"],
+      ["twice-dahyun", "DAHYUN", "다현", "/oshi/twice-dahyun.jpg"],
+      ["twice-chaeyoung", "CHAEYOUNG", "채영", "/oshi/twice-chaeyoung.jpg"],
+      ["twice-tzuyu", "TZUYU", "쯔위", "/oshi/twice-tzuyu.jpg"]
+  ]},
+  {id:"blackpink", name:"BLACKPINK", alias:"블랙핑크", color:"#f4a7c3", members:[
+      ["blackpink-jisoo", "JISOO", "지수", "/oshi/blackpink-jisoo.jpg"],
+      ["blackpink-jennie", "JENNIE", "제니", "/oshi/blackpink-jennie.jpg"],
+      ["blackpink-rose", "ROSÉ", "로제", "/oshi/blackpink-rose.jpg"],
+      ["blackpink-lisa", "LISA", "리사", "/oshi/blackpink-lisa.jpg"]
+  ]},
+  {id:"aespa", name:"aespa", alias:"에스파", color:"#8a7dff", members:[
+      ["aespa-karina", "KARINA", "카리나", "/oshi/aespa-karina.jpg"],
+      ["aespa-giselle", "GISELLE", "지젤", "/oshi/aespa-giselle.jpg"],
+      ["aespa-winter", "WINTER", "윈터", "/oshi/aespa-winter.jpg"],
+      ["aespa-ningning", "NINGNING", "닝닝", "/oshi/aespa-ningning.jpg"]
+  ]},
+  {id:"ive", name:"IVE", alias:"아이브", color:"#e75480", members:[
+      ["ive-yujin", "YUJIN", "유진", "/oshi/ive-yujin.jpg"],
+      ["ive-gaeul", "GAEUL", "가을", "/oshi/ive-gaeul.jpg"],
+      ["ive-rei", "REI", "레이", "/oshi/ive-rei.jpg"],
+      ["ive-wonyoung", "WONYOUNG", "원영", "/oshi/ive-wonyoung.jpg"],
+      ["ive-liz", "LIZ", "리즈", "/oshi/ive-liz.jpg"],
+      ["ive-leeseo", "LEESEO", "이서", "/oshi/ive-leeseo.jpg"]
+  ]},
+  {id:"le-sserafim", name:"LE SSERAFIM", alias:"르세라핌", color:"#7fb2f0", members:[
+      ["le-sserafim-sakura", "SAKURA", "사쿠라", "/oshi/le-sserafim-sakura.jpg"],
+      ["le-sserafim-chaewon", "CHAEWON", "채원", "/oshi/le-sserafim-chaewon.jpg"],
+      ["le-sserafim-yunjin", "YUNJIN", "윤진", "/oshi/le-sserafim-yunjin.jpg"],
+      ["le-sserafim-kazuha", "KAZUHA", "카즈하", "/oshi/le-sserafim-kazuha.jpg"],
+      ["le-sserafim-eunchae", "EUNCHAE", "은채", "/oshi/le-sserafim-eunchae.jpg"]
+  ]},
+  {id:"newjeans", name:"NewJeans", alias:"뉴진스", color:"#5b8def", members:[
+      ["newjeans-minji", "MINJI", "민지", "/oshi/newjeans-minji.jpg"],
+      ["newjeans-hanni", "HANNI", "하니", "/oshi/newjeans-hanni.jpg"],
+      ["newjeans-haerin", "HAERIN", "해린", "/oshi/newjeans-haerin.jpg"],
+      ["newjeans-hyein", "HYEIN", "혜인", "/oshi/newjeans-hyein.jpg"]
+  ]},
+  {id:"i-dle", name:"i-dle", alias:"gidle (g)i-dle 여자아이들", color:"#b565d8", members:[
+      ["i-dle-miyeon", "MIYEON", "미연", "/oshi/i-dle-miyeon.jpg"],
+      ["i-dle-minnie", "MINNIE", "민니", "/oshi/i-dle-minnie.jpg"],
+      ["i-dle-soyeon", "SOYEON", "소연", "/oshi/i-dle-soyeon.jpg"],
+      ["i-dle-yuqi", "YUQI", "우기", "/oshi/i-dle-yuqi.jpg"],
+      ["i-dle-shuhua", "SHUHUA", "슈화", "/oshi/i-dle-shuhua.jpg"]
+  ]},
+  {id:"itzy", name:"ITZY", alias:"있지", color:"#ff8c42", members:[
+      ["itzy-yeji", "YEJI", "예지", "/oshi/itzy-yeji.jpg"],
+      ["itzy-lia", "LIA", "리아", "/oshi/itzy-lia.jpg"],
+      ["itzy-ryujin", "RYUJIN", "류진", "/oshi/itzy-ryujin.jpg"],
+      ["itzy-chaeryeong", "CHAERYEONG", "채령", "/oshi/itzy-chaeryeong.jpg"],
+      ["itzy-yuna", "YUNA", "유나", "/oshi/itzy-yuna.jpg"]
+  ]},
+  {id:"seventeen", name:"SEVENTEEN", alias:"svt 세븐틴", color:"#f7cac9", members:[
+      ["seventeen-s-coups", "S.COUPS", "에스쿱스", "/oshi/seventeen-s-coups.jpg"],
+      ["seventeen-jeonghan", "JEONGHAN", "정한", "/oshi/seventeen-jeonghan.jpg"],
+      ["seventeen-joshua", "JOSHUA", "조슈아", "/oshi/seventeen-joshua.jpg"],
+      ["seventeen-jun", "JUN", "준", "/oshi/seventeen-jun.jpg"],
+      ["seventeen-hoshi", "HOSHI", "호시", "/oshi/seventeen-hoshi.jpg"],
+      ["seventeen-wonwoo", "WONWOO", "원우", "/oshi/seventeen-wonwoo.jpg"],
+      ["seventeen-woozi", "WOOZI", "우지", "/oshi/seventeen-woozi.jpg"],
+      ["seventeen-the8", "THE 8", "디에잇", "/oshi/seventeen-the8.jpg"],
+      ["seventeen-mingyu", "MINGYU", "민규", "/oshi/seventeen-mingyu.jpg"],
+      ["seventeen-dk", "DK", "도겸", "/oshi/seventeen-dk.jpg"],
+      ["seventeen-seungkwan", "SEUNGKWAN", "승관", "/oshi/seventeen-seungkwan.jpg"],
+      ["seventeen-vernon", "VERNON", "버논", "/oshi/seventeen-vernon.jpg"],
+      ["seventeen-dino", "DINO", "디노", "/oshi/seventeen-dino.jpg"]
+  ]},
+  {id:"stray-kids", name:"Stray Kids", alias:"skz 스트레이키즈", color:"#e03e3e", members:[
+      ["stray-kids-bang-chan", "BANG CHAN", "방찬", "/oshi/stray-kids-bang-chan.jpg"],
+      ["stray-kids-lee-know", "LEE KNOW", "리노", "/oshi/stray-kids-lee-know.jpg"],
+      ["stray-kids-changbin", "CHANGBIN", "창빈", "/oshi/stray-kids-changbin.jpg"],
+      ["stray-kids-hyunjin", "HYUNJIN", "현진", "/oshi/stray-kids-hyunjin.jpg"],
+      ["stray-kids-han", "HAN", "한", "/oshi/stray-kids-han.jpg"],
+      ["stray-kids-felix", "FELIX", "필릭스", "/oshi/stray-kids-felix.jpg"],
+      ["stray-kids-seungmin", "SEUNGMIN", "승민", "/oshi/stray-kids-seungmin.jpg"],
+      ["stray-kids-i-n", "I.N", "아이엔", "/oshi/stray-kids-i-n.jpg"]
+  ]},
+  {id:"enhypen", name:"ENHYPEN", alias:"엔하이픈", color:"#6c7ce0", members:[
+      ["enhypen-jungwon", "JUNGWON", "정원", ""],
+      ["enhypen-jay", "JAY", "제이", ""],
+      ["enhypen-jake", "JAKE", "제이크", ""],
+      ["enhypen-sunghoon", "SUNGHOON", "성훈", "/oshi/enhypen-sunghoon.jpg"],
+      ["enhypen-sunoo", "SUNOO", "선우", ""],
+      ["enhypen-ni-ki", "NI-KI", "니키", "/oshi/enhypen-ni-ki.jpg"]
+  ]},
+  {id:"tomorrow-x-together", name:"TOMORROW X TOGETHER", alias:"txt 투모로우바이투게더", color:"#4db6ac", members:[
+      ["tomorrow-x-together-yeonjun", "YEONJUN", "연준", "/oshi/tomorrow-x-together-yeonjun.jpg"],
+      ["tomorrow-x-together-soobin", "SOOBIN", "수빈", "/oshi/tomorrow-x-together-soobin.jpg"],
+      ["tomorrow-x-together-beomgyu", "BEOMGYU", "범규", "/oshi/tomorrow-x-together-beomgyu.jpg"],
+      ["tomorrow-x-together-taehyun", "TAEHYUN", "태현", "/oshi/tomorrow-x-together-taehyun.jpg"],
+      ["tomorrow-x-together-huening-kai", "HUENING KAI", "휴닝카이", "/oshi/tomorrow-x-together-huening-kai.jpg"]
+  ]},
+  {id:"ateez", name:"ATEEZ", alias:"에이티즈", color:"#ffa726", members:[
+      ["ateez-hongjoong", "HONGJOONG", "홍중", "/oshi/ateez-hongjoong.jpg"],
+      ["ateez-seonghwa", "SEONGHWA", "성화", "/oshi/ateez-seonghwa.jpg"],
+      ["ateez-yunho", "YUNHO", "윤호", "/oshi/ateez-yunho.jpg"],
+      ["ateez-yeosang", "YEOSANG", "여상", "/oshi/ateez-yeosang.jpg"],
+      ["ateez-san", "SAN", "산", "/oshi/ateez-san.jpg"],
+      ["ateez-mingi", "MINGI", "민기", "/oshi/ateez-mingi.jpg"],
+      ["ateez-wooyoung", "WOOYOUNG", "우영", "/oshi/ateez-wooyoung.jpg"],
+      ["ateez-jongho", "JONGHO", "종호", "/oshi/ateez-jongho.jpg"]
+  ]},
+  {id:"zerobaseone", name:"ZEROBASEONE", alias:"zb1 제로베이스원", color:"#42a5f5", members:[
+      ["zerobaseone-jiwoong", "KIM JI-WOONG", "김지웅", "/oshi/zerobaseone-jiwoong.jpg"],
+      ["zerobaseone-hanbin", "SUNG HAN-BIN", "성한빈", "/oshi/zerobaseone-hanbin.jpg"],
+      ["zerobaseone-matthew", "SEOK MATTHEW", "석매튜", ""],
+      ["zerobaseone-taerae", "KIM TAE-RAE", "김태래", ""],
+      ["zerobaseone-gunwook", "PARK GUN-WOOK", "박건욱", ""]
+  ]},
+  {id:"riize", name:"RIIZE", alias:"라이즈", color:"#ff7043", members:[
+      ["riize-shotaro", "SHOTARO", "쇼타로", "/oshi/riize-shotaro.jpg"],
+      ["riize-eunseok", "EUNSEOK", "은석", ""],
+      ["riize-sungchan", "SUNGCHAN", "성찬", "/oshi/riize-sungchan.jpg"],
+      ["riize-wonbin", "WONBIN", "원빈", ""],
+      ["riize-sohee", "SOHEE", "소희", ""],
+      ["riize-anton", "ANTON", "앤톤", ""]
+  ]},
 ];
+const OSHI_PRESETS = OSHI_GROUPS.flatMap(g => g.members.map(m => ({
+  id:m[0], name:m[1], nameKo:m[2], group:g.name, groupId:g.id,
+  image:m[3] || '', mini:m[4] || '', color:m[5] || g.color
+})));
+function oshiPresetSearch(query){
+  const q = String(query || '').trim().toLowerCase();
+  if(!q) return [];
+  return OSHI_PRESETS.filter(p => {
+    const g = OSHI_GROUPS.find(x => x.id === p.groupId);
+    const hay = [p.name, p.nameKo, p.group, g ? g.alias : ''].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+}
 function oshiPresetById(id){ return OSHI_PRESETS.find(p => p.id === id) || null; }
 // Resolve what to show for the registered oshi: preset photo/mini when a
 // preset is selected, otherwise the user's own uploaded photo (no mini).
@@ -1183,9 +1328,195 @@ const COMPANION_MESSAGES = {
     ['다음 레슨도 같이 해요.', '次のレッスンも一緒にやりましょう。']
   ]
 };
-function companionMessage(scene, seed){
+function companionMessage(scene, seed, presetId){
+  const profile = oshiToneProfile(presetId);
+  if(profile && profile.lines && profile.lines[scene]) return profile.lines[scene];
   const list = COMPANION_MESSAGES[scene] || COMPANION_MESSAGES.home;
-  return list[Math.abs(seed || 0) % list.length];
+  return applyOshiTone(list[Math.abs(seed || 0) % list.length], profile, seed, scene);
+}
+// ---- Member tone profiles (fan-made practice lines, not real quotes) ----
+// BTS members get individual companion/cheer lines in their well-known
+// speaking style. Other groups use a group tone plus individual style
+// parameters (openers, laughter, exclamation) for well-known members;
+// everyone else falls back to a gentle default tone.
+const OSHI_TONE_BTS = {
+  rm: {label:'落ち着いて論理的で優しい', openers:[['음, ','うん、']], laugh:'', bang:0, lines:{
+    home:['오늘의 공부는 어제의 나보다 한 걸음 앞이에요. 천천히 가요.','今日の勉強は昨日の自分より一歩前です。ゆっくり行きましょう。'],
+    streak:['꾸준함이 제일 어려운 건데, 그걸 해내고 있어요. 대단해요.','続けることが一番難しいのに、それをやっています。すごいです。'],
+    start:['자, 오늘은 어떤 단어를 만나 볼까요?','さあ、今日はどんな単語に出会いましょうか？'],
+    intro:['새로운 단어예요. 뜻을 먼저 이해하면 오래 기억에 남아요.','新しい単語です。意味を先に理解すると長く記憶に残ります。'],
+    correct:['정답이에요. 이해하고 맞힌 거라 더 의미 있어요.','正解です。理解して当てたので、もっと意味があります。'],
+    wrong:['괜찮아요. 틀린 지점이 바로 배울 지점이에요.','大丈夫です。間違えたところが、まさに学ぶところです。'],
+    speakPass:['발음이 또렷하게 들렸어요. 정말 잘했어요.','発音がはっきり聞こえました。本当によくできました。'],
+    speakFail:['조금만 다듬으면 돼요. 한 번 더, 천천히요.','少し整えれば大丈夫です。もう一度、ゆっくり。'],
+    hint:['힌트를 보고, 소리의 모양을 떠올려 보세요.','ヒントを見て、音の形を思い浮かべてみてください。'],
+    complete:['오늘 레슨 완료예요. 스스로에게 박수 쳐 주세요.','今日のレッスン完了です。自分に拍手を送ってください。']},
+    cheer:[['오늘도 한 걸음 나아갔어요. 그 걸음이 쌓이면 길이 돼요.','今日も一歩進みました。その一歩が積もれば道になります。'],
+           ['한국어로 마음을 전하려는 그 마음이 제일 멋져요.','韓国語で気持ちを伝えようとするその心が一番素敵です。']]},
+  jin: {label:'明るく冗談多めで自信家', openers:[['자자, ','はいはい、']], laugh:' ㅋㅋㅋ', bang:1, lines:{
+    home:['오늘도 왔네요! 역시 성실한 사람은 다르죠?','今日も来ましたね！やっぱり真面目な人は違いますね？'],
+    streak:['연속 학습이라니, 저만큼 멋진데요?','連続学習だなんて、私くらい素敵ですね？'],
+    start:['자, 시작해 볼까요? 어렵지 않아요, 제가 있잖아요!','さあ、始めましょうか？難しくないですよ、私がいますから！'],
+    intro:['새 단어 등장! 외우면 제가 칭찬해 줄게요.','新しい単語登場！覚えたら褒めてあげます。'],
+    correct:['정답! 역시 제 팬은 똑똑하네요 ㅋㅋㅋ','正解！やっぱり私のファンは賢いですね ㅋㅋㅋ'],
+    wrong:['에이, 괜찮아요. 저도 가끔 틀려요. 아주 가끔요 ㅋㅋㅋ','えー、大丈夫です。私もたまに間違えます。ほんのたまに ㅋㅋㅋ'],
+    speakPass:['오, 발음 합격! 이 정도면 한국 사람인데요?','お、発音合格！これくらいなら韓国人ですね？'],
+    speakFail:['조금만 더! 입을 크게 열고 다시 해 봐요.','あと少し！口を大きく開けて、もう一度やってみて。'],
+    hint:['힌트 나갑니다~ 잘 보고 따라 해요!','ヒントいきますよ〜 よく見て真似してね！'],
+    complete:['레슨 완료! 오늘도 수고했어요, 진짜로요.','レッスン完了！今日もお疲れさま、本当に。']},
+    cheer:[['오늘도 해냈네요! 맛있는 거 먹고 쉬어요.','今日もやり遂げましたね！美味しいもの食べて休んでね。'],
+           ['자신감 가져요. 당신은 생각보다 훨씬 잘하고 있어요.','自信を持って。あなたは思ったよりずっと上手くやっています。']]},
+  suga: {label:'淡々と短く本音', openers:[['음. ','うん。']], laugh:'', bang:0, lines:{
+    home:['왔네요. 조금만 해도 돼요.','来ましたね。少しだけでもいいですよ。'],
+    streak:['매일 하는 거, 쉽지 않은데. 잘하고 있어요.','毎日やるの、簡単じゃないのに。よくやってます。'],
+    start:['시작해요. 천천히.','始めましょう。ゆっくり。'],
+    intro:['새 단어. 뜻만 알면 돼요.','新しい単語。意味だけ分かればいいです。'],
+    correct:['정답. 잘했어요.','正解。よくできました。'],
+    wrong:['괜찮아요. 다음 거 맞히면 돼요.','大丈夫。次を当てればいいんです。'],
+    speakPass:['합격. 발음 좋네요.','合格。発音いいですね。'],
+    speakFail:['한 번 더. 천천히 읽어 봐요.','もう一度。ゆっくり読んでみて。'],
+    hint:['힌트 봐요. 그다음에 다시요.','ヒント見て。そのあと、もう一度。'],
+    complete:['끝났네요. 수고했어요.','終わりましたね。お疲れさま。']},
+    cheer:[['오늘 한 만큼이면 충분해요. 쉬어요.','今日やった分で十分です。休んでね。'],
+           ['꾸준히 하는 사람, 결국 늘어요.','コツコツやる人は、結局伸びます。']]},
+  'j-hope': {label:'テンション高く元気', openers:[['와아~ ','わあ〜 ']], laugh:' ㅎㅎ', bang:2, lines:{
+    home:['와아~ 오늘도 공부하러 왔어요!! 최고예요!!','わあ〜 今日も勉強しに来ましたね！！最高です！！'],
+    streak:['연속 학습!! 이 에너지, 정말 대단해요!!','連続学習！！このエネルギー、本当にすごいです！！'],
+    start:['자자자, 시작해요!! 화이팅!!','さあさあ、始めましょう！！ファイト！！'],
+    intro:['새로운 단어예요!! 소리 내서 읽어 봐요!!','新しい単語です！！声に出して読んでみて！！'],
+    correct:['정답!!! 와아, 완벽해요!!','正解！！！わあ、完璧です！！'],
+    wrong:['괜찮아요괜찮아요!! 다음에 맞히면 돼요!!','大丈夫大丈夫！！次に当てればいいんです！！'],
+    speakPass:['발음 합격!!! 목소리 정말 좋아요!!','発音合格！！！声が本当に素敵です！！'],
+    speakFail:['조금만 더!! 할 수 있어요, 한 번 더!!','あと少し！！できます、もう一度！！'],
+    hint:['힌트예요!! 천천히 따라 해 봐요!!','ヒントです！！ゆっくり真似してみて！！'],
+    complete:['레슨 완료!!! 오늘도 정말 수고했어요!!','レッスン完了！！！今日も本当にお疲れさま！！']},
+    cheer:[['오늘도 에너지 넘쳤어요!! 푹 쉬어요!!','今日もエネルギーいっぱいでした！！ゆっくり休んでね！！'],
+           ['당신의 열정, 저한테도 전해져요!!','あなたの情熱、私にも伝わってきます！！']]},
+  jimin: {label:'柔らかく甘い敬語', openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0, lines:{
+    home:['오늘도 와 줘서 고마워요~ 같이 공부해요.','今日も来てくれてありがとう〜 一緒に勉強しましょう。'],
+    streak:['매일 꾸준히 하는 모습, 정말 예뻐요~','毎日コツコツやる姿、本当に素敵です〜'],
+    start:['자, 시작해 볼까요~? 천천히 해도 괜찮아요.','さあ、始めましょうか〜？ゆっくりでも大丈夫ですよ。'],
+    intro:['새로운 단어예요~ 예쁜 단어니까 같이 외워요.','新しい単語です〜 素敵な単語だから一緒に覚えましょう。'],
+    correct:['정답이에요~ 정말 잘했어요!','正解です〜 本当によくできました！'],
+    wrong:['괜찮아요~ 틀려도 괜찮으니까 천천히 봐요.','大丈夫です〜 間違えても大丈夫だから、ゆっくり見ましょう。'],
+    speakPass:['발음 합격이에요~ 목소리가 너무 좋아요.','発音合格です〜 声がとても素敵です。'],
+    speakFail:['조금만 더 하면 돼요~ 한 번 더 해 볼까요?','あと少しで大丈夫です〜 もう一度やってみましょうか？'],
+    hint:['힌트예요~ 천천히 따라 해 보세요.','ヒントです〜 ゆっくり真似してみてください。'],
+    complete:['레슨 완료예요~ 오늘도 수고 많았어요.','レッスン完了です〜 今日もお疲れさまでした。']},
+    cheer:[['오늘도 열심히 해 줘서 고마워요~ 푹 쉬어요.','今日も頑張ってくれてありがとう〜 ゆっくり休んでね。'],
+           ['조금씩 느는 모습이 보여요. 정말 자랑스러워요~','少しずつ伸びる姿が見えます。本当に誇らしいです〜']]},
+  v: {label:'マイペースで独特な言い回し', openers:[['음~ ','うーん〜 ']], laugh:'', bang:0, lines:{
+    home:['오늘은 어떤 단어가 기다리고 있을까요. 궁금하네요.','今日はどんな単語が待っているでしょう。気になりますね。'],
+    streak:['매일 오는 거, 달이 매일 뜨는 거랑 비슷해요.','毎日来るの、月が毎日昇るのに似ています。'],
+    start:['시작해요. 제 속도로, 당신의 속도로.','始めましょう。私の速度で、あなたの速度で。'],
+    intro:['새 단어예요. 소리가 예쁘네요.','新しい単語です。音がきれいですね。'],
+    correct:['정답. 마음이 통했네요.','正解。心が通じましたね。'],
+    wrong:['괜찮아요. 길은 원래 구불구불하니까요.','大丈夫です。道はもともと曲がりくねっていますから。'],
+    speakPass:['합격. 목소리가 그림 같았어요.','合格。声が絵のようでした。'],
+    speakFail:['한 번 더요. 천천히, 바람처럼.','もう一度。ゆっくり、風のように。'],
+    hint:['힌트예요. 보고, 느끼고, 읽어 봐요.','ヒントです。見て、感じて、読んでみて。'],
+    complete:['끝났어요. 오늘의 공부는 여기까지, 예쁘게요.','終わりました。今日の勉強はここまで、きれいに。']},
+    cheer:[['오늘도 수고했어요. 보라해요, 라고 말하고 싶네요.','今日もお疲れさま。ボラへ、と言いたくなりますね。'],
+           ['당신의 한국어가 조금씩 색을 입고 있어요.','あなたの韓国語が少しずつ色をまとっています。']]},
+  jungkook: {label:'素直で少し照れ屋', openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:1, lines:{
+    home:['오늘도 공부하러 왔네요. 저도 응원할게요!','今日も勉強しに来ましたね。私も応援します！'],
+    streak:['연속으로 하는 거 진짜 대단해요. 저도 본받을게요.','連続でやるの本当にすごいです。私も見習います。'],
+    start:['자, 시작해요! 같이 해요.','さあ、始めましょう！一緒にやりましょう。'],
+    intro:['새 단어예요. 저랑 같이 읽어 봐요.','新しい単語です。私と一緒に読んでみて。'],
+    correct:['정답! 와, 진짜 잘했어요!','正解！わ、本当によくできました！'],
+    wrong:['괜찮아요. 저도 연습할 때 많이 틀려요 ㅎㅎ','大丈夫です。私も練習のときたくさん間違えます ㅎㅎ'],
+    speakPass:['발음 합격! 목소리 듣기 좋았어요.','発音合格！声が聞き心地よかったです。'],
+    speakFail:['조금만 더요. 한 번 더 하면 될 것 같아요!','あと少しです。もう一度やればできそうです！'],
+    hint:['힌트예요. 천천히 따라 해 봐요.','ヒントです。ゆっくり真似してみて。'],
+    complete:['레슨 완료! 오늘도 수고했어요.','レッスン完了！今日もお疲れさま。']},
+    cheer:[['오늘도 열심히 했네요. 푹 쉬고 맛있는 거 먹어요.','今日も頑張りましたね。ゆっくり休んで美味しいもの食べてね。'],
+           ['한국어로 말하려는 모습, 진짜 멋져요.','韓国語で話そうとする姿、本当に素敵です。']]}
+};
+const OSHI_TONE_GROUPS = {
+  twice:{openers:[['와아~ ','わあ〜 ']], laugh:' ㅎㅎ', bang:1},
+  blackpink:{openers:[['음, ','うん、']], laugh:'', bang:0},
+  aespa:{openers:[['좋아, ','いいね、']], laugh:'', bang:0},
+  ive:{openers:[['자, ','さあ、']], laugh:'', bang:0},
+  'le-sserafim':{openers:[['자! ','さあ！']], laugh:'', bang:1},
+  newjeans:{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
+  'i-dle':{openers:[['자, ','さて、']], laugh:'', bang:1},
+  itzy:{openers:[['와! ','わあ！']], laugh:'', bang:1},
+  seventeen:{openers:[['자자, ','はいはい、']], laugh:' ㅋㅋㅋ', bang:1},
+  'stray-kids':{openers:[['오! ','おっ！']], laugh:' ㅋㅋㅋ', bang:1},
+  enhypen:{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
+  'tomorrow-x-together':{openers:[['음~ ','うーん〜 ']], laugh:' ㅎㅎ', bang:0},
+  ateez:{openers:[['자! ','さあ！']], laugh:'', bang:1},
+  zerobaseone:{openers:[['와아, ','わあ、']], laugh:' ㅎㅎ', bang:1},
+  riize:{openers:[['오, ','お、']], laugh:'', bang:0}
+};
+// Individual style overrides for members with a well-known speaking image.
+const OSHI_TONE_MEMBERS = {
+  'blackpink-jisoo':{openers:[['헤헤, ','へへ、']], laugh:' ㅋㅋㅋ', bang:1},
+  'blackpink-jennie':{openers:[['음, ','うん、']], laugh:'', bang:0},
+  'blackpink-rose':{openers:[['음~ ','うーん〜 ']], laugh:' ㅎㅎ', bang:0},
+  'blackpink-lisa':{openers:[['와! ','わあ！']], laugh:' ㅋㅋㅋ', bang:1},
+  'aespa-karina':{openers:[['좋아, ','いいね、']], laugh:'', bang:0},
+  'aespa-winter':{openers:[['음. ','うん。']], laugh:'', bang:0},
+  'aespa-ningning':{openers:[['와아~ ','わあ〜 ']], laugh:' ㅎㅎ', bang:1},
+  'ive-wonyoung':{openers:[['자, ','さあ、']], laugh:'', bang:0},
+  'ive-yujin':{openers:[['자자! ','はいはい！']], laugh:' ㅋㅋㅋ', bang:1},
+  'le-sserafim-sakura':{openers:[['음, ','うん、']], laugh:'', bang:0},
+  'le-sserafim-chaewon':{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:1},
+  'i-dle-soyeon':{openers:[['자, ','さて、']], laugh:'', bang:1},
+  'itzy-yeji':{openers:[['자, ','さあ、']], laugh:' ㅎㅎ', bang:1},
+  'itzy-ryujin':{openers:[['음, ','うん、']], laugh:'', bang:0},
+  'itzy-yuna':{openers:[['와아~ ','わあ〜 ']], laugh:' ㅎㅎ', bang:1},
+  'twice-nayeon':{openers:[['와아~ ','わあ〜 ']], laugh:' ㅋㅋㅋ', bang:1},
+  'twice-jihyo':{openers:[['자자! ','はいはい！']], laugh:'', bang:1},
+  'twice-sana':{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
+  'twice-dahyun':{openers:[['오! ','おっ！']], laugh:' ㅋㅋㅋ', bang:1},
+  'seventeen-s-coups':{openers:[['자, ','さあ、']], laugh:' ㅎㅎ', bang:0},
+  'seventeen-hoshi':{openers:[['자자자! ','さあさあ！']], laugh:'', bang:2},
+  'seventeen-seungkwan':{openers:[['자자, ','はいはい、']], laugh:' ㅋㅋㅋ', bang:1},
+  'seventeen-woozi':{openers:[['음. ','うん。']], laugh:'', bang:0},
+  'seventeen-mingyu':{openers:[['와! ','わあ！']], laugh:' ㅎㅎ', bang:1},
+  'stray-kids-bang-chan':{openers:[['자, ','さあ、']], laugh:' ㅎㅎ', bang:0},
+  'stray-kids-felix':{openers:[['음~ ','うーん〜 ']], laugh:' ㅎㅎ', bang:0},
+  'stray-kids-han':{openers:[['오! ','おっ！']], laugh:' ㅋㅋㅋ', bang:1},
+  'stray-kids-changbin':{openers:[['자! ','さあ！']], laugh:'', bang:1},
+  'enhypen-jungwon':{openers:[['자, ','さあ、']], laugh:' ㅎㅎ', bang:0},
+  'enhypen-ni-ki':{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
+  'tomorrow-x-together-yeonjun':{openers:[['자, ','さあ、']], laugh:' ㅋㅋㅋ', bang:1},
+  'tomorrow-x-together-soobin':{openers:[['음~ ','うーん〜 ']], laugh:' ㅎㅎ', bang:0},
+  'tomorrow-x-together-beomgyu':{openers:[['와! ','わあ！']], laugh:' ㅋㅋㅋ', bang:1},
+  'ateez-hongjoong':{openers:[['자, ','さあ、']], laugh:'', bang:1},
+  'ateez-san':{openers:[['와아~ ','わあ〜 ']], laugh:' ㅎㅎ', bang:1},
+  'ateez-wooyoung':{openers:[['오! ','おっ！']], laugh:' ㅋㅋㅋ', bang:1},
+  'zerobaseone-hanbin':{openers:[['자자! ','はいはい！']], laugh:' ㅎㅎ', bang:1},
+  'riize-shotaro':{openers:[['음~ ','うーん〜 ']], laugh:' ㅎㅎ', bang:0},
+  'riize-sungchan':{openers:[['와! ','わあ！']], laugh:' ㅎㅎ', bang:1}
+};
+function oshiToneProfile(presetId){
+  if(!presetId) return null;
+  if(OSHI_TONE_BTS[presetId]) return OSHI_TONE_BTS[presetId];
+  if(OSHI_TONE_MEMBERS[presetId]) return OSHI_TONE_MEMBERS[presetId];
+  const preset = oshiPresetById(presetId);
+  return preset ? (OSHI_TONE_GROUPS[preset.groupId] || null) : null;
+}
+// Apply a tone profile to a generic [ko, ja] line: opener, laughter on
+// happy scenes, extra exclamation. Keeps the sentence itself intact so
+// the Korean stays correct as study material.
+function applyOshiTone(line, profile, seed, scene){
+  if(!profile || !line) return line;
+  let [ko, ja] = line;
+  const openers = profile.openers || [];
+  if(openers.length && ['home','start','correct','complete','greeting'].includes(scene)){
+    const [oko, oja] = openers[Math.abs(seed || 0) % openers.length];
+    if(!ko.startsWith(oko.trim())){ ko = oko + ko; ja = oja + ja; }
+  }
+  if(profile.laugh && ['correct','complete','home','closing'].includes(scene) && !ko.includes('ㅋ') && !ko.includes('ㅎ')){
+    ko = ko.replace(/[.。!！~]*$/, '') + profile.laugh;
+  }
+  if(profile.bang && ['correct','complete','start','speakPass'].includes(scene)){
+    ko = ko.replace(/[.。]+$/, '') + '!'.repeat(profile.bang);
+    ja = ja.replace(/。$/, '') + '！'.repeat(profile.bang);
+  }
+  return [ko, ja];
 }
 const MOCK_SCENARIOS = [
   {id:'yonton', title:'ヨントン／サイン会', desc:'短い時間で気持ちを伝える練習',
@@ -1273,6 +1604,18 @@ function buildMockConversation(scenarioId, opts = {}){
     highlightWords: []
   });
   turns.push(choiceTurn(scenario.closing, scenario.closingOptions, '最後は感謝と挨拶で締めるのが自然です。'));
+  // Member tone on the oshi's chat lines (greeting / question / closing).
+  // Speak targets stay untouched so shadowing material remains clean.
+  const toneProfile = oshiToneProfile(opts.presetId);
+  if(toneProfile){
+    const scenes = ['greeting', null, 'question', null, null, 'closing'];
+    turns.forEach((turn, i) => {
+      if(turn.action === 'choice' && scenes[i]){
+        const [ko, ja] = applyOshiTone([turn.oshiKo, turn.oshiJa], toneProfile, i, scenes[i]);
+        turn.oshiKo = ko; turn.oshiJa = ja;
+      }
+    });
+  }
   const usedMap = new Map();
   turns.forEach(turn => (turn.highlightWords || []).forEach(w => usedMap.set(w.ko, w)));
   return {scenario, turns, usedWords: [...usedMap.values()]};
@@ -1668,7 +2011,7 @@ function oshiAvatarHtml(cls = ''){
   const visual = resolveOshiVisual(state.oshi);
   if(visual.image) return `<img class="oshi-avatar ${cls}" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像">`;
   const initial = esc((oshiDisplayName() || '推').slice(0, 1));
-  return `<span class="oshi-avatar oshi-avatar-fallback ${cls}" aria-hidden="true">${initial}</span>`;
+  return `<span class="oshi-avatar oshi-avatar-fallback ${cls}" style="--oshi-color:${esc(visual.color)}" aria-hidden="true">${initial}</span>`;
 }
 // Mini-character companion image. Presets have a dedicated mini character;
 // a freely registered oshi falls back to their photo in a decorated ring,
@@ -1676,14 +2019,16 @@ function oshiAvatarHtml(cls = ''){
 function companionImgHtml(cls = ''){
   const visual = resolveOshiVisual(state.oshi);
   if(visual.mini) return `<img class="mini-char ${cls}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.add('mini-char-photo')">`;
-  if(visual.image) return `<span class="mini-char-wrap ${cls}"><img class="mini-char mini-char-photo" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像"></span>`;
+  // No mini character (non-BTS presets / free registration): photo avatar
+  // in a group-color ring, so the companion layout stays the same.
+  if(visual.image) return `<span class="mini-char-wrap ${cls}" style="--oshi-color:${esc(visual.color)}"><img class="mini-char mini-char-photo" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像"></span>`;
   const initial = esc((oshiDisplayName() || '推').slice(0, 1));
-  return `<span class="mini-char-wrap ${cls}"><span class="mini-char mini-char-fallback" aria-hidden="true">${initial}</span></span>`;
+  return `<span class="mini-char-wrap ${cls}" style="--oshi-color:${esc(visual.color)}"><span class="mini-char mini-char-fallback" aria-hidden="true">${initial}</span></span>`;
 }
 // Speech-bubble companion block used on home, in lessons, on the finish
 // screen and next to pronunciation feedback.
 function companionHtml(scene = 'home', seed = 0, cls = ''){
-  const [ko, ja] = companionMessage(scene, seed);
+  const [ko, ja] = companionMessage(scene, seed, state.oshi?.presetId);
   return `<div class="companion ${cls}">
     ${companionImgHtml()}
     <div class="companion-bubble">
@@ -1707,9 +2052,9 @@ function oshiHomeCardHtml(){
     return `<section class="card oshi-card" style="margin-top:18px">
       <div class="oshi-head">${oshiAvatarHtml()}
         <div><h3 style="margin:0">推しを登録しよう</h3>
-        <p class="muted small" style="margin:4px 0 0">BTSメンバーは写真とミニキャラが準備済みです。ワンタップで選ぶと、ミニキャラが学習のお供として応援してくれます。自分の写真での登録もできます（画像はこの端末の中だけに保存され、サーバーには送信されません）。</p></div>
+        <p class="muted small" style="margin:4px 0 0">人気グループのメンバーは写真が準備済みです。グループを選んでワンタップで登録すると、学習のお供として応援してくれます（BTSはミニキャラ付き）。自分の写真での登録もできます（画像はこの端末の中だけに保存され、サーバーには送信されません）。</p></div>
       </div>
-      <div class="preset-strip">${OSHI_PRESETS.map(p=>`<button type="button" class="preset-strip-item" data-nav="oshi" aria-label="${esc(p.name)}を選ぶ"><img class="preset-strip-photo" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy"><span>${esc(p.name)}</span></button>`).join('')}</div>
+      <div class="preset-strip">${OSHI_GROUPS.map(g=>{const rep=g.members.map(m=>oshiPresetById(m[0])).find(p=>p && p.image); return `<button type="button" class="preset-strip-item" data-nav="oshi" data-oshi-group="${esc(g.id)}" aria-label="${esc(g.name)}から選ぶ">${rep?`<img class="preset-strip-photo" src="${esc(rep.image)}" alt="${esc(g.name)}" loading="lazy">`:`<span class="preset-group-initial" style="--preset-color:${esc(g.color)}" aria-hidden="true">${esc(g.name.slice(0,1))}</span>`}<span>${esc(g.name)}</span></button>`;}).join('')}</div>
       <div class="row" style="margin-top:12px">
         <button class="btn pink" data-nav="oshi">推しを選ぶ・登録する</button>
         <button class="btn secondary" data-nav="oshi">登録なしで模擬会話を試す</button>
@@ -1721,7 +2066,7 @@ function oshiHomeCardHtml(){
       <div><h3 style="margin:0">${esc(o.name || '推し')}${o.nameKo ? ` <span class="muted small">${esc(o.nameKo)}</span>` : ''}</h3>
       <p class="muted small" style="margin:4px 0 0">${o.group ? `${esc(o.group)} ／ ` : ''}今日も一緒に韓国語を頑張ろう</p></div>
     </div>
-    ${(()=>{const [ko,ja]=companionMessage(state.streak >= 2 ? 'streak' : 'home', state.lessonsDone || 0); return `<div class="companion">${oshiAvatarHtml()}<div class="companion-bubble"><p class="ko companion-ko">${esc(ko)}</p><p class="muted small companion-ja">${esc(ja)}</p></div></div>`;})()}
+    ${(()=>{const [ko,ja]=companionMessage(state.streak >= 2 ? 'streak' : 'home', state.lessonsDone || 0, state.oshi?.presetId); return `<div class="companion">${oshiAvatarHtml()}<div class="companion-bubble"><p class="ko companion-ko">${esc(ko)}</p><p class="muted small companion-ja">${esc(ja)}</p></div></div>`;})()}
     ${bondHtml()}
     <div class="row" style="margin-top:12px">
       <button class="btn pink" data-nav="oshi">推しと模擬会話</button>
@@ -1731,7 +2076,7 @@ function oshiHomeCardHtml(){
 }
 function oshiCheerCardHtml(){
   const o = state.oshi;
-  const [ko, ja] = oshiCheerMessage(state.lessonsDone || 0);
+  const [ko, ja] = oshiCheerMessage(state.lessonsDone || 0, state.oshi?.presetId);
   return `<div class="oshi-cheer">
     <div class="oshi-head">${oshiAvatarHtml('small')}
       <div><strong>${esc(oshiDisplayName())}からの応援メッセージ風</strong>
@@ -1762,15 +2107,10 @@ function viewOshi(){
 
   <section class="card lesson-card">
     <h3>推しの登録</h3>
-    <p class="muted small">BTSメンバーは写真とミニキャラお供が準備済みです。ワンタップで選ぶだけで登録できます。</p>
-    <div class="preset-grid" id="oshiPresets">
-      ${OSHI_PRESETS.map(p=>`<button type="button" class="preset-item ${tempPresetId===p.id?'active':''}" data-preset="${p.id}" style="--preset-color:${p.color}">
-        <img class="preset-mini" src="${esc(p.mini)}" alt="${esc(p.name)}のミニキャラ" loading="lazy" onerror="this.onerror=null;this.src='${esc(p.image)}'">
-        <img class="preset-photo" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy">
-        <span class="preset-name">${esc(p.name)}</span>
-        <span class="preset-sub">${esc(p.nameKo)} ／ BTS</span>
-      </button>`).join('')}
-    </div>
+    <p class="muted small">人気グループのメンバーは写真が準備済みです（BTSはミニキャラお供付き）。グループを選んでメンバーをタップするだけで登録できます。写真がないメンバーはイニシャル表示で登録できます。</p>
+    <input type="search" class="preset-search" id="oshiPresetSearch" placeholder="名前・グループ名で検索（例：원영、TWICE、txt）" aria-label="推しを検索">
+    <div class="preset-group-grid" id="oshiPresetGroups"></div>
+    <div class="preset-grid" id="oshiPresets"></div>
     <p class="muted small">ミニキャラと応援メッセージはファンメイドの練習用です。本人の実際の発言ではありません。</p>
     <div class="oshi-head" id="oshiPreview">${oshiAvatarHtml()}
       <div><strong id="oshiPreviewName">${esc(o.name || '推し')}</strong>
@@ -1821,7 +2161,20 @@ function viewOshi(){
     if(miniHolder) miniHolder.innerHTML = tempMini ? `<img class="mini-char compact" src="${esc(tempMini)}" alt="ミニキャラプレビュー">` : '';
     $$('#oshiPresets .preset-item').forEach(b => b.classList.toggle('active', b.dataset.preset === tempPresetId));
   };
-  $$('#oshiPresets .preset-item').forEach(btn => btn.addEventListener('click', () => {
+  // Two-step preset picker: group grid -> member grid, plus name search
+  // across all groups. Members without a prepared photo show an initial
+  // badge in the group color and can still be registered.
+  let selectedGroupId = pendingOshiGroup || oshiPresetById(tempPresetId)?.groupId || 'bts';
+  pendingOshiGroup = '';
+  const presetItemHtml = p => `<button type="button" class="preset-item ${tempPresetId===p.id?'active':''}" data-preset="${p.id}" style="--preset-color:${p.color}">
+        ${p.mini ? `<img class="preset-mini" src="${esc(p.mini)}" alt="${esc(p.name)}のミニキャラ" loading="lazy" onerror="this.onerror=null;this.src='${esc(p.image)}'">
+        <img class="preset-photo" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy">`
+        : p.image ? `<img class="preset-photo-large" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy">`
+        : `<span class="preset-initial" aria-hidden="true">${esc(p.name.slice(0,1))}</span>`}
+        <span class="preset-name">${esc(p.name)}</span>
+        <span class="preset-sub">${esc([p.nameKo, p.group].filter(Boolean).join(' ／ '))}</span>
+      </button>`;
+  const bindPresetItems = () => $$('#oshiPresets .preset-item').forEach(btn => btn.addEventListener('click', () => {
     const preset = oshiPresetById(btn.dataset.preset);
     if(!preset) return;
     tempPresetId = preset.id;
@@ -1831,8 +2184,36 @@ function viewOshi(){
     $('#oshiNameKo').value = preset.nameKo;
     $('#oshiGroup').value = preset.group;
     updatePreview();
-    $('#oshiFormFeedback').innerHTML = `<div class="feedback good">${esc(preset.name)}を選びました。写真とミニキャラお供が付きます。「保存する」を押すと登録されます。</div>`;
+    const toneLabel = OSHI_TONE_BTS[preset.id]?.label;
+    $('#oshiFormFeedback').innerHTML = `<div class="feedback good">${esc(preset.group)}の${esc(preset.name)}を選びました。${preset.mini ? '写真とミニキャラお供が付きます。' : preset.image ? '写真が付きます。' : '写真は未準備なのでイニシャル表示になります。自分の写真も追加できます。'}${toneLabel ? `応援や模擬会話の口調は「${esc(toneLabel)}」風になります（ファンメイドの練習用です）。` : '応援や模擬会話の口調もメンバーらしくなります（ファンメイドの練習用です）。'}「保存する」を押すと登録されます。</div>`;
   }));
+  const renderPresetGroups = () => {
+    $('#oshiPresetGroups').innerHTML = OSHI_GROUPS.map(g => {
+      const rep = g.members.map(m => oshiPresetById(m[0])).find(p => p && p.image);
+      return `<button type="button" class="preset-group-item ${selectedGroupId===g.id?'active':''}" data-preset-group="${g.id}" style="--preset-color:${g.color}">
+        ${rep ? `<img class="preset-group-photo" src="${esc(rep.image)}" alt="${esc(g.name)}" loading="lazy">` : `<span class="preset-group-initial" aria-hidden="true">${esc(g.name.slice(0,1))}</span>`}
+        <span class="preset-group-name">${esc(g.name)}</span>
+        <span class="preset-group-count">${g.members.length}人</span>
+      </button>`;
+    }).join('');
+    $$('#oshiPresetGroups .preset-group-item').forEach(btn => btn.addEventListener('click', () => {
+      selectedGroupId = btn.dataset.presetGroup;
+      $('#oshiPresetSearch').value = '';
+      renderPresetGroups();
+      renderPresetMembers();
+    }));
+  };
+  const renderPresetMembers = () => {
+    const query = $('#oshiPresetSearch').value.trim();
+    const list = query ? oshiPresetSearch(query) : OSHI_PRESETS.filter(p => p.groupId === selectedGroupId);
+    $('#oshiPresets').innerHTML = list.length
+      ? list.map(presetItemHtml).join('')
+      : '<div class="preset-empty">見つかりませんでした。名前やグループ名を変えて検索するか、下のフォームで自由に登録できます。</div>';
+    bindPresetItems();
+  };
+  $('#oshiPresetSearch').addEventListener('input', renderPresetMembers);
+  renderPresetGroups();
+  renderPresetMembers();
   ['oshiName', 'oshiNameKo', 'oshiGroup'].forEach(id => $('#' + id).addEventListener('input', updatePreview));
   $('#oshiImageFile').addEventListener('change', async e => {
     const file = e.target.files?.[0];
@@ -1923,6 +2304,7 @@ function startMockConversation(scenarioId, isJaShown){
   const {scenario, turns, usedWords} = buildMockConversation(scenarioId, {
     learnedWords: learnedWordsFromState(),
     allWords: D.words,
+    presetId: state.oshi?.presetId || '',
     level: state.lastLessonLevel || lessonLevelFromTest(state.testLevel) || '入門'
   });
   let turnIdx = 0, xpEarned = 0;
