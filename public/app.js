@@ -10,8 +10,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, voice:['female1','female2','male1','male2'].includes(s.voice)?s.voice:'female1', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, voice:'female1', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -151,65 +151,7 @@ function ttsChunks(text){
   return chunks;
 }
 
-// ---- 読み上げ音声パターン（女性2・男性2） ----
-// Main path stays the <audio> TTS stream (the only path the iOS
-// silent switch never mutes). The four voices are pitch-shifted on
-// the server (/api/tts?v=...) because iOS Safari ignores
-// preservesPitch=false, so client-side pitch shifting never changed
-// the voice on a real iPhone. The device
-// Korean speechSynthesis voices are used in the fallback path,
-// picked by name heuristics plus a pitch offset per pattern.
-const VOICE_PRESETS = [
-  {id:'female1', label:'女性1・標準', desc:'聞き取りやすい声', pitch:1.22, synthPitch:1.25, gender:'female'},
-  {id:'female2', label:'女性2・明るい', desc:'高めで元気な声', pitch:1.42, synthPitch:1.45, gender:'female'},
-  {id:'male1', label:'男性1・やさしい', desc:'低めで落ち着いた声', pitch:0.82, synthPitch:0.7, gender:'male'},
-  {id:'male2', label:'男性2・深い', desc:'ぐっと低くて渋い声', pitch:0.66, synthPitch:0.5, gender:'male'},
-];
-const VOICE_SAMPLE = '안녕하세요. 오늘도 같이 한국어 공부해요.';
-function voicePreset(id){
-  return VOICE_PRESETS.find(v => v.id === (id || state.voice)) || VOICE_PRESETS[0];
-}
-function pickSynthVoice(preset){
-  const voices = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
-  if(!voices.length) return null;
-  const maleRe = /injoon|hyunsu|minsu|male|남성|인준|현수/i;
-  const femaleRe = /sunhi|heami|yuna|jimin|female|여성|선희|혜미|유나/i;
-  const pool = preset.gender === 'male' ? voices.filter(v => maleRe.test(v.name)) : voices.filter(v => femaleRe.test(v.name));
-  const list = pool.length ? pool : voices;
-  const idx = preset.id.endsWith('2') ? Math.min(1, list.length - 1) : 0;
-  return list[idx];
-}
-function voiceSettingsHtml(){
-  const current = voicePreset().id;
-  return `
-  <section class="card voice-card">
-    <div class="eyebrow">Voice ・ 목소리</div>
-    <h2 style="margin:4px 0">読み上げの声</h2>
-    <p class="muted" style="margin:0">聞くボタンの声を選べます。タップするとその声で試聴できます。選んだ声はすべての読み上げに使われます。</p>
-    <div class="voice-grid">
-      ${VOICE_PRESETS.map(v => `
-      <button type="button" class="voice-option ${v.id === current ? 'active' : ''}" data-voice-option="${v.id}" aria-pressed="${v.id === current}">
-        <strong>${v.label}</strong>
-        <span>${v.desc}</span>
-        <span class="voice-preview">試聴</span>
-      </button>`).join('')}
-    </div>
-  </section>`;
-}
-function bindVoiceSettings(){
-  $$('[data-voice-option]').forEach(btn => btn.addEventListener('click', () => {
-    state.voice = btn.dataset.voiceOption;
-    save();
-    $$('[data-voice-option]').forEach(b => {
-      const on = b.dataset.voiceOption === state.voice;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', String(on));
-    });
-    toast('読み上げの声を変更しました');
-    speak(VOICE_SAMPLE, 0.92, state.voice);
-  }));
-}
-function speakFallbackSynth(text, rate, token, voiceId){
+function speakFallbackSynth(text, rate, token){
   if(!('speechSynthesis' in window)){
     if(token === speakToken) toast('このブラウザでは音声読み上げが使えません');
     return;
@@ -217,9 +159,8 @@ function speakFallbackSynth(text, rate, token, voiceId){
   startSilentLoop();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  const preset = voicePreset(voiceId);
-  u.lang = 'ko-KR'; u.rate = rate; u.pitch = preset.synthPitch;
-  const voice = pickSynthVoice(preset);
+  u.lang = 'ko-KR'; u.rate = rate;
+  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
   if(voice) u.voice = voice;
   const done = () => { if(token === speakToken) stopSilentLoopSoon(); };
   u.onend = done;
@@ -244,7 +185,7 @@ function ensureTtsElement(){
   ttsAudioEl.volume = 1;
   return ttsAudioEl;
 }
-function speak(text, rate=0.92, voiceId){
+function speak(text, rate=0.92){
   // Everything up to el.play() runs synchronously inside the tap
   // handler: iOS blocks media playback whose user-gesture chain was
   // broken by an await / setTimeout.
@@ -258,9 +199,7 @@ function speak(text, rate=0.92, voiceId){
   try{ el.pause(); }catch{}
   // Existing callers pass speechSynthesis rates (0.68 slow / 0.92
   // normal); map them onto playbackRate so slow stays slow.
-  const preset = voicePreset(voiceId);
-  // Voice pitch is baked into the server audio; playbackRate only
-  // controls speed here (slow playback), pitch preserved.
+  // playbackRate only controls speed here (slow playback).
   el.playbackRate = Math.min(1.8, Math.max(0.4, rate / 0.92));
   try{ el.preservesPitch = true; }catch{}
   try{ el.webkitPreservesPitch = true; }catch{}
@@ -273,17 +212,17 @@ function speak(text, rate=0.92, voiceId){
     const q = encodeURIComponent(chunks[idx++]);
     // Same-origin proxy: Google returns 404 to requests carrying this
     // site's Referer, so direct streaming never produced audio.
-    el.src = `/api/tts?q=${q}&v=${preset.id}`;
+    el.src = `/api/tts?q=${q}`;
     const p = el.play();
     if(p && p.catch) p.then(() => { started = true; }).catch(err => {
       if(token !== speakToken) return;
-      if(!started){ toast('音声を再生できませんでした（' + (err?.name || 'error') + '）'); speakFallbackSynth(text, rate, token, voiceId); }
+      if(!started){ toast('音声を再生できませんでした（' + (err?.name || 'error') + '）'); speakFallbackSynth(text, rate, token); }
     });
   };
   el.onended = playNext;
   el.onerror = () => {
     if(token !== speakToken) return;
-    if(!started){ toast('音声を取得できませんでした'); speakFallbackSynth(text, rate, token, voiceId); }
+    if(!started){ toast('音声を取得できませんでした'); speakFallbackSynth(text, rate, token); }
     else playNext();
   };
   playNext();
@@ -534,7 +473,6 @@ function viewHome(){
 
   ${notifyCardHtml()}
 
-  ${voiceSettingsHtml()}
 
   <h2>今日の学習</h2>
   <div class="grid">
@@ -590,7 +528,6 @@ function viewHome(){
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   });
   bindNotifyCard();
-  bindVoiceSettings();
   $('#missionDone')?.addEventListener('click', () => {
     state.missionDay = todayKey(); state.missionDone = true; addXp(20,'ミッション完了'); viewHome();
   });
@@ -1196,7 +1133,6 @@ function viewSpeak(){
   $('#app').innerHTML = `
   <div class="eyebrow">Pronunciation</div><h1>発音チェック</h1>
   <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音して端末内のAIが聞き取る方法で、スマホでもPCでも採点できます。</p>
-  ${voiceSettingsHtml()}
   <div class="chips" id="speakLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <label class="field">練習文<select id="practiceSelect"></select></label>
@@ -1246,7 +1182,6 @@ function viewSpeak(){
     $$('#speakLevels .chip').forEach(x=>x.classList.remove('active')); ch.classList.add('active'); fill(ch.dataset.level);
   }));
   fill('すべて');
-  bindVoiceSettings();
   $('#playSlow').addEventListener('click',()=>{rate=.68;speak($('#practiceKo').textContent,rate);});
   $('#playNormal').addEventListener('click',()=>{rate=.95;speak($('#practiceKo').textContent,rate);});
   $('#startRecog')?.addEventListener('click',()=>{
