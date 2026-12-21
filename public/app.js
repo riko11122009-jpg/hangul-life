@@ -171,19 +171,31 @@ function speakFallbackSynth(text, rate, token){
 function stopTtsAudio(){
   try{ ttsAudioEl?.pause(); if(ttsAudioEl) ttsAudioEl.removeAttribute('src'); }catch{}
 }
+function ensureTtsElement(){
+  if(!ttsAudioEl){
+    ttsAudioEl = document.createElement('audio');
+    ttsAudioEl.preload = 'auto';
+    ttsAudioEl.setAttribute('playsinline', '');
+    ttsAudioEl.setAttribute('webkit-playsinline', '');
+    ttsAudioEl.style.display = 'none';
+    document.body.appendChild(ttsAudioEl);
+  }
+  ttsAudioEl.muted = false;
+  ttsAudioEl.volume = 1;
+  return ttsAudioEl;
+}
 function speak(text, rate=0.92){
+  // Everything up to el.play() runs synchronously inside the tap
+  // handler: iOS blocks media playback whose user-gesture chain was
+  // broken by an await / setTimeout.
+  setAudioSessionType('playback');
   unlockAudioForPlayback();
   const token = ++speakToken;
   if('speechSynthesis' in window) speechSynthesis.cancel();
-  stopTtsAudio();
   const chunks = ttsChunks(text);
   if(!chunks.length) return;
-  if(!ttsAudioEl){
-    ttsAudioEl = new Audio();
-    ttsAudioEl.preload = 'auto';
-    ttsAudioEl.setAttribute('playsinline', '');
-  }
-  const el = ttsAudioEl;
+  const el = ensureTtsElement();
+  try{ el.pause(); }catch{}
   // Existing callers pass speechSynthesis rates (0.68 slow / 0.92
   // normal); map them onto playbackRate so slow stays slow.
   el.playbackRate = Math.min(1.5, Math.max(0.5, rate / 0.92));
@@ -194,16 +206,19 @@ function speak(text, rate=0.92){
     if(token !== speakToken) return;
     if(idx >= chunks.length){ stopSilentLoopSoon(); return; }
     const q = encodeURIComponent(chunks[idx++]);
-    el.src = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=${q}`;
-    el.play().then(() => { started = true; }).catch(() => {
+    // Same-origin proxy: Google returns 404 to requests carrying this
+    // site's Referer, so direct streaming never produced audio.
+    el.src = `/api/tts?q=${q}`;
+    const p = el.play();
+    if(p && p.catch) p.then(() => { started = true; }).catch(err => {
       if(token !== speakToken) return;
-      if(!started) speakFallbackSynth(text, rate, token);
+      if(!started){ toast('音声を再生できませんでした（' + (err?.name || 'error') + '）'); speakFallbackSynth(text, rate, token); }
     });
   };
   el.onended = playNext;
   el.onerror = () => {
     if(token !== speakToken) return;
-    if(!started) speakFallbackSynth(text, rate, token);
+    if(!started){ toast('音声を取得できませんでした'); speakFallbackSynth(text, rate, token); }
     else playNext();
   };
   playNext();
