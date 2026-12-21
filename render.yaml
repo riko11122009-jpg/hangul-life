@@ -3,8 +3,10 @@ services:
     name: hangul-life
     runtime: node
     plan: free
-    buildCommand: ""
-    startCommand: node server.mjs
+    buildCommand: npm install
+    startCommand: node --max-old-space-size=256 --expose-gc server.mjs
     envVars:
       - key: NODE_VERSION
         value: "20"
+      - key: MALLOC_ARENA_MAX
+        value: "2"

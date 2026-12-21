@@ -1,1 +1,16 @@
-{"engines":{"node":">=18"},"name":"hangul-life","private":true,"scripts":{"check":"node --check server.mjs && node --check public/data.js && node --check public/app.js","start":"node server.mjs"},"type":"module","version":"1.0.0"}
+{
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "hangul-life",
+  "private": true,
+  "scripts": {
+    "check": "node --check server.mjs && node --check public/data.js && node --check public/app.js",
+    "start": "node server.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0",
+  "dependencies": {
+    "@huggingface/transformers": "^3.0.0"
+  }
+}
