@@ -929,10 +929,13 @@ async function handleBoard(req, res, url){
 async function handleTranslate(req, res){
   let body; try{ body = await readJsonBody(req); }catch{ return sendJson(res, 400, {error:'bad_body', message:'翻訳できませんでした。'}); }
   const text = String(body.text || '').trim().slice(0, 500);
-  const from = body.from === 'ja' ? 'ja' : 'ko';
-  const to = from === 'ko' ? 'ja' : 'ko';
+  const from = ['ko','ja'].includes(body.from) ? body.from : 'ko';
+  // News headlines translate into the selected UI language (ja/en/zh);
+  // board posts keep the ko<->ja default.
+  const to = ['ja','en','zh','ko'].includes(body.to) && body.to !== from
+    ? body.to : (from === 'ko' ? 'ja' : 'ko');
   if(!text) return sendJson(res, 400, {error:'empty', message:'翻訳する文がありません。'});
-  const key = from + '|' + text;
+  const key = from + '>' + to + '|' + text;
   if(translateCache.has(key)) return sendJson(res, 200, {translated: translateCache.get(key), cached:true});
   const attempts = [
     async () => {
@@ -979,6 +982,140 @@ async function handleTranslate(req, res){
   return sendJson(res, 502, {error:'translate_failed', message:'翻訳に失敗しました。少し待って再試行してください。'});
 }
 
+
+// ---- Oshi group news (推しグループのニュース) ----
+// Korean headlines for the registered oshi's group, fetched server-side
+// from Google News RSS (Bing News RSS as fallback) so thousands of
+// visitors share one upstream fetch per group. Only the headline,
+// source name, date and link are served — article bodies are never
+// copied. Results are cached per group for 30 minutes, identical
+// concurrent requests share one fetch, and a stale cache is served
+// (marked stale) when the upstream fails instead of erroring.
+const NEWS_GROUPS = {
+  'bts': ['BTS', '방탄소년단'],
+  'twice': ['TWICE', '트와이스 TWICE'],
+  'blackpink': ['BLACKPINK', '블랙핑크'],
+  'aespa': ['aespa', '에스파 aespa'],
+  'ive': ['IVE', '아이브 IVE'],
+  'le-sserafim': ['LE SSERAFIM', '르세라핌'],
+  'newjeans': ['NewJeans', '뉴진스'],
+  'i-dle': ['i-dle', '여자아이들'],
+  'itzy': ['ITZY', '있지 ITZY'],
+  'illit': ['ILLIT', '아일릿 ILLIT'],
+  'hearts2hearts': ['Hearts2Hearts', '하츠투하츠'],
+  'seventeen': ['SEVENTEEN', '세븐틴 SEVENTEEN'],
+  'stray-kids': ['Stray Kids', '스트레이키즈'],
+  'enhypen': ['ENHYPEN', '엔하이픈'],
+  'tomorrow-x-together': ['TOMORROW X TOGETHER', '투모로우바이투게더'],
+  'ateez': ['ATEEZ', '에이티즈'],
+  'zerobaseone': ['ZEROBASEONE', '제로베이스원'],
+  'riize': ['RIIZE', '라이즈 RIIZE'],
+  'boynextdoor': ['BOYNEXTDOOR', '보이넥스트도어'],
+  'tws': ['TWS', '투어스 TWS']
+};
+const NEWS_CACHE_MS = 30 * 60 * 1000;
+const NEWS_MAX_ITEMS = 20;
+const newsCache = new Map(); // groupId -> {at, items}
+const newsInFlight = new Map(); // groupId -> Promise<items>
+let newsActive = 0;
+const newsWaiters = [];
+function newsAcquire(){
+  if(newsActive < 3){ newsActive++; return Promise.resolve(); }
+  return new Promise(resolve => newsWaiters.push(resolve));
+}
+function newsRelease(){
+  const next = newsWaiters.shift();
+  if(next) next(); else newsActive--;
+}
+function xmlText(raw){
+  return String(raw || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(Number(d)))
+    .replace(/&amp;/g, '&')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function parseNewsRss(xml){
+  const items = [];
+  const seen = new Set();
+  for(const m of String(xml).matchAll(/<item>([\s\S]*?)<\/item>/g)){
+    const block = m[1];
+    const pick = tag => {
+      const hit = block.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>'));
+      return hit ? xmlText(hit[1]) : '';
+    };
+    let title = pick('title');
+    const source = pick('source') || pick('News:Source');
+    const link = pick('link');
+    const publishedAt = Date.parse(pick('pubDate')) || 0;
+    if(!title || !/^https?:\/\//.test(link)) continue;
+    // Fan-community posts (Weverse etc.) are not news articles.
+    if(/weverse/i.test(source)) continue;
+    // Google News appends " - <source>" to every headline.
+    if(source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3)).trim();
+    if(!title || seen.has(title)) continue;
+    seen.add(title);
+    items.push({title: title.slice(0, 200), source: source.slice(0, 60), link, publishedAt});
+    if(items.length >= NEWS_MAX_ITEMS * 2) break;
+  }
+  items.sort((a, b) => b.publishedAt - a.publishedAt);
+  return items.slice(0, NEWS_MAX_ITEMS);
+}
+async function fetchNewsUpstream(query){
+  await newsAcquire();
+  try{
+    const attempts = [
+      'https://news.google.com/rss/search?q=' + encodeURIComponent(query) + '&hl=ko&gl=KR&ceid=KR:ko',
+      'https://www.bing.com/news/search?q=' + encodeURIComponent(query) + '&format=rss&setlang=ko&cc=kr'
+    ];
+    let lastError = null;
+    for(const api of attempts){
+      try{
+        const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+        if(!r.ok) throw new Error('news_upstream_' + r.status);
+        const items = parseNewsRss(await r.text());
+        if(items.length) return items;
+        throw new Error('news_empty');
+      }catch(e){ lastError = e; }
+    }
+    throw lastError || new Error('news_failed');
+  } finally {
+    newsRelease();
+  }
+}
+async function handleNews(req, res, url){
+  const groupId = String(url.searchParams.get('group') || '').trim();
+  const group = NEWS_GROUPS[groupId];
+  if(!group) return sendJson(res, 400, {error:'unknown_group', message:'グループが見つかりません。'});
+  const [name, query] = group;
+  const hit = newsCache.get(groupId);
+  if(hit && Date.now() - hit.at < NEWS_CACHE_MS){
+    return sendJson(res, 200, {group: groupId, name, items: hit.items, fetchedAt: hit.at, cached: true});
+  }
+  if(!newsInFlight.has(groupId)){
+    newsInFlight.set(groupId, fetchNewsUpstream(query)
+      .then(items => {
+        newsCache.set(groupId, {at: Date.now(), items});
+        return items;
+      })
+      .finally(() => newsInFlight.delete(groupId)));
+  }
+  try{
+    const items = await newsInFlight.get(groupId);
+    return sendJson(res, 200, {group: groupId, name, items, fetchedAt: newsCache.get(groupId)?.at || Date.now(), cached: false});
+  }catch(e){
+    console.error('[news] failed:', groupId, e?.message || e);
+    if(hit){
+      // Honest stale fallback: old headlines, clearly marked.
+      return sendJson(res, 200, {group: groupId, name, items: hit.items, fetchedAt: hit.at, cached: true, stale: true});
+    }
+    return sendJson(res, 502, {error:'news_failed', message:'ニュースを取得できませんでした。少し待ってからもう一度試してください。'});
+  }
+}
 
 // ---- TTS proxy (マナーモードでも鳴る読み上げ) ----
 // Google translate_tts returns 404 when the request carries a
@@ -1141,6 +1278,10 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/tts') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'method_not_allowed' });
       return await handleTts(req, res, url);
+    }
+    if (url.pathname === '/api/news') {
+      if (req.method !== 'GET') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return await handleNews(req, res, url);
     }
     if (url.pathname === '/api/translate') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
