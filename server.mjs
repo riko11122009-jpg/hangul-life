@@ -267,7 +267,7 @@ async function handleTranscribe(req, res) {
 // CLOUDFLARE_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN (token needs only the
 // "Account > D1 > Edit" permission). Without them the board falls back to
 // the old in-memory behaviour and logs that fact.
-const BOARD_GROUPS = ['bts','twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit','seventeen','stray-kids','enhypen','tomorrow-x-together','ateez','zerobaseone','riize'];
+const BOARD_GROUPS = ['bts','twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit','hearts2hearts','seventeen','stray-kids','enhypen','tomorrow-x-together','ateez','zerobaseone','riize','boynextdoor','tws'];
 const BOARD_MAX_POSTS = 500;
 const BOARD_MAX_REPLIES = 200;
 const boardPosts = [];
