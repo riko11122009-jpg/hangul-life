@@ -5,8 +5,10 @@
   "name": "hangul-life",
   "private": true,
   "scripts": {
-    "check": "node --check server.mjs && node --check public/data.js && node --check public/app.js",
-    "start": "node server.mjs"
+    "check": "node --check server.mjs && node --check public/data.js && node --check public/app.js && node --check public/i18n-data.js && node --check public/i18n.js",
+    "start": "node server.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "npm run check && npm run smoke"
   },
   "type": "module",
   "version": "1.0.0",
