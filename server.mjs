@@ -181,13 +181,37 @@ async function handleTranscribe(req, res) {
     transcribeBusy = false;
     return sendJson(res, 400, { error: e.message, message: messages[e.message] || '音声データを読み取れませんでした。もう一度録音してください。' });
   }
-  // Silence check: avoid loading the model for an empty recording.
-  let sumSq = 0;
-  for (let i = 0; i < audio.length; i++) sumSq += audio[i] * audio[i];
-  const rms = Math.sqrt(sumSq / audio.length);
-  if (rms < 0.003) {
+  // Silence check: only reject a truly empty recording. Use the loudest
+  // frames (active RMS) so pauses do not dilute a quiet voice, with a low
+  // threshold matching the client. Quiet audio is normalized up instead.
+  let peak = 0;
+  for (let i = 0; i < audio.length; i++) peak = Math.max(peak, Math.abs(audio[i]));
+  const frame = 320;
+  const frameRms = [];
+  for (let start = 0; start < audio.length; start += frame) {
+    const end = Math.min(audio.length, start + frame);
+    let s = 0;
+    for (let i = start; i < end; i++) s += audio[i] * audio[i];
+    frameRms.push(Math.sqrt(s / (end - start)));
+  }
+  frameRms.sort((a, b) => b - a);
+  const topCount = Math.max(1, Math.ceil(frameRms.length * 0.1));
+  let activeSum = 0;
+  for (let i = 0; i < topCount; i++) activeSum += frameRms[i];
+  const activeRms = activeSum / topCount;
+  if (activeRms < 0.0005 && peak < 0.005) {
     transcribeBusy = false;
-    return sendJson(res, 200, { text: '', silent: true, message: '声がほとんど聞こえませんでした。マイクに近づいて、もう少し大きな声で読んでください。' });
+    return sendJson(res, 200, { text: '', silent: true, message: '録音に声がほとんど入っていないようです。マイクに近づいて、もう少し大きな声で読んでください。' });
+  }
+  // Volume normalization: amplify a quiet voice toward peak 0.9, capped so
+  // pure noise is not blown up.
+  if (peak > 0 && peak < 0.9) {
+    const gain = Math.min(0.9 / peak, 30);
+    if (gain > 1.05) {
+      for (let i = 0; i < audio.length; i++) {
+        audio[i] = Math.max(-1, Math.min(1, audio[i] * gain));
+      }
+    }
   }
 
   const startedAt = Date.now();
