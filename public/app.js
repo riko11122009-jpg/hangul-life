@@ -10,11 +10,11 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||''};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:''}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
-function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; }
+function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
 function touchStreak(){
   const t = todayKey();
   if(state.lastDay === t) return;
@@ -88,6 +88,27 @@ function viewHome(){
     </div>
   </section>
 
+  ${!state.boardPromoSeen && !state.boardSetupDone ? `<section class="board-intro" id="boardIntro">
+    <img src="/oshi/mini-mascot.png" alt="" class="board-intro-mascot">
+    <div class="board-intro-text"><strong>新機能：掲示板ができました</strong><span>同じ推しの人と、韓国語・日本語でおしゃべりできます。自動翻訳付きです。</span></div>
+    <button class="btn pink" data-nav="board">見に行く</button>
+    <button class="board-intro-close" id="boardIntroClose" aria-label="案内を閉じる">×</button>
+  </section>` : ''}
+
+  <section class="board-banner">
+    <div class="board-banner-main">
+      <div class="eyebrow">Board ・ 게시판</div>
+      <h2 class="board-banner-title">掲示板で、同じ推しの人と話そう</h2>
+      <p class="muted" style="margin:0">韓国語で書いても日本語で書いても、自動翻訳が付きます。推しグループで絞り込んで、会話しながら学べます。</p>
+      <div class="row" style="margin-top:14px">
+        <button class="btn pink" data-nav="board">掲示板を開く</button>
+        <span class="board-banner-note">投稿で +5 XP</span>
+      </div>
+    </div>
+    <img src="/oshi/mini-mascot.png" alt="ハングルうさぎ" class="board-banner-mascot">
+    <div class="board-banner-preview" id="boardBannerPreview"><p class="muted small" style="margin:0">最新の投稿を読み込み中…</p></div>
+  </section>
+
   ${oshiHomeCardHtml()}
 
   <h2>今日の学習</h2>
@@ -125,6 +146,24 @@ function viewHome(){
     ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習'],['board','게시판','掲示板','同じグループ推しと韓国語・日本語でトーク、自動翻訳付き']].map(x=>`
       <article class="card"><div class="scene-head"><div class="scene-icon">${x[1]}</div><div><h3>${x[2]}</h3><p class="muted small" style="margin:0">${x[3]}</p></div></div><p><button class="btn secondary" data-nav="${x[0]}">開く</button></p></article>`).join('')}
   </div>`;
+  $('#boardIntroClose')?.addEventListener('click', () => {
+    state.boardPromoSeen = true; save();
+    $('#boardIntro')?.remove();
+  });
+  fetch('/api/board').then(r => r.json()).then(data => {
+    const el = $('#boardBannerPreview');
+    if(!el || currentView !== 'home') return;
+    const posts = (data.posts || []).slice(0, 2);
+    el.innerHTML = posts.length ? posts.map(post => `
+      <button type="button" class="board-preview-post" data-nav="board">
+        <span class="board-preview-head"><strong>${esc(post.name || '名無し')}</strong>${post.groupName ? `<span class="board-badge">${esc(post.groupName)}推し</span>` : ''}</span>
+        <span class="board-preview-text">${esc(String(post.text || '').slice(0, 60))}${String(post.text || '').length > 60 ? '…' : ''}</span>
+      </button>`).join('')
+      : '<p class="muted small" style="margin:0">まだ投稿がありません。最初の投稿をしてみましょう。</p>';
+  }).catch(() => {
+    const el = $('#boardBannerPreview');
+    if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
+  });
   $('#missionDone')?.addEventListener('click', () => {
     state.missionDay = todayKey(); state.missionDone = true; addXp(20,'ミッション完了'); viewHome();
   });
@@ -2749,10 +2788,9 @@ function viewOshi(){
   let selectedGroupId = pendingOshiGroup || oshiPresetById(tempPresetId)?.groupId || 'bts';
   pendingOshiGroup = '';
   const presetItemHtml = p => `<button type="button" class="preset-item ${tempPresetId===p.id?'active':''}" data-preset="${p.id}" style="--preset-color:${p.color}">
-        ${p.mini ? `<img class="preset-mini" src="${esc(p.mini)}" alt="${esc(p.name)}のミニキャラ" loading="lazy" onerror="this.onerror=null;this.src='${esc(p.image)}'">
-        <img class="preset-photo" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy">`
-        : p.image ? `<img class="preset-photo-large" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy">`
-        : `<span class="preset-initial" aria-hidden="true">${esc(p.name.slice(0,1))}</span>`}
+        <span class="preset-media">${p.image ? `<img class="preset-photo" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy">${p.mini ? `<img class="preset-mini-badge" src="${esc(p.mini)}" alt="" loading="lazy" onerror="this.remove()">` : ''}`
+        : p.mini ? `<img class="preset-mini-full" src="${esc(p.mini)}" alt="${esc(p.name)}のミニキャラ" loading="lazy">`
+        : `<span class="preset-initial" aria-hidden="true">${esc(p.name.slice(0,1))}</span>`}</span>
         <span class="preset-name">${esc(p.name)}</span>
         <span class="preset-sub">${esc([p.nameKo, p.group].filter(Boolean).join(' ／ '))}</span>
       </button>`;
@@ -2773,7 +2811,7 @@ function viewOshi(){
     $('#oshiPresetGroups').innerHTML = OSHI_GROUPS.map(g => {
       const rep = g.members.map(m => oshiPresetById(m[0])).find(p => p && p.image);
       return `<button type="button" class="preset-group-item ${selectedGroupId===g.id?'active':''}" data-preset-group="${g.id}" style="--preset-color:${g.color}">
-        ${rep ? `<img class="preset-group-photo" src="${esc(rep.image)}" alt="${esc(g.name)}" loading="lazy">` : `<span class="preset-group-initial" aria-hidden="true">${esc(g.name.slice(0,1))}</span>`}
+        <span class="preset-group-media">${rep ? `<img class="preset-group-photo" src="${esc(rep.image)}" alt="${esc(g.name)}" loading="lazy">` : `<span class="preset-group-initial" aria-hidden="true">${esc(g.name.slice(0,1))}</span>`}</span>
         <span class="preset-group-name">${esc(g.name)}</span>
         <span class="preset-group-count">${g.members.length}人</span>
       </button>`;
