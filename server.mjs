@@ -5,6 +5,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
+import { MPEGDecoder } from 'mpg123-decoder';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const port = Number(process.env.PORT || 3000);
@@ -932,25 +933,131 @@ async function handleTranslate(req, res){
 // element, which the iOS silent switch does not mute.
 const ttsCache = new Map();
 const TTS_CACHE_MAX = 300;
+// Four selectable voices. iOS Safari ignores preservesPitch=false on
+// <audio> (the pitch never changed on a real iPhone), so the pitch
+// shift happens here on the server: decode the MP3, WSOLA time-stretch,
+// then resample, which moves pitch (and formants) while keeping the
+// duration. The client still plays the result through an <audio>
+// element, so the silent switch never mutes it.
+const TTS_VOICES = { female1: 1.22, female2: 1.42, male1: 0.82, male2: 0.66 };
+let ttsDecoder = null;
+let ttsDecodeChain = Promise.resolve();
+function decodeMp3Mono(buf){
+  const run = async () => {
+    if(!ttsDecoder){ ttsDecoder = new MPEGDecoder(); await ttsDecoder.ready; }
+    await ttsDecoder.reset();
+    const out = ttsDecoder.decode(new Uint8Array(buf));
+    if(!out.channelData.length || !out.channelData[0].length) throw new Error('tts_decode_empty');
+    const [a, b] = out.channelData;
+    if(!b) return { samples: a, sampleRate: out.sampleRate };
+    const mono = new Float32Array(a.length);
+    for(let i = 0; i < a.length; i++) mono[i] = (a[i] + b[i]) / 2;
+    return { samples: mono, sampleRate: out.sampleRate };
+  };
+  const p = ttsDecodeChain.then(run, run);
+  ttsDecodeChain = p.catch(() => {});
+  return p;
+}
+// WSOLA time-stretch: output length = input length * factor, pitch kept.
+function timeStretchWsola(x, factor){
+  const W = 1024, Hs = 256, tol = 192, overlap = 384;
+  const outLen = Math.ceil(x.length * factor);
+  const out = new Float32Array(outLen + W);
+  const winSum = new Float32Array(outLen + W);
+  const win = new Float32Array(W);
+  for(let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
+  const addFrame = (srcPos, dstPos) => {
+    for(let i = 0; i < W; i++){
+      const sIdx = srcPos + i, dIdx = dstPos + i;
+      if(sIdx < 0 || sIdx >= x.length || dIdx < 0 || dIdx >= out.length) continue;
+      out[dIdx] += x[sIdx] * win[i];
+      winSum[dIdx] += win[i];
+    }
+  };
+  addFrame(0, 0);
+  let prevAna = 0;
+  let synth = Hs;
+  let ana = Hs / factor;
+  while(synth + W < outLen && ana + W + tol < x.length){
+    // Pick the candidate frame whose start best continues the tail of
+    // the previous frame (its natural progression), avoiding clicks.
+    const natural = prevAna + Hs;
+    let best = Math.round(ana), bestScore = -Infinity;
+    const center = Math.round(ana);
+    for(let c = center - tol; c <= center + tol; c += 2){
+      if(c < 0 || c + overlap >= x.length) continue;
+      let score = 0;
+      for(let i = 0; i < overlap; i += 2) score += x[c + i] * x[natural + i];
+      if(score > bestScore){ bestScore = score; best = c; }
+    }
+    addFrame(best, synth);
+    prevAna = best;
+    synth += Hs;
+    ana += Hs / factor;
+  }
+  const result = new Float32Array(outLen);
+  for(let i = 0; i < outLen; i++) result[i] = winSum[i] > 0.001 ? out[i] / winSum[i] : out[i];
+  return result;
+}
+function pitchShift(samples, factor){
+  if(Math.abs(factor - 1) < 0.001) return samples;
+  const stretched = timeStretchWsola(samples, factor);
+  const outLen = Math.floor(stretched.length / factor);
+  const out = new Float32Array(outLen);
+  for(let i = 0; i < outLen; i++){
+    const pos = i * factor;
+    const i0 = Math.floor(pos), frac = pos - i0;
+    const a = stretched[i0] || 0, b = stretched[i0 + 1] || 0;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+function encodeWav(samples, sampleRate){
+  let peak = 0;
+  for(let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  const gain = peak > 0.98 ? 0.98 / peak : 1;
+  const buf = Buffer.alloc(44 + samples.length * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + samples.length * 2, 4); buf.write('WAVE', 8);
+  buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24); buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write('data', 36); buf.writeUInt32LE(samples.length * 2, 40);
+  for(let i = 0; i < samples.length; i++){
+    const v = Math.max(-1, Math.min(1, samples[i] * gain));
+    buf.writeInt16LE(Math.round(v * 32767), 44 + i * 2);
+  }
+  return buf;
+}
 async function handleTts(req, res, url){
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 200);
   if(!q){ res.writeHead(400, {'Content-Type':'text/plain; charset=utf-8'}); return res.end('missing q'); }
-  const cached = ttsCache.get(q);
-  if(cached){
-    res.writeHead(200, {'Content-Type':'audio/mpeg', 'Content-Length':cached.length, 'Cache-Control':'public, max-age=86400'});
-    return res.end(req.method === 'HEAD' ? undefined : cached);
-  }
+  const voice = TTS_VOICES[url.searchParams.get('v')] ? url.searchParams.get('v') : 'female1';
+  const cacheKey = voice + '\n' + q;
+  const send = (entry) => {
+    res.writeHead(200, {'Content-Type':entry.type, 'Content-Length':entry.buf.length, 'Cache-Control':'public, max-age=86400'});
+    return res.end(req.method === 'HEAD' ? undefined : entry.buf);
+  };
+  const cached = ttsCache.get(cacheKey);
+  if(cached) return send(cached);
   try{
     const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=' + encodeURIComponent(q);
     const r = await fetch(api, {signal: AbortSignal.timeout(10000), headers:{'User-Agent':'Mozilla/5.0'}});
     const type = r.headers.get('content-type') || '';
     if(!r.ok || !type.includes('audio')) throw new Error('tts_upstream_' + r.status);
-    const buf = Buffer.from(await r.arrayBuffer());
-    if(!buf.length) throw new Error('tts_empty');
+    const mp3 = Buffer.from(await r.arrayBuffer());
+    if(!mp3.length) throw new Error('tts_empty');
+    let entry;
+    try{
+      const { samples, sampleRate } = await decodeMp3Mono(mp3);
+      entry = { buf: encodeWav(pitchShift(samples, TTS_VOICES[voice]), sampleRate), type: 'audio/wav' };
+    }catch(e){
+      // Never lose the voice entirely: fall back to the raw MP3.
+      console.error('[tts] pitch shift failed, serving raw mp3:', e?.message || e);
+      entry = { buf: mp3, type: 'audio/mpeg' };
+    }
     if(ttsCache.size >= TTS_CACHE_MAX) ttsCache.clear();
-    ttsCache.set(q, buf);
-    res.writeHead(200, {'Content-Type':'audio/mpeg', 'Content-Length':buf.length, 'Cache-Control':'public, max-age=86400'});
-    return res.end(req.method === 'HEAD' ? undefined : buf);
+    ttsCache.set(cacheKey, entry);
+    return send(entry);
   }catch(e){
     console.error('[tts] failed:', e?.message || e);
     res.writeHead(502, {'Content-Type':'text/plain; charset=utf-8'});

@@ -14,6 +14,7 @@
   "version": "1.0.0",
   "dependencies": {
     "@huggingface/transformers": "^3.0.0",
+    "mpg123-decoder": "^1.0.3",
     "web-push": "^3.6.7"
   }
 }
