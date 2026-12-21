@@ -232,7 +232,8 @@ createServer(async (req, res) => {
     const body = await readFile(file);
     res.writeHead(200, {
       'Content-Type': types[extname(file)] || 'application/octet-stream',
-      'Cache-Control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600',
+      // 小さいサイトなので、速度より新版が確実に届くことを優先して常に再検証させる
+      'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff'
     });
     res.end(body);
