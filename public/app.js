@@ -2024,18 +2024,89 @@ function companionImgHtml(cls = ''){
   const initial = esc((oshiDisplayName() || '推').slice(0, 1));
   return `<span class="mini-char-wrap ${cls}" style="--oshi-color:${esc(visual.color)}"><span class="mini-char mini-char-fallback" aria-hidden="true">${initial}</span></span>`;
 }
+// 3D-ish animated stage for the mini companion: floating motion, a soft
+// ground shadow that breathes with the float, pointer tilt, and mood
+// reactions (joy jump + hearts/stars on correct answers, droop + sweat
+// drop on wrong ones, wave sway on intro cards). CSS does the motion;
+// JS only feeds tilt variables and tap reactions (see bindCompanionMotion).
+function companionStageHtml(mood = 'home'){
+  const particles = ['♥','★','♥','★','♥','★']
+    .map((g, i) => `<span class="mini-particle ${g === '♥' ? 'p-heart' : 'p-star'}" style="--i:${i}" aria-hidden="true">${g}</span>`).join('');
+  return `<span class="mini-stage mood-${esc(mood)}" role="button" tabindex="0" aria-label="${esc(oshiDisplayName())}のミニキャラをタップ">
+    <span class="mini-shadow" aria-hidden="true"></span>
+    <span class="mini-tilt"><span class="mini-float">${companionImgHtml()}</span></span>
+    <span class="mini-particles" aria-hidden="true">${particles}<span class="mini-sweat"></span></span>
+  </span>`;
+}
 // Speech-bubble companion block used on home, in lessons, on the finish
-// screen and next to pronunciation feedback.
+// screen and next to pronunciation feedback. The scene doubles as the
+// animation mood (correct / wrong / speakPass / speakFail / intro / ...).
 function companionHtml(scene = 'home', seed = 0, cls = ''){
   const [ko, ja] = companionMessage(scene, seed, state.oshi?.presetId);
-  return `<div class="companion ${cls}">
-    ${companionImgHtml()}
+  return `<div class="companion ${cls}" data-companion-scene="${esc(scene)}" data-companion-seed="${Number(seed) || 0}">
+    ${companionStageHtml(scene)}
     <div class="companion-bubble">
       <p class="ko companion-ko">${esc(ko)}</p>
       <p class="muted small companion-ja">${esc(ja)}</p>
     </div>
   </div>`;
 }
+// Tap / tilt reactions for every companion stage (delegated, bound once).
+// Tapping makes the mini character hop; on the home card it also cycles
+// the speech-bubble line. Pointer position tilts the character in 3D.
+let companionMotionBound = false;
+function bindCompanionMotion(){
+  if(companionMotionBound) return;
+  companionMotionBound = true;
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tapStage = stage => {
+    if(!stage) return;
+    stage.classList.remove('tapped');
+    void stage.offsetWidth; // restart the hop animation
+    stage.classList.add('tapped');
+    const box = stage.closest('.companion');
+    if(box && box.classList.contains('home-companion')){
+      const scene = box.dataset.companionScene || 'home';
+      const seed = (Number(box.dataset.companionSeed) || 0) + 1;
+      box.dataset.companionSeed = seed;
+      const [ko, ja] = companionMessage(scene, seed, state.oshi?.presetId);
+      const koEl = box.querySelector('.companion-ko');
+      const jaEl = box.querySelector('.companion-ja');
+      if(koEl) koEl.textContent = ko;
+      if(jaEl) jaEl.textContent = ja;
+      const bubble = box.querySelector('.companion-bubble');
+      if(bubble){ bubble.classList.remove('bubble-pop'); void bubble.offsetWidth; bubble.classList.add('bubble-pop'); }
+    }
+  };
+  document.addEventListener('click', e => {
+    const stage = e.target.closest?.('.mini-stage');
+    if(stage) tapStage(stage);
+  });
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    const stage = e.target.closest?.('.mini-stage');
+    if(stage){ e.preventDefault(); tapStage(stage); }
+  });
+  document.addEventListener('pointermove', e => {
+    if(reduced()) return;
+    const stage = e.target.closest?.('.mini-stage');
+    if(!stage) return;
+    const r = stage.getBoundingClientRect();
+    if(!r.width || !r.height) return;
+    const dx = (e.clientX - r.left) / r.width - 0.5;
+    const dy = (e.clientY - r.top) / r.height - 0.5;
+    stage.style.setProperty('--tilt-y', `${(dx * 22).toFixed(1)}deg`);
+    stage.style.setProperty('--tilt-x', `${(-dy * 16).toFixed(1)}deg`);
+  }, { passive: true });
+  document.addEventListener('pointerout', e => {
+    const stage = e.target.closest?.('.mini-stage');
+    if(stage && !stage.contains(e.relatedTarget)){
+      stage.style.setProperty('--tilt-x', '0deg');
+      stage.style.setProperty('--tilt-y', '0deg');
+    }
+  });
+}
+bindCompanionMotion();
 function setCompanion(el, scene, seed){
   if(el) el.innerHTML = companionHtml(scene, seed, 'compact');
 }
@@ -2065,7 +2136,7 @@ function oshiHomeCardHtml(){
       <div><h3 style="margin:0">${esc(o.name || '推し')}${o.nameKo ? ` <span class="muted small">${esc(o.nameKo)}</span>` : ''}</h3>
       <p class="muted small" style="margin:4px 0 0">${o.group ? `${esc(o.group)} ／ ` : ''}今日も一緒に韓国語を頑張ろう</p></div>
     </div>
-    ${(()=>{const [ko,ja]=companionMessage(state.streak >= 2 ? 'streak' : 'home', state.lessonsDone || 0, state.oshi?.presetId); return `<div class="companion">${oshiAvatarHtml()}<div class="companion-bubble"><p class="ko companion-ko">${esc(ko)}</p><p class="muted small companion-ja">${esc(ja)}</p></div></div>`;})()}
+    ${companionHtml(state.streak >= 2 ? 'streak' : 'home', state.lessonsDone || 0, 'home-companion')}
     ${bondHtml()}
     <div class="row" style="margin-top:12px">
       <button class="btn pink" data-nav="oshi">推しと模擬会話</button>

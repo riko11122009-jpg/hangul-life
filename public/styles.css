@@ -240,3 +240,57 @@ input[type=file]{width:100%;padding:10px 0}
 @media(max-width:760px){
   .preset-group-grid{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
 }
+
+/* Mini companion: 3D-ish floating stage + mood reactions */
+.mini-stage{position:relative;display:inline-block;width:96px;height:96px;flex:0 0 96px;perspective:420px;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.companion.compact .mini-stage{width:64px;height:64px;flex-basis:64px}
+.mini-stage:focus-visible{border-radius:24px;box-shadow:0 0 0 3px var(--pink-soft),0 0 0 5px var(--pink)}
+.mini-shadow{position:absolute;left:20%;right:20%;bottom:-3px;height:11px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(45,30,80,.30),rgba(45,30,80,0) 70%);animation:miniShadow 3.2s ease-in-out infinite;pointer-events:none}
+.mini-tilt{display:block;width:100%;height:100%;transform:rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));transform-style:preserve-3d;transition:transform .28s ease-out;will-change:transform}
+.mini-float{display:block;width:100%;height:100%;transform-origin:50% 88%;animation:miniFloat 3.2s ease-in-out infinite;will-change:transform}
+.mini-stage .mini-char,.mini-stage .mini-char-wrap{width:100%;height:100%;flex:none;box-sizing:border-box;filter:drop-shadow(0 6px 10px rgba(45,30,80,.16))}
+@keyframes miniFloat{0%,100%{transform:translateY(0) rotate(-1.6deg)}50%{transform:translateY(-7px) rotate(1.6deg)}}
+@keyframes miniShadow{0%,100%{transform:scaleX(1);opacity:.85}50%{transform:scaleX(.72);opacity:.45}}
+/* Mood reactions (scene name = mood class) */
+.mini-stage.mood-intro .mini-float{animation:miniWave 1.1s ease-in-out 4}
+@keyframes miniWave{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-4px) rotate(-6deg)}75%{transform:translateY(-4px) rotate(6deg)}}
+.mini-stage.mood-correct .mini-float{animation:miniJoy .95s cubic-bezier(.28,1.6,.4,1) 1}
+.mini-stage.mood-speakPass .mini-float,.mini-stage.mood-complete .mini-float{animation:miniBigJoy 1.35s cubic-bezier(.28,1.6,.4,1) 1}
+@keyframes miniJoy{0%{transform:translateY(0) rotate(0) scale(1)}30%{transform:translateY(-20px) rotate(-9deg) scale(1.07)}55%{transform:translateY(0) rotate(5deg) scale(.96,1.04)}75%{transform:translateY(-9px) rotate(-3deg)}100%{transform:translateY(0) rotate(0) scale(1)}}
+@keyframes miniBigJoy{0%{transform:translateY(0) rotate(0) scale(1)}22%{transform:translateY(-28px) rotate(-14deg) scale(1.12)}45%{transform:translateY(0) rotate(9deg) scale(.94,1.06)}62%{transform:translateY(-18px) rotate(360deg) scale(1.08)}82%{transform:translateY(0) rotate(368deg) scale(.97,1.03)}100%{transform:translateY(0) rotate(360deg) scale(1)}}
+.mini-stage.mood-wrong .mini-float{animation:miniDroop 1.6s ease-in-out 1 forwards}
+@keyframes miniDroop{0%{transform:translateY(0) rotate(0)}35%{transform:translateY(5px) rotate(-7deg) scale(.97)}70%{transform:translateY(6px) rotate(-5deg)}100%{transform:translateY(4px) rotate(-6deg) scale(.98)}}
+.mini-stage.mood-wrong .mini-char{filter:grayscale(.25) drop-shadow(0 4px 8px rgba(45,30,80,.14))}
+.mini-stage.mood-speakFail .mini-float{animation:miniCheer .8s ease-in-out 2}
+@keyframes miniCheer{0%,100%{transform:translateY(0) rotate(0)}40%{transform:translateY(-8px) rotate(-3deg)}70%{transform:translateY(-3px) rotate(3deg)}}
+.mini-stage.tapped .mini-float{animation:miniTapHop .6s cubic-bezier(.28,1.6,.4,1) 1}
+@keyframes miniTapHop{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-16px) rotate(-5deg) scale(1.06)}65%{transform:translateY(0) scale(.95,1.05)}100%{transform:translateY(0) scale(1)}}
+.mini-stage.mood-correct .mini-shadow,.mini-stage.mood-speakPass .mini-shadow,.mini-stage.mood-complete .mini-shadow,.mini-stage.tapped .mini-shadow{animation:miniShadowJoy .95s ease-in-out 1}
+@keyframes miniShadowJoy{0%,100%{transform:scaleX(1);opacity:.85}35%{transform:scaleX(.55);opacity:.35}65%{transform:scaleX(1.05);opacity:.9}}
+/* Hearts / stars burst on success, sweat drop on wrong */
+.mini-particles{position:absolute;inset:-14px -10px 0;pointer-events:none;overflow:visible}
+.mini-particle{position:absolute;bottom:38%;left:50%;font-size:17px;line-height:1;opacity:0;transform:translate(-50%,0) scale(.4)}
+.mini-particle.p-heart{color:var(--pink)}
+.mini-particle.p-star{color:#ffb703}
+.mini-particle:nth-child(1){margin-left:-34px}
+.mini-particle:nth-child(2){margin-left:-18px;font-size:14px}
+.mini-particle:nth-child(3){margin-left:-4px;font-size:20px}
+.mini-particle:nth-child(4){margin-left:12px;font-size:14px}
+.mini-particle:nth-child(5){margin-left:26px}
+.mini-particle:nth-child(6){margin-left:38px;font-size:13px}
+.mini-stage.mood-correct .mini-particle,.mini-stage.mood-speakPass .mini-particle,.mini-stage.mood-complete .mini-particle,.mini-stage.tapped .mini-particle{animation:miniParticlePop 1.05s ease-out calc(var(--i)*70ms) 1}
+@keyframes miniParticlePop{0%{opacity:0;transform:translate(-50%,6px) scale(.4) rotate(0)}25%{opacity:1}100%{opacity:0;transform:translate(-50%,-52px) scale(1.15) rotate(24deg)}}
+.mini-sweat{position:absolute;top:6%;right:2%;width:11px;height:15px;border-radius:50% 50% 60% 60%/70% 70% 45% 45%;background:linear-gradient(180deg,#a8dcff,#5db4f0);opacity:0;transform:rotate(18deg)}
+.mini-stage.mood-wrong .mini-sweat{animation:miniSweat 1.3s ease-in .25s 1}
+@keyframes miniSweat{0%{opacity:0;transform:translateY(-4px) rotate(18deg) scale(.6)}30%{opacity:1;transform:translateY(0) rotate(18deg) scale(1)}100%{opacity:0;transform:translateY(20px) rotate(18deg) scale(.9)}}
+.companion-bubble.bubble-pop{animation:bubblePop .35s ease-out 1}
+@keyframes bubblePop{0%{transform:scale(.96)}55%{transform:scale(1.025)}100%{transform:scale(1)}}
+@media(max-width:760px){
+  .mini-stage{width:76px;height:76px;flex-basis:76px}
+  .companion.compact .mini-stage{width:56px;height:56px;flex-basis:56px}
+}
+@media(prefers-reduced-motion:reduce){
+  .mini-stage .mini-float,.mini-stage .mini-shadow,.mini-stage .mini-particle,.mini-stage .mini-sweat,.companion-bubble.bubble-pop{animation:none!important}
+  .mini-tilt{transition:none;transform:none}
+  .mini-particles{display:none}
+}
