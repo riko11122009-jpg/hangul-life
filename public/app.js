@@ -1154,8 +1154,7 @@ function oshiCheerMessage(lessonsDone, presetId){
 
 // Oshi presets: popular groups with prepared member photos.
 // Every preset member has a mini-character companion (5th tuple slot).
-// Members without a verified photo
-// have an empty image slot and show an initial badge instead.
+// Every preset member has a verified photo.
 // Member tuple: [id, name, nameKo, image, mini?, color?]
 const OSHI_GROUPS = [
   {id:'bts', name:'BTS', alias:'방탄소년단', color:'#ff7eb6', members:[
@@ -1251,11 +1250,11 @@ const OSHI_GROUPS = [
       ["stray-kids-i-n", "I.N", "아이엔", "/oshi/stray-kids-i-n.jpg", "/oshi/mini-stray-kids-i-n.png"]
   ]},
   {id:"enhypen", name:"ENHYPEN", alias:"엔하이픈", color:"#6c7ce0", members:[
-      ["enhypen-jungwon", "JUNGWON", "정원", "", "/oshi/mini-enhypen-jungwon.png"],
-      ["enhypen-jay", "JAY", "제이", "", "/oshi/mini-enhypen-jay.png"],
-      ["enhypen-jake", "JAKE", "제이크", "", "/oshi/mini-enhypen-jake.png"],
+      ["enhypen-jungwon", "JUNGWON", "정원", "/oshi/enhypen-jungwon.jpg", "/oshi/mini-enhypen-jungwon.png"],
+      ["enhypen-jay", "JAY", "제이", "/oshi/enhypen-jay.jpg", "/oshi/mini-enhypen-jay.png"],
+      ["enhypen-jake", "JAKE", "제이크", "/oshi/enhypen-jake.jpg", "/oshi/mini-enhypen-jake.png"],
       ["enhypen-sunghoon", "SUNGHOON", "성훈", "/oshi/enhypen-sunghoon.jpg", "/oshi/mini-enhypen-sunghoon.png"],
-      ["enhypen-sunoo", "SUNOO", "선우", "", "/oshi/mini-enhypen-sunoo.png"],
+      ["enhypen-sunoo", "SUNOO", "선우", "/oshi/enhypen-sunoo.jpg", "/oshi/mini-enhypen-sunoo.png"],
       ["enhypen-ni-ki", "NI-KI", "니키", "/oshi/enhypen-ni-ki.jpg", "/oshi/mini-enhypen-ni-ki.png"]
   ]},
   {id:"tomorrow-x-together", name:"TOMORROW X TOGETHER", alias:"txt 투모로우바이투게더", color:"#4db6ac", members:[
@@ -1278,17 +1277,17 @@ const OSHI_GROUPS = [
   {id:"zerobaseone", name:"ZEROBASEONE", alias:"zb1 제로베이스원", color:"#42a5f5", members:[
       ["zerobaseone-jiwoong", "KIM JI-WOONG", "김지웅", "/oshi/zerobaseone-jiwoong.jpg", "/oshi/mini-zerobaseone-jiwoong.png"],
       ["zerobaseone-hanbin", "SUNG HAN-BIN", "성한빈", "/oshi/zerobaseone-hanbin.jpg", "/oshi/mini-zerobaseone-hanbin.png"],
-      ["zerobaseone-matthew", "SEOK MATTHEW", "석매튜", "", "/oshi/mini-zerobaseone-matthew.png"],
-      ["zerobaseone-taerae", "KIM TAE-RAE", "김태래", "", "/oshi/mini-zerobaseone-taerae.png"],
-      ["zerobaseone-gunwook", "PARK GUN-WOOK", "박건욱", "", "/oshi/mini-zerobaseone-gunwook.png"]
+      ["zerobaseone-matthew", "SEOK MATTHEW", "석매튜", "/oshi/zerobaseone-matthew.jpg", "/oshi/mini-zerobaseone-matthew.png"],
+      ["zerobaseone-taerae", "KIM TAE-RAE", "김태래", "/oshi/zerobaseone-taerae.jpg", "/oshi/mini-zerobaseone-taerae.png"],
+      ["zerobaseone-gunwook", "PARK GUN-WOOK", "박건욱", "/oshi/zerobaseone-gunwook.jpg", "/oshi/mini-zerobaseone-gunwook.png"]
   ]},
   {id:"riize", name:"RIIZE", alias:"라이즈", color:"#ff7043", members:[
       ["riize-shotaro", "SHOTARO", "쇼타로", "/oshi/riize-shotaro.jpg", "/oshi/mini-riize-shotaro.png"],
-      ["riize-eunseok", "EUNSEOK", "은석", "", "/oshi/mini-riize-eunseok.png"],
+      ["riize-eunseok", "EUNSEOK", "은석", "/oshi/riize-eunseok.jpg", "/oshi/mini-riize-eunseok.png"],
       ["riize-sungchan", "SUNGCHAN", "성찬", "/oshi/riize-sungchan.jpg", "/oshi/mini-riize-sungchan.png"],
-      ["riize-wonbin", "WONBIN", "원빈", "", "/oshi/mini-riize-wonbin.png"],
-      ["riize-sohee", "SOHEE", "소희", "", "/oshi/mini-riize-sohee.png"],
-      ["riize-anton", "ANTON", "앤톤", "", "/oshi/mini-riize-anton.png"]
+      ["riize-wonbin", "WONBIN", "원빈", "/oshi/riize-wonbin.jpg", "/oshi/mini-riize-wonbin.png"],
+      ["riize-sohee", "SOHEE", "소희", "/oshi/riize-sohee.jpg", "/oshi/mini-riize-sohee.png"],
+      ["riize-anton", "ANTON", "앤톤", "/oshi/riize-anton.jpg", "/oshi/mini-riize-anton.png"]
   ]},
 ];
 const OSHI_PRESETS = OSHI_GROUPS.flatMap(g => g.members.map(m => ({
@@ -3887,7 +3886,6 @@ function viewBoard(){
       <span class="muted small" id="boardStatus">読み込み中…</span>
       <button class="btn secondary" id="boardRefresh">更新</button>
     </div>
-    <div id="boardWordTip"></div>
     <div id="boardProfileArea"></div>
     <div id="boardList" class="board-list"></div>`;
 
@@ -3915,6 +3913,7 @@ function viewBoard(){
         </div>
       </div>
       <p class="board-text">${boardTextHtml(p.text)}</p>
+      <div class="board-word-tip" hidden></div>
       ${showTranslation && transLabel ? `<div class="board-trans" data-trans-for="${esc(p.id)}"><span class="muted small">${transLabel}を翻訳中…</span></div>` : ''}
       <div class="board-actions">
         <button type="button" class="board-action ${p.liked ? 'liked' : ''}" data-board-like="${esc(p.id)}" aria-label="いいね">${p.liked ? '♥' : '♡'} <span>${p.likes || 0}</span></button>
@@ -4039,16 +4038,35 @@ function viewBoard(){
     }));
     $$('[data-board-word]', root).forEach(b => b.addEventListener('click', async () => {
       const word = b.dataset.boardWord;
-      const tip = $('#boardWordTip');
+      const card = b.closest('.board-post');
+      const tip = card ? card.querySelector(':scope > .board-word-tip') : null;
+      if(!tip) return;
+      // Tapping the same word again closes the tip.
+      if(!tip.hidden && tip.dataset.word === word){
+        tip.hidden = true; tip.innerHTML = ''; delete tip.dataset.word;
+        b.classList.remove('active');
+        return;
+      }
+      card.querySelectorAll('.board-word.active').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      tip.dataset.word = word;
+      tip.hidden = false;
       const meaning = boardWordMeaning(word);
-      tip.innerHTML = `<div class="feedback"><strong>${esc(word)}</strong> ${meaning ? esc(meaning.replace(word, '').trim()) : '意味を調べています…'} <button type="button" class="speak-btn" data-speak="${esc(word)}">聞く</button></div>`;
-      tip.scrollIntoView({behavior:'smooth', block:'nearest'});
+      const show = (body) => {
+        tip.innerHTML = `<strong>${esc(word)}</strong> ${body} <button type="button" class="speak-btn">聞く</button> <button type="button" class="board-word-tip-close" aria-label="閉じる">×</button>`;
+        tip.querySelector('.speak-btn').addEventListener('click', () => speak(word, 0.9));
+        tip.querySelector('.board-word-tip-close').addEventListener('click', () => {
+          tip.hidden = true; tip.innerHTML = ''; delete tip.dataset.word;
+          b.classList.remove('active');
+        });
+      };
+      show(meaning ? esc(meaning.replace(word, '').trim()) : '意味を調べています…');
       if(!meaning){
         try{
           const translated = await boardTranslate(word);
-          tip.innerHTML = `<div class="feedback"><strong>${esc(word)}</strong> ＝ ${esc(translated)} <button type="button" class="speak-btn" data-speak="${esc(word)}">聞く</button></div>`;
+          if(tip.dataset.word === word) show(`＝ ${esc(translated)}`);
         }catch{
-          tip.innerHTML = `<div class="feedback"><strong>${esc(word)}</strong> の意味を調べられませんでした。</div>`;
+          if(tip.dataset.word === word) show('の意味を調べられませんでした。');
         }
       }
     }));
@@ -4122,7 +4140,7 @@ function viewBoardSetup(isEdit){
       <p class="lead">${isEdit ? '名前とアイコンを変更できます。' : '掲示板で投稿・閲覧する前に、名前とアイコンを設定しましょう。設定はこの端末に保存され、投稿やプロフィールに表示されます。'}</p>
       <section class="card">
         <label class="field">ニックネーム
-          <input type="text" id="boardSetupName" maxlength="20" placeholder="例：りこ" value="${esc(state.boardName || '')}">
+          <input type="text" id="boardSetupName" maxlength="20" placeholder="例：グクペン / 최애는 정국 / ARMYの○○" value="${esc(state.boardName || '')}">
         </label>
         <p style="font-weight:700;margin:14px 0 8px">アイコンを選ぶ</p>
         <div class="board-icon-options">
