@@ -283,6 +283,7 @@ const BOARD_MAX_REPLIES = 200;
 const boardPosts = [];
 let boardSeq = 0;
 const boardProfiles = new Map(); // authorId -> profile snapshot
+const rankingCache = new Map(); // period -> {at, rows} (60s TTL)
 
 const D1_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const D1_DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || '';
@@ -378,7 +379,22 @@ function boardDeleteProfileRow(authorId){
   boardQueueWrite('profile:' + authorId, 'DELETE FROM board_profiles WHERE author_id = ?', [authorId]);
 }
 
-function boardCleanProfile(body, meta){
+// JST week (Monday start) for the weekly XP ranking. The key is the
+// Monday's date in Asia/Tokyo; startMs is that Monday 00:00 JST.
+function jstWeek(now = Date.now()){
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date(now));
+  const get = t => Number(parts.find(p => p.type === t)?.value || 0);
+  const dayUtc = Date.UTC(get('year'), get('month') - 1, get('day'));
+  const dow = new Date(dayUtc).getUTCDay(); // 0=Sun .. 6=Sat (JST date)
+  const mondayUtc = dayUtc - ((dow + 6) % 7) * 86400000;
+  return {
+    key: new Date(mondayUtc).toISOString().slice(0, 10),
+    startMs: mondayUtc - 9 * 3600000 // Monday 00:00 JST in epoch ms
+  };
+}
+function boardCleanProfile(body, meta, prev = null){
   const num = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
   let icon = String(body.icon || '');
   if(icon === 'initial') icon = 'initial';
@@ -386,18 +402,37 @@ function boardCleanProfile(body, meta){
   else if(!/^\/oshi\/[A-Za-z0-9._-]+$/.test(icon)) icon = '/oshi/mini-mascot.png';
   let mini = String(body.mini || '');
   if(!/^\/oshi\/[A-Za-z0-9._-]+$/.test(mini)) mini = '';
+  const xp = num(body.xp, 10000000);
+  // Weekly ranking baseline: XP at the start of this JST week. Kept
+  // across saves within the week; on the first save of a new week it
+  // is the XP from the previous sync when that sync was recent (so
+  // gains since then count), otherwise the current XP (weekly gain
+  // counts from now, never inflated by a long absence).
+  const week = jstWeek();
+  let weekBaseXp;
+  if(prev && prev.weekKey === week.key && Number.isFinite(prev.weekBaseXp)){
+    weekBaseXp = prev.weekBaseXp;
+  }else if(prev && Number.isFinite(prev.xp) && prev.xp <= xp &&
+      prev.updatedAt >= week.startMs - 7 * 86400000){
+    weekBaseXp = prev.xp;
+  }else{
+    weekBaseXp = xp;
+  }
+  weekBaseXp = Math.max(0, Math.min(xp, Math.floor(weekBaseXp) || 0));
   return {
     authorId: meta.clientId,
     name: meta.name, groupId: meta.groupId, groupName: meta.groupName,
     oshiName: meta.oshiName, icon, mini,
-    xp: num(body.xp, 10000000), level: Math.max(1, num(body.level, 999)),
-    streak: num(body.streak, 10000), updatedAt: Date.now()
+    xp, level: Math.max(1, num(body.level, 999)),
+    streak: num(body.streak, 10000), updatedAt: Date.now(),
+    weekKey: week.key, weekBaseXp
   };
 }
 function boardSaveProfile(body, meta){
   if(!meta.clientId) return null;
-  const profile = boardCleanProfile(body, meta);
+  const profile = boardCleanProfile(body, meta, boardProfiles.get(meta.clientId) || null);
   boardProfiles.set(meta.clientId, profile);
+  rankingCache.clear();
   boardPersistProfile(profile);
   if(boardProfiles.size > 2000){
     const evicted = boardProfiles.keys().next().value;
@@ -845,9 +880,56 @@ function boardCleanMeta(body){
   const clientId = String(body.clientId || '').slice(0, 64);
   return {name, groupId, groupName, oshiName, icon, clientId};
 }
+// XP ranking from board profiles (the name/icon/oshi already public
+// on the board; no authorId/clientId is exposed — the caller's own
+// row is flagged server-side via the clientId query param). Sorted
+// rows are cached for 60s and dropped whenever a profile is saved,
+// so thousands of viewers share one sort of the in-memory profiles.
+function rankingRows(period){
+  const hit = rankingCache.get(period);
+  if(hit && Date.now() - hit.at < 60_000) return hit.rows;
+  const week = jstWeek();
+  const rows = [...boardProfiles.values()]
+    .filter(p => p && p.authorId && p.authorId !== 'mascot')
+    .map(p => {
+      const xp = Math.max(0, Math.floor(Number(p.xp) || 0));
+      const score = period === 'week'
+        ? (p.weekKey === week.key ? Math.max(0, xp - (Math.floor(Number(p.weekBaseXp)) || 0)) : 0)
+        : xp;
+      // A photo icon can be tens of KB of base64; cap what the
+      // ranking payload carries (the board itself is unchanged).
+      const icon = typeof p.icon === 'string' && p.icon.length <= 24000 ? p.icon : 'initial';
+      return {
+        authorId: p.authorId, name: p.name || '名無し', icon,
+        groupName: p.groupName || '', oshiName: p.oshiName || '',
+        level: Math.max(1, Math.floor(Number(p.level) || 1)),
+        xp, streak: Math.max(0, Math.floor(Number(p.streak) || 0)),
+        score, updatedAt: p.updatedAt || 0
+      };
+    })
+    .filter(r => r.score > 0)
+    .sort((a, b) => b.score - a.score || b.xp - a.xp || a.updatedAt - b.updatedAt);
+  rankingCache.set(period, {at: Date.now(), rows});
+  return rows;
+}
 async function handleBoard(req, res, url){
   await boardReady;
   const clientId = String(url.searchParams.get('clientId') || '').slice(0, 64);
+  if(req.method === 'GET' && url.pathname === '/api/board/ranking'){
+    const period = url.searchParams.get('period') === 'week' ? 'week' : 'all';
+    const rows = rankingRows(period);
+    const pub = (r, i) => ({
+      rank: i + 1, name: r.name, icon: r.icon, groupName: r.groupName,
+      oshiName: r.oshiName, level: r.level, xp: r.xp, streak: r.streak,
+      score: r.score, me: !!clientId && r.authorId === clientId
+    });
+    const myIndex = clientId ? rows.findIndex(r => r.authorId === clientId) : -1;
+    return sendJson(res, 200, {
+      period, total: rows.length,
+      top: rows.slice(0, 50).map(pub),
+      me: myIndex >= 0 ? pub(rows[myIndex], myIndex) : null
+    }, req);
+  }
   if(req.method === 'GET' && url.pathname === '/api/board'){
     const group = url.searchParams.get('group') || '';
     // Shared cache per group (not per client): with thousands of users a
