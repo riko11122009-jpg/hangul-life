@@ -1111,9 +1111,8 @@ function oshiCheerMessage(lessonsDone, presetId){
 }
 
 // Oshi presets: popular groups with prepared member photos.
-// BTS members also have mini-character companions; other groups use
-// the photo in a group-color ring (mini can be added per member later
-// by filling the 5th tuple slot). Members without a verified photo
+// Every preset member has a mini-character companion (5th tuple slot).
+// Members without a verified photo
 // have an empty image slot and show an initial badge instead.
 // Member tuple: [id, name, nameKo, image, mini?, color?]
 const OSHI_GROUPS = [
@@ -1127,127 +1126,127 @@ const OSHI_GROUPS = [
       ["jungkook", "JUNGKOOK", "정국", "/oshi/member-jungkook.jpg", "/oshi/mini-jungkook.png", "#ff7eb6"]
   ]},
   {id:"twice", name:"TWICE", alias:"트와이스", color:"#ff5fa2", members:[
-      ["twice-nayeon", "NAYEON", "나연", "/oshi/twice-nayeon.jpg"],
-      ["twice-jeongyeon", "JEONGYEON", "정연", "/oshi/twice-jeongyeon.jpg"],
-      ["twice-momo", "MOMO", "모모", "/oshi/twice-momo.jpg"],
-      ["twice-sana", "SANA", "사나", "/oshi/twice-sana.jpg"],
-      ["twice-jihyo", "JIHYO", "지효", "/oshi/twice-jihyo.jpg"],
-      ["twice-mina", "MINA", "미나", "/oshi/twice-mina.jpg"],
-      ["twice-dahyun", "DAHYUN", "다현", "/oshi/twice-dahyun.jpg"],
-      ["twice-chaeyoung", "CHAEYOUNG", "채영", "/oshi/twice-chaeyoung.jpg"],
-      ["twice-tzuyu", "TZUYU", "쯔위", "/oshi/twice-tzuyu.jpg"]
+      ["twice-nayeon", "NAYEON", "나연", "/oshi/twice-nayeon.jpg", "/oshi/mini-twice-nayeon.png"],
+      ["twice-jeongyeon", "JEONGYEON", "정연", "/oshi/twice-jeongyeon.jpg", "/oshi/mini-twice-jeongyeon.png"],
+      ["twice-momo", "MOMO", "모모", "/oshi/twice-momo.jpg", "/oshi/mini-twice-momo.png"],
+      ["twice-sana", "SANA", "사나", "/oshi/twice-sana.jpg", "/oshi/mini-twice-sana.png"],
+      ["twice-jihyo", "JIHYO", "지효", "/oshi/twice-jihyo.jpg", "/oshi/mini-twice-jihyo.png"],
+      ["twice-mina", "MINA", "미나", "/oshi/twice-mina.jpg", "/oshi/mini-twice-mina.png"],
+      ["twice-dahyun", "DAHYUN", "다현", "/oshi/twice-dahyun.jpg", "/oshi/mini-twice-dahyun.png"],
+      ["twice-chaeyoung", "CHAEYOUNG", "채영", "/oshi/twice-chaeyoung.jpg", "/oshi/mini-twice-chaeyoung.png"],
+      ["twice-tzuyu", "TZUYU", "쯔위", "/oshi/twice-tzuyu.jpg", "/oshi/mini-twice-tzuyu.png"]
   ]},
   {id:"blackpink", name:"BLACKPINK", alias:"블랙핑크", color:"#f4a7c3", members:[
-      ["blackpink-jisoo", "JISOO", "지수", "/oshi/blackpink-jisoo.jpg"],
-      ["blackpink-jennie", "JENNIE", "제니", "/oshi/blackpink-jennie.jpg"],
-      ["blackpink-rose", "ROSÉ", "로제", "/oshi/blackpink-rose.jpg"],
-      ["blackpink-lisa", "LISA", "리사", "/oshi/blackpink-lisa.jpg"]
+      ["blackpink-jisoo", "JISOO", "지수", "/oshi/blackpink-jisoo.jpg", "/oshi/mini-blackpink-jisoo.png"],
+      ["blackpink-jennie", "JENNIE", "제니", "/oshi/blackpink-jennie.jpg", "/oshi/mini-blackpink-jennie.png"],
+      ["blackpink-rose", "ROSÉ", "로제", "/oshi/blackpink-rose.jpg", "/oshi/mini-blackpink-rose.png"],
+      ["blackpink-lisa", "LISA", "리사", "/oshi/blackpink-lisa.jpg", "/oshi/mini-blackpink-lisa.png"]
   ]},
   {id:"aespa", name:"aespa", alias:"에스파", color:"#8a7dff", members:[
-      ["aespa-karina", "KARINA", "카리나", "/oshi/aespa-karina.jpg"],
-      ["aespa-giselle", "GISELLE", "지젤", "/oshi/aespa-giselle.jpg"],
-      ["aespa-winter", "WINTER", "윈터", "/oshi/aespa-winter.jpg"],
-      ["aespa-ningning", "NINGNING", "닝닝", "/oshi/aespa-ningning.jpg"]
+      ["aespa-karina", "KARINA", "카리나", "/oshi/aespa-karina.jpg", "/oshi/mini-aespa-karina.png"],
+      ["aespa-giselle", "GISELLE", "지젤", "/oshi/aespa-giselle.jpg", "/oshi/mini-aespa-giselle.png"],
+      ["aespa-winter", "WINTER", "윈터", "/oshi/aespa-winter.jpg", "/oshi/mini-aespa-winter.png"],
+      ["aespa-ningning", "NINGNING", "닝닝", "/oshi/aespa-ningning.jpg", "/oshi/mini-aespa-ningning.png"]
   ]},
   {id:"ive", name:"IVE", alias:"아이브", color:"#e75480", members:[
-      ["ive-yujin", "YUJIN", "유진", "/oshi/ive-yujin.jpg"],
-      ["ive-gaeul", "GAEUL", "가을", "/oshi/ive-gaeul.jpg"],
-      ["ive-rei", "REI", "레이", "/oshi/ive-rei.jpg"],
-      ["ive-wonyoung", "WONYOUNG", "원영", "/oshi/ive-wonyoung.jpg"],
-      ["ive-liz", "LIZ", "리즈", "/oshi/ive-liz.jpg"],
-      ["ive-leeseo", "LEESEO", "이서", "/oshi/ive-leeseo.jpg"]
+      ["ive-yujin", "YUJIN", "유진", "/oshi/ive-yujin.jpg", "/oshi/mini-ive-yujin.png"],
+      ["ive-gaeul", "GAEUL", "가을", "/oshi/ive-gaeul.jpg", "/oshi/mini-ive-gaeul.png"],
+      ["ive-rei", "REI", "레이", "/oshi/ive-rei.jpg", "/oshi/mini-ive-rei.png"],
+      ["ive-wonyoung", "WONYOUNG", "원영", "/oshi/ive-wonyoung.jpg", "/oshi/mini-ive-wonyoung.png"],
+      ["ive-liz", "LIZ", "리즈", "/oshi/ive-liz.jpg", "/oshi/mini-ive-liz.png"],
+      ["ive-leeseo", "LEESEO", "이서", "/oshi/ive-leeseo.jpg", "/oshi/mini-ive-leeseo.png"]
   ]},
   {id:"le-sserafim", name:"LE SSERAFIM", alias:"르세라핌", color:"#7fb2f0", members:[
-      ["le-sserafim-sakura", "SAKURA", "사쿠라", "/oshi/le-sserafim-sakura.jpg"],
-      ["le-sserafim-chaewon", "CHAEWON", "채원", "/oshi/le-sserafim-chaewon.jpg"],
-      ["le-sserafim-yunjin", "YUNJIN", "윤진", "/oshi/le-sserafim-yunjin.jpg"],
-      ["le-sserafim-kazuha", "KAZUHA", "카즈하", "/oshi/le-sserafim-kazuha.jpg"],
-      ["le-sserafim-eunchae", "EUNCHAE", "은채", "/oshi/le-sserafim-eunchae.jpg"]
+      ["le-sserafim-sakura", "SAKURA", "사쿠라", "/oshi/le-sserafim-sakura.jpg", "/oshi/mini-le-sserafim-sakura.png"],
+      ["le-sserafim-chaewon", "CHAEWON", "채원", "/oshi/le-sserafim-chaewon.jpg", "/oshi/mini-le-sserafim-chaewon.png"],
+      ["le-sserafim-yunjin", "YUNJIN", "윤진", "/oshi/le-sserafim-yunjin.jpg", "/oshi/mini-le-sserafim-yunjin.png"],
+      ["le-sserafim-kazuha", "KAZUHA", "카즈하", "/oshi/le-sserafim-kazuha.jpg", "/oshi/mini-le-sserafim-kazuha.png"],
+      ["le-sserafim-eunchae", "EUNCHAE", "은채", "/oshi/le-sserafim-eunchae.jpg", "/oshi/mini-le-sserafim-eunchae.png"]
   ]},
   {id:"newjeans", name:"NewJeans", alias:"뉴진스", color:"#5b8def", members:[
-      ["newjeans-minji", "MINJI", "민지", "/oshi/newjeans-minji.jpg"],
-      ["newjeans-hanni", "HANNI", "하니", "/oshi/newjeans-hanni.jpg"],
-      ["newjeans-haerin", "HAERIN", "해린", "/oshi/newjeans-haerin.jpg"],
-      ["newjeans-hyein", "HYEIN", "혜인", "/oshi/newjeans-hyein.jpg"]
+      ["newjeans-minji", "MINJI", "민지", "/oshi/newjeans-minji.jpg", "/oshi/mini-newjeans-minji.png"],
+      ["newjeans-hanni", "HANNI", "하니", "/oshi/newjeans-hanni.jpg", "/oshi/mini-newjeans-hanni.png"],
+      ["newjeans-haerin", "HAERIN", "해린", "/oshi/newjeans-haerin.jpg", "/oshi/mini-newjeans-haerin.png"],
+      ["newjeans-hyein", "HYEIN", "혜인", "/oshi/newjeans-hyein.jpg", "/oshi/mini-newjeans-hyein.png"]
   ]},
   {id:"i-dle", name:"i-dle", alias:"gidle (g)i-dle 여자아이들", color:"#b565d8", members:[
-      ["i-dle-miyeon", "MIYEON", "미연", "/oshi/i-dle-miyeon.jpg"],
-      ["i-dle-minnie", "MINNIE", "민니", "/oshi/i-dle-minnie.jpg"],
-      ["i-dle-soyeon", "SOYEON", "소연", "/oshi/i-dle-soyeon.jpg"],
-      ["i-dle-yuqi", "YUQI", "우기", "/oshi/i-dle-yuqi.jpg"],
-      ["i-dle-shuhua", "SHUHUA", "슈화", "/oshi/i-dle-shuhua.jpg"]
+      ["i-dle-miyeon", "MIYEON", "미연", "/oshi/i-dle-miyeon.jpg", "/oshi/mini-i-dle-miyeon.png"],
+      ["i-dle-minnie", "MINNIE", "민니", "/oshi/i-dle-minnie.jpg", "/oshi/mini-i-dle-minnie.png"],
+      ["i-dle-soyeon", "SOYEON", "소연", "/oshi/i-dle-soyeon.jpg", "/oshi/mini-i-dle-soyeon.png"],
+      ["i-dle-yuqi", "YUQI", "우기", "/oshi/i-dle-yuqi.jpg", "/oshi/mini-i-dle-yuqi.png"],
+      ["i-dle-shuhua", "SHUHUA", "슈화", "/oshi/i-dle-shuhua.jpg", "/oshi/mini-i-dle-shuhua.png"]
   ]},
   {id:"itzy", name:"ITZY", alias:"있지", color:"#ff8c42", members:[
-      ["itzy-yeji", "YEJI", "예지", "/oshi/itzy-yeji.jpg"],
-      ["itzy-lia", "LIA", "리아", "/oshi/itzy-lia.jpg"],
-      ["itzy-ryujin", "RYUJIN", "류진", "/oshi/itzy-ryujin.jpg"],
-      ["itzy-chaeryeong", "CHAERYEONG", "채령", "/oshi/itzy-chaeryeong.jpg"],
-      ["itzy-yuna", "YUNA", "유나", "/oshi/itzy-yuna.jpg"]
+      ["itzy-yeji", "YEJI", "예지", "/oshi/itzy-yeji.jpg", "/oshi/mini-itzy-yeji.png"],
+      ["itzy-lia", "LIA", "리아", "/oshi/itzy-lia.jpg", "/oshi/mini-itzy-lia.png"],
+      ["itzy-ryujin", "RYUJIN", "류진", "/oshi/itzy-ryujin.jpg", "/oshi/mini-itzy-ryujin.png"],
+      ["itzy-chaeryeong", "CHAERYEONG", "채령", "/oshi/itzy-chaeryeong.jpg", "/oshi/mini-itzy-chaeryeong.png"],
+      ["itzy-yuna", "YUNA", "유나", "/oshi/itzy-yuna.jpg", "/oshi/mini-itzy-yuna.png"]
   ]},
   {id:"seventeen", name:"SEVENTEEN", alias:"svt 세븐틴", color:"#f7cac9", members:[
-      ["seventeen-s-coups", "S.COUPS", "에스쿱스", "/oshi/seventeen-s-coups.jpg"],
-      ["seventeen-jeonghan", "JEONGHAN", "정한", "/oshi/seventeen-jeonghan.jpg"],
-      ["seventeen-joshua", "JOSHUA", "조슈아", "/oshi/seventeen-joshua.jpg"],
-      ["seventeen-jun", "JUN", "준", "/oshi/seventeen-jun.jpg"],
-      ["seventeen-hoshi", "HOSHI", "호시", "/oshi/seventeen-hoshi.jpg"],
-      ["seventeen-wonwoo", "WONWOO", "원우", "/oshi/seventeen-wonwoo.jpg"],
-      ["seventeen-woozi", "WOOZI", "우지", "/oshi/seventeen-woozi.jpg"],
-      ["seventeen-the8", "THE 8", "디에잇", "/oshi/seventeen-the8.jpg"],
-      ["seventeen-mingyu", "MINGYU", "민규", "/oshi/seventeen-mingyu.jpg"],
-      ["seventeen-dk", "DK", "도겸", "/oshi/seventeen-dk.jpg"],
-      ["seventeen-seungkwan", "SEUNGKWAN", "승관", "/oshi/seventeen-seungkwan.jpg"],
-      ["seventeen-vernon", "VERNON", "버논", "/oshi/seventeen-vernon.jpg"],
-      ["seventeen-dino", "DINO", "디노", "/oshi/seventeen-dino.jpg"]
+      ["seventeen-s-coups", "S.COUPS", "에스쿱스", "/oshi/seventeen-s-coups.jpg", "/oshi/mini-seventeen-s-coups.png"],
+      ["seventeen-jeonghan", "JEONGHAN", "정한", "/oshi/seventeen-jeonghan.jpg", "/oshi/mini-seventeen-jeonghan.png"],
+      ["seventeen-joshua", "JOSHUA", "조슈아", "/oshi/seventeen-joshua.jpg", "/oshi/mini-seventeen-joshua.png"],
+      ["seventeen-jun", "JUN", "준", "/oshi/seventeen-jun.jpg", "/oshi/mini-seventeen-jun.png"],
+      ["seventeen-hoshi", "HOSHI", "호시", "/oshi/seventeen-hoshi.jpg", "/oshi/mini-seventeen-hoshi.png"],
+      ["seventeen-wonwoo", "WONWOO", "원우", "/oshi/seventeen-wonwoo.jpg", "/oshi/mini-seventeen-wonwoo.png"],
+      ["seventeen-woozi", "WOOZI", "우지", "/oshi/seventeen-woozi.jpg", "/oshi/mini-seventeen-woozi.png"],
+      ["seventeen-the8", "THE 8", "디에잇", "/oshi/seventeen-the8.jpg", "/oshi/mini-seventeen-the8.png"],
+      ["seventeen-mingyu", "MINGYU", "민규", "/oshi/seventeen-mingyu.jpg", "/oshi/mini-seventeen-mingyu.png"],
+      ["seventeen-dk", "DK", "도겸", "/oshi/seventeen-dk.jpg", "/oshi/mini-seventeen-dk.png"],
+      ["seventeen-seungkwan", "SEUNGKWAN", "승관", "/oshi/seventeen-seungkwan.jpg", "/oshi/mini-seventeen-seungkwan.png"],
+      ["seventeen-vernon", "VERNON", "버논", "/oshi/seventeen-vernon.jpg", "/oshi/mini-seventeen-vernon.png"],
+      ["seventeen-dino", "DINO", "디노", "/oshi/seventeen-dino.jpg", "/oshi/mini-seventeen-dino.png"]
   ]},
   {id:"stray-kids", name:"Stray Kids", alias:"skz 스트레이키즈", color:"#e03e3e", members:[
-      ["stray-kids-bang-chan", "BANG CHAN", "방찬", "/oshi/stray-kids-bang-chan.jpg"],
-      ["stray-kids-lee-know", "LEE KNOW", "리노", "/oshi/stray-kids-lee-know.jpg"],
-      ["stray-kids-changbin", "CHANGBIN", "창빈", "/oshi/stray-kids-changbin.jpg"],
-      ["stray-kids-hyunjin", "HYUNJIN", "현진", "/oshi/stray-kids-hyunjin.jpg"],
-      ["stray-kids-han", "HAN", "한", "/oshi/stray-kids-han.jpg"],
-      ["stray-kids-felix", "FELIX", "필릭스", "/oshi/stray-kids-felix.jpg"],
-      ["stray-kids-seungmin", "SEUNGMIN", "승민", "/oshi/stray-kids-seungmin.jpg"],
-      ["stray-kids-i-n", "I.N", "아이엔", "/oshi/stray-kids-i-n.jpg"]
+      ["stray-kids-bang-chan", "BANG CHAN", "방찬", "/oshi/stray-kids-bang-chan.jpg", "/oshi/mini-stray-kids-bang-chan.png"],
+      ["stray-kids-lee-know", "LEE KNOW", "리노", "/oshi/stray-kids-lee-know.jpg", "/oshi/mini-stray-kids-lee-know.png"],
+      ["stray-kids-changbin", "CHANGBIN", "창빈", "/oshi/stray-kids-changbin.jpg", "/oshi/mini-stray-kids-changbin.png"],
+      ["stray-kids-hyunjin", "HYUNJIN", "현진", "/oshi/stray-kids-hyunjin.jpg", "/oshi/mini-stray-kids-hyunjin.png"],
+      ["stray-kids-han", "HAN", "한", "/oshi/stray-kids-han.jpg", "/oshi/mini-stray-kids-han.png"],
+      ["stray-kids-felix", "FELIX", "필릭스", "/oshi/stray-kids-felix.jpg", "/oshi/mini-stray-kids-felix.png"],
+      ["stray-kids-seungmin", "SEUNGMIN", "승민", "/oshi/stray-kids-seungmin.jpg", "/oshi/mini-stray-kids-seungmin.png"],
+      ["stray-kids-i-n", "I.N", "아이엔", "/oshi/stray-kids-i-n.jpg", "/oshi/mini-stray-kids-i-n.png"]
   ]},
   {id:"enhypen", name:"ENHYPEN", alias:"엔하이픈", color:"#6c7ce0", members:[
-      ["enhypen-jungwon", "JUNGWON", "정원", ""],
-      ["enhypen-jay", "JAY", "제이", ""],
-      ["enhypen-jake", "JAKE", "제이크", ""],
-      ["enhypen-sunghoon", "SUNGHOON", "성훈", "/oshi/enhypen-sunghoon.jpg"],
-      ["enhypen-sunoo", "SUNOO", "선우", ""],
-      ["enhypen-ni-ki", "NI-KI", "니키", "/oshi/enhypen-ni-ki.jpg"]
+      ["enhypen-jungwon", "JUNGWON", "정원", "", "/oshi/mini-enhypen-jungwon.png"],
+      ["enhypen-jay", "JAY", "제이", "", "/oshi/mini-enhypen-jay.png"],
+      ["enhypen-jake", "JAKE", "제이크", "", "/oshi/mini-enhypen-jake.png"],
+      ["enhypen-sunghoon", "SUNGHOON", "성훈", "/oshi/enhypen-sunghoon.jpg", "/oshi/mini-enhypen-sunghoon.png"],
+      ["enhypen-sunoo", "SUNOO", "선우", "", "/oshi/mini-enhypen-sunoo.png"],
+      ["enhypen-ni-ki", "NI-KI", "니키", "/oshi/enhypen-ni-ki.jpg", "/oshi/mini-enhypen-ni-ki.png"]
   ]},
   {id:"tomorrow-x-together", name:"TOMORROW X TOGETHER", alias:"txt 투모로우바이투게더", color:"#4db6ac", members:[
-      ["tomorrow-x-together-yeonjun", "YEONJUN", "연준", "/oshi/tomorrow-x-together-yeonjun.jpg"],
-      ["tomorrow-x-together-soobin", "SOOBIN", "수빈", "/oshi/tomorrow-x-together-soobin.jpg"],
-      ["tomorrow-x-together-beomgyu", "BEOMGYU", "범규", "/oshi/tomorrow-x-together-beomgyu.jpg"],
-      ["tomorrow-x-together-taehyun", "TAEHYUN", "태현", "/oshi/tomorrow-x-together-taehyun.jpg"],
-      ["tomorrow-x-together-huening-kai", "HUENING KAI", "휴닝카이", "/oshi/tomorrow-x-together-huening-kai.jpg"]
+      ["tomorrow-x-together-yeonjun", "YEONJUN", "연준", "/oshi/tomorrow-x-together-yeonjun.jpg", "/oshi/mini-tomorrow-x-together-yeonjun.png"],
+      ["tomorrow-x-together-soobin", "SOOBIN", "수빈", "/oshi/tomorrow-x-together-soobin.jpg", "/oshi/mini-tomorrow-x-together-soobin.png"],
+      ["tomorrow-x-together-beomgyu", "BEOMGYU", "범규", "/oshi/tomorrow-x-together-beomgyu.jpg", "/oshi/mini-tomorrow-x-together-beomgyu.png"],
+      ["tomorrow-x-together-taehyun", "TAEHYUN", "태현", "/oshi/tomorrow-x-together-taehyun.jpg", "/oshi/mini-tomorrow-x-together-taehyun.png"],
+      ["tomorrow-x-together-huening-kai", "HUENING KAI", "휴닝카이", "/oshi/tomorrow-x-together-huening-kai.jpg", "/oshi/mini-tomorrow-x-together-huening-kai.png"]
   ]},
   {id:"ateez", name:"ATEEZ", alias:"에이티즈", color:"#ffa726", members:[
-      ["ateez-hongjoong", "HONGJOONG", "홍중", "/oshi/ateez-hongjoong.jpg"],
-      ["ateez-seonghwa", "SEONGHWA", "성화", "/oshi/ateez-seonghwa.jpg"],
-      ["ateez-yunho", "YUNHO", "윤호", "/oshi/ateez-yunho.jpg"],
-      ["ateez-yeosang", "YEOSANG", "여상", "/oshi/ateez-yeosang.jpg"],
-      ["ateez-san", "SAN", "산", "/oshi/ateez-san.jpg"],
-      ["ateez-mingi", "MINGI", "민기", "/oshi/ateez-mingi.jpg"],
-      ["ateez-wooyoung", "WOOYOUNG", "우영", "/oshi/ateez-wooyoung.jpg"],
-      ["ateez-jongho", "JONGHO", "종호", "/oshi/ateez-jongho.jpg"]
+      ["ateez-hongjoong", "HONGJOONG", "홍중", "/oshi/ateez-hongjoong.jpg", "/oshi/mini-ateez-hongjoong.png"],
+      ["ateez-seonghwa", "SEONGHWA", "성화", "/oshi/ateez-seonghwa.jpg", "/oshi/mini-ateez-seonghwa.png"],
+      ["ateez-yunho", "YUNHO", "윤호", "/oshi/ateez-yunho.jpg", "/oshi/mini-ateez-yunho.png"],
+      ["ateez-yeosang", "YEOSANG", "여상", "/oshi/ateez-yeosang.jpg", "/oshi/mini-ateez-yeosang.png"],
+      ["ateez-san", "SAN", "산", "/oshi/ateez-san.jpg", "/oshi/mini-ateez-san.png"],
+      ["ateez-mingi", "MINGI", "민기", "/oshi/ateez-mingi.jpg", "/oshi/mini-ateez-mingi.png"],
+      ["ateez-wooyoung", "WOOYOUNG", "우영", "/oshi/ateez-wooyoung.jpg", "/oshi/mini-ateez-wooyoung.png"],
+      ["ateez-jongho", "JONGHO", "종호", "/oshi/ateez-jongho.jpg", "/oshi/mini-ateez-jongho.png"]
   ]},
   {id:"zerobaseone", name:"ZEROBASEONE", alias:"zb1 제로베이스원", color:"#42a5f5", members:[
-      ["zerobaseone-jiwoong", "KIM JI-WOONG", "김지웅", "/oshi/zerobaseone-jiwoong.jpg"],
-      ["zerobaseone-hanbin", "SUNG HAN-BIN", "성한빈", "/oshi/zerobaseone-hanbin.jpg"],
-      ["zerobaseone-matthew", "SEOK MATTHEW", "석매튜", ""],
-      ["zerobaseone-taerae", "KIM TAE-RAE", "김태래", ""],
-      ["zerobaseone-gunwook", "PARK GUN-WOOK", "박건욱", ""]
+      ["zerobaseone-jiwoong", "KIM JI-WOONG", "김지웅", "/oshi/zerobaseone-jiwoong.jpg", "/oshi/mini-zerobaseone-jiwoong.png"],
+      ["zerobaseone-hanbin", "SUNG HAN-BIN", "성한빈", "/oshi/zerobaseone-hanbin.jpg", "/oshi/mini-zerobaseone-hanbin.png"],
+      ["zerobaseone-matthew", "SEOK MATTHEW", "석매튜", "", "/oshi/mini-zerobaseone-matthew.png"],
+      ["zerobaseone-taerae", "KIM TAE-RAE", "김태래", "", "/oshi/mini-zerobaseone-taerae.png"],
+      ["zerobaseone-gunwook", "PARK GUN-WOOK", "박건욱", "", "/oshi/mini-zerobaseone-gunwook.png"]
   ]},
   {id:"riize", name:"RIIZE", alias:"라이즈", color:"#ff7043", members:[
-      ["riize-shotaro", "SHOTARO", "쇼타로", "/oshi/riize-shotaro.jpg"],
-      ["riize-eunseok", "EUNSEOK", "은석", ""],
-      ["riize-sungchan", "SUNGCHAN", "성찬", "/oshi/riize-sungchan.jpg"],
-      ["riize-wonbin", "WONBIN", "원빈", ""],
-      ["riize-sohee", "SOHEE", "소희", ""],
-      ["riize-anton", "ANTON", "앤톤", ""]
+      ["riize-shotaro", "SHOTARO", "쇼타로", "/oshi/riize-shotaro.jpg", "/oshi/mini-riize-shotaro.png"],
+      ["riize-eunseok", "EUNSEOK", "은석", "", "/oshi/mini-riize-eunseok.png"],
+      ["riize-sungchan", "SUNGCHAN", "성찬", "/oshi/riize-sungchan.jpg", "/oshi/mini-riize-sungchan.png"],
+      ["riize-wonbin", "WONBIN", "원빈", "", "/oshi/mini-riize-wonbin.png"],
+      ["riize-sohee", "SOHEE", "소희", "", "/oshi/mini-riize-sohee.png"],
+      ["riize-anton", "ANTON", "앤톤", "", "/oshi/mini-riize-anton.png"]
   ]},
 ];
 const OSHI_PRESETS = OSHI_GROUPS.flatMap(g => g.members.map(m => ({
