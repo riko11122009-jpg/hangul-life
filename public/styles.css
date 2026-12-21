@@ -307,7 +307,7 @@ input[type=file]{width:100%;padding:10px 0}
 .mini-floor{position:absolute;left:6%;right:6%;bottom:22px;height:1px;background:linear-gradient(90deg,transparent,rgba(185,167,255,.45),rgba(255,126,182,.45),transparent);pointer-events:none}
 .mini-world.is-lesson .mini-floor{bottom:16px}
 .mini-decor-layer{position:absolute;inset:0;pointer-events:none}
-.mini-decor{position:absolute;line-height:1;color:rgba(255,126,182,.5);font-weight:900;transform:translate3d(calc((var(--actor-x) - .5) * -34px * var(--d) + var(--pointer-x) * -14px * var(--d)),calc(var(--pointer-y) * -8px * var(--d)),0);transition:transform .35s ease-out}
+.mini-decor{position:absolute;line-height:1;color:rgba(255,126,182,.5);font-weight:900;transform:translate3d(calc((var(--actor-x) - .5) * -34px * var(--d) + var(--pointer-x) * -14px * var(--d)),calc(var(--pointer-y) * -8px * var(--d)),0)}
 .mini-decor:nth-child(3n){color:rgba(36,86,214,.32)}
 .mini-decor:nth-child(4n){color:rgba(185,167,255,.55)}
 .mini-stage{position:absolute;left:50%;bottom:8px;width:104px;height:156px;flex:none;perspective:520px;transform:translate3d(-50%,0,0) scale(1);transform-origin:50% 100%;will-change:transform;cursor:pointer}
@@ -381,10 +381,15 @@ input[type=file]{width:100%;padding:10px 0}
   .mini-step{display:none}
 }
 
-/* v14: 3D-style sprite frames with crossfade layers */
+/* v14: 3D-style sprite frames with crossfade layers.
+   v15 anti-flicker: no standing opacity transition (walk frames swap
+   instantly; only .mini-fade expression changes crossfade), no
+   drop-shadow filter on sheet layers (repainting a filtered sprite
+   every frame flickers; the floor shadow element covers grounding),
+   and layers are composited on their own GPU layer. */
 .mini-layers{position:relative;display:block;width:100%;height:100%}
-.mini-layers .mini-cutout{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .16s ease-in-out}
+.mini-layers .mini-cutout{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .mini-layers .mini-layer-b{opacity:0}
-@media(prefers-reduced-motion:reduce){.mini-layers .mini-cutout{transition:none}}
-.mini-layers .mini-sheet-layer{background-repeat:no-repeat;opacity:0}
-.mini-layers .mini-base-img{transition:opacity .16s ease-in-out}
+.mini-layers .mini-sheet-layer{background-repeat:no-repeat;opacity:0;filter:none;transform:translateZ(0);backface-visibility:hidden;will-change:opacity}
+.mini-layers .mini-fade{transition:opacity .14s ease-in-out}
+@media(prefers-reduced-motion:reduce){.mini-layers .mini-fade{transition:none}}

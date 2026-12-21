@@ -2163,18 +2163,25 @@ function miniProbeSheet(st){
   st.sheetRow = Number(wrap.dataset.sheetRow) || 0;
   st.sheetRows = Math.max(1, Number(wrap.dataset.sheetRows) || 1);
   const ready = ok => {
-    st.sheetReady = ok;
-    if(!ok) return;
+    if(!ok){ st.sheetReady = false; return; }
     for(const layer of st.layers){
       layer.style.backgroundImage = `url("${st.sheetSrc}")`;
-      layer.style.backgroundSize = `${MINI_3D_POSES.length * 100}% ${st.sheetRows * 100}%`;
     }
-    if(st.baseImg) st.baseImg.style.opacity = '0';
     st.pose = null; // force the next miniSetPose to paint a frame
+    st.sheetReady = true;
+    // Paint the first sheet frame before hiding the base image, so
+    // there is never a blank/white flash during the handover.
+    miniSetPose(st, miniDesiredPose(st, performance.now()));
+    if(st.baseImg) st.baseImg.style.opacity = '0';
   };
   if(miniSheetCache.has(st.sheetSrc)){ ready(miniSheetCache.get(st.sheetSrc)); return; }
   const probe = new Image();
-  probe.onload = () => { miniSheetCache.set(st.sheetSrc, true); ready(true); };
+  probe.onload = () => {
+    // Wait for decode so the first background paint is not a
+    // partially-decoded (flickering) image.
+    const done = () => { miniSheetCache.set(st.sheetSrc, true); ready(true); };
+    if(probe.decode) probe.decode().then(done, done); else done();
+  };
   probe.onerror = () => { miniSheetCache.set(st.sheetSrc, false); ready(false); };
   probe.src = st.sheetSrc;
 }
@@ -2182,13 +2189,38 @@ function miniSetPose(st, pose){
   if(!st.sheetReady || !st.layers.length) return;
   const col = MINI_3D_POSES.indexOf(pose);
   if(col < 0 || st.pose === pose) return;
+  const prevPose = st.pose;
   st.pose = pose;
-  const x = (col / (MINI_3D_POSES.length - 1)) * 100;
-  const y = st.sheetRows > 1 ? (st.sheetRow / (st.sheetRows - 1)) * 100 : 0;
-  // Crossfade between the two stacked layers for soft expression changes.
-  const next = st.layers[st.layerIndex ^ 1];
+  // Integer-pixel sprite positioning: percentage positions land on
+  // sub-pixels and shimmer while the stage transform moves.
+  const layer0 = st.layers[0];
+  const w = layer0.offsetWidth || 92;
+  const h = layer0.offsetHeight || 138;
+  const bgSize = `${w * MINI_3D_POSES.length}px ${h * st.sheetRows}px`;
+  const bgPos = `${-col * w}px ${-st.sheetRow * h}px`;
+  // Walk frames swap ~6x/sec and blinks are brief: crossfading those
+  // keeps both layers semi-transparent and flickers. Swap instantly
+  // on the visible layer; only soft expression changes crossfade.
+  const instant = !prevPose || pose.startsWith('walk') ||
+    (prevPose && prevPose.startsWith('walk')) ||
+    pose === 'blink' || prevPose === 'blink';
   const cur = st.layers[st.layerIndex];
-  next.style.backgroundPosition = `${x.toFixed(4)}% ${y.toFixed(4)}%`;
+  const next = st.layers[st.layerIndex ^ 1];
+  if(instant){
+    cur.classList.remove('mini-fade');
+    next.classList.remove('mini-fade');
+    cur.style.backgroundSize = bgSize;
+    cur.style.backgroundPosition = bgPos;
+    cur.style.opacity = '1';
+    next.style.opacity = '0';
+    return;
+  }
+  next.style.backgroundSize = bgSize;
+  next.style.backgroundPosition = bgPos;
+  // Force the new frame to paint before fading it in.
+  void next.offsetWidth;
+  cur.classList.add('mini-fade');
+  next.classList.add('mini-fade');
   next.style.opacity = '1';
   cur.style.opacity = '0';
   st.layerIndex ^= 1;
@@ -2470,6 +2502,11 @@ let companionMotionBound = false;
 function bindCompanionMotion(){
   if(companionMotionBound) return;
   companionMotionBound = true;
+  // Sprite positions are integer px; repaint the current pose after
+  // a resize so the frame never sits half a cell off.
+  window.addEventListener('resize', () => {
+    for(const st of miniWorlds.values()) st.pose = null;
+  }, {passive: true});
   const cycleHomeBubble = box => {
     if(!box || !box.classList.contains('home-companion')) return;
     const scene = box.dataset.companionScene || 'home';
