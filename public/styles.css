@@ -492,3 +492,14 @@ input[type=file]{width:100%;padding:10px 0}
   .board-banner-mascot{width:84px;height:84px}
   .board-intro{flex-wrap:wrap;padding-right:40px}
 }
+
+/* レベル判定テスト */
+.test-stages .chip.test-current{border-color:var(--pink);color:var(--ink);background:var(--pink-soft)}
+.test-audio{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.test-passage{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px;line-height:1.8}
+.test-fields{display:grid;gap:10px;margin:10px 0 4px}
+.test-field{display:grid;grid-template-columns:88px minmax(0,1fr) 96px;gap:10px;align-items:center}
+.test-field-name{font-weight:800}
+.test-field-bar{display:block}
+.test-field-rate{color:var(--muted);font-size:13px;text-align:right}
+@media (max-width:480px){.test-field{grid-template-columns:72px minmax(0,1fr) 84px}}

@@ -3,15 +3,15 @@ const $ = (s, el=document) => el.querySelector(s);
 const $$ = (s, el=document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayKey = () => new Date().toLocaleDateString('sv-SE');
-const shuffle = a => [...a].sort(() => Math.random() - .5);
+const shuffle = a => { const r=[...a]; for(let i=r.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [r[i],r[j]]=[r[j],r[i]]; } return r; };
 const sample = (a,n) => shuffle(a).slice(0,n);
 
 let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -1755,9 +1755,10 @@ const LESSON_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const lessonItemId = (kind, item) => kind === 'word' ? `w:${item.ko}` : kind === 'grammar' ? `g:${item.pattern}` : `n:${item.expr}`;
 function lessonLevelFromTest(testLevel){
   if(!testLevel) return '';
-  if(testLevel.includes('TOPIK5-6')) return '上級';
-  if(testLevel.includes('TOPIK3-4')) return '中級';
-  if(testLevel.includes('TOPIK2')) return '初級';
+  if(testLevel.includes('上級') || testLevel.includes('TOPIK 5') || testLevel.includes('TOPIK5-6')) return '上級';
+  if(testLevel.includes('中級') || testLevel.includes('TOPIK 3') || testLevel.includes('TOPIK3-4')) return '中級';
+  if(testLevel.includes('初級') || testLevel.includes('TOPIK 2') || testLevel.includes('TOPIK2')) return '初級';
+  if(testLevel.includes('入門レベル') || testLevel.includes('TOPIK 1目安')) return '初級';
   return '入門';
 }
 // レッスン生成: 初めて出る項目は必ず紹介カードを先に出し、少し間を置いてから
@@ -3237,41 +3238,180 @@ function viewListen(){
   $('#dictNext').addEventListener('click',()=>{current=sample(D.practice,1)[0];$('#dictLevel').textContent=current.level;$('#dictInput').value='';$('#dictResult').innerHTML='';});
 }
 
+// ---- レベル判定（段階式） ----
+// 入門→初級→中級→上級のステージ制。各ステージ8問（単語/文法/リスニング/読解 各2問を
+// プールからランダム抽出、選択肢はシャッフル）。6問以上正解で次ステージへ、
+// 届かなければその時点で判定終了。途中でやめても途中結果を出す。
+const TEST_FIELDS = ['単語','文法','リスニング','読解'];
+const TEST_PER_FIELD = 2;
+const TEST_PASS_SCORE = 6; // 8問中6問（75%）で次ステージへ
+const TEST_FIELD_ADVICE = {
+  '単語':'単語カードで語彙を増やす',
+  '文法':'文法ページで形と使い方を確認する',
+  'リスニング':'書き取りと発音チェックで耳を慣らす',
+  '読解':'会話シーンと短文を音読して読む速度を上げる'
+};
+function pickStageQuestions(stage){
+  const picked = TEST_FIELDS.flatMap(f => sample(stage.questions.filter(q => q.field === f), TEST_PER_FIELD));
+  return shuffle(picked).map(q => {
+    const opts = shuffle(q.options.map((t,i) => ({t, ok:i === q.answer})));
+    return {...q, options:opts.map(o => o.t), answer:opts.findIndex(o => o.ok)};
+  });
+}
+function judgeTestLevel(cleared){
+  // cleared = クリアしたステージ数（0〜4）
+  return [
+    {label:'ハングル0〜入門', topik:'TOPIK 1未満の目安', lesson:'入門', advice:'ハングル特訓 → 挨拶・基本単語 → 発音チェック'},
+    {label:'入門レベル', topik:'TOPIK 1目安', lesson:'初級', advice:'単語カード → 入門文法 → 会話シーン'},
+    {label:'初級レベル', topik:'TOPIK 2目安', lesson:'中級', advice:'初級文法の総復習 → 書き取り → 推し活フレーズ'},
+    {label:'中級レベル', topik:'TOPIK 3〜4目安', lesson:'上級', advice:'中級文法 → ネイティブ表現 → シャドーイング'},
+    {label:'上級レベル', topik:'TOPIK 5〜6目安', lesson:'上級', advice:'上級文法 → スラングの使い分け → ファンレター作成'}
+  ][Math.max(0, Math.min(4, cleared))];
+}
 function viewTest(){
-  let idx=0, score=0, answered=false;
-  $('#app').innerHTML=`
+  const stages = D.levelTestStages;
+  let stageIdx = 0, questions = [], qIdx = 0, answered = false;
+  let cleared = 0, finished = false, stageOkCount = 0;
+  const fieldStats = Object.fromEntries(TEST_FIELDS.map(f => [f, {ok:0, total:0}]));
+  const stageResults = [];
+  let totalOk = 0, totalAnswered = 0;
+
+  $('#app').innerHTML = `
   <div class="eyebrow">Level Test</div><h1>レベル判定テスト</h1>
-  <p class="lead">全${D.levelTest.length}問です。結果から現在地とおすすめ学習順を表示します。</p>
+  <p class="lead">入門 → 初級 → 中級 → 上級の段階式です。各ステージ8問（単語・文法・リスニング・読解）で、6問以上正解すると次へ進みます。届かないステージで判定が終わるので、難しすぎる問題を延々と解くことはありません。最短8問・最長32問です。</p>
   <section class="card" id="testArea"></section>`;
-  const render=()=>{
-    if(idx>=D.levelTest.length){
-      let level, advice;
-      if(score<=4){level='ハングル0〜入門';advice='ハングル特訓 → 挨拶・基本単語 → 発音チェック';}
-      else if(score<=8){level='入門〜TOPIK1';advice='単語カード → 入門文法 → 会話シーン';}
-      else if(score<=12){level='TOPIK2前後';advice='初級文法 → 書き取り → 推し活フレーズ';}
-      else if(score<=16){level='TOPIK3-4前後';advice='中級文法 → ネイティブ表現 → シャドーイング';}
-      else{level='TOPIK5-6を目指す段階';advice='上級文法 → スラングの使い分け → ファンレター作成';}
-      state.testLevel=level; save(); addXp(30,'レベル判定完了');
-      $('#testArea').innerHTML=`<div class="score">${score}<span class="small"> / ${D.levelTest.length}問</span></div>
-      <h2 style="margin-top:8px">現在地：${esc(level)}</h2><p><strong>おすすめ学習順：</strong>${esc(advice)}</p>
-      <div class="row"><button class="btn pink" data-nav="hangul">学習を始める</button><button class="btn secondary" id="testRetry">もう一度受ける</button></div>`;
-      $('#testRetry').addEventListener('click',viewTest);
-      return;
+  const area = $('#testArea');
+
+  const stageChips = () => `<div class="chips test-stages">${stages.map((st,i) =>
+    `<span class="chip ${i < cleared ? 'active' : ''} ${i === stageIdx && !finished ? 'test-current' : ''}">${i < cleared ? '✓ ' : ''}${esc(st.name)}</span>`).join('')}</div>`;
+
+  const showIntro = () => {
+    area.innerHTML = `
+    ${stageChips()}
+    <p>リスニングは音声を聞いて答えます（再生ボタン付き）。読解は短い韓国語の文を読んで答えます。途中でやめても、その時点の途中結果が出ます。</p>
+    <p class="muted small">結果のTOPIK表記は学習の目安です。公式試験の級を保証するものではありません。</p>
+    ${state.testLevel ? `<div class="feedback">前回の判定：<strong>${esc(state.testLevel)}</strong></div>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn pink" id="testStart">判定を始める</button></div>`;
+    $('#testStart').addEventListener('click', () => startStage(0));
+  };
+
+  const startStage = i => {
+    stageIdx = i; qIdx = 0; stageOkCount = 0;
+    questions = pickStageQuestions(stages[i]);
+    renderQuestion();
+  };
+
+  const renderQuestion = () => {
+    const st = stages[stageIdx], q = questions[qIdx];
+    answered = false;
+    area.innerHTML = `
+    ${stageChips()}
+    <div class="row" style="justify-content:space-between">
+      <span class="muted">${esc(st.name)}ステージ ${qIdx + 1} / ${questions.length}問</span>
+      <span class="chip active">${esc(q.field)}</span>
+    </div>
+    <div class="progress" style="margin-top:8px"><i style="width:${(qIdx / questions.length) * 100}%"></i></div>
+    ${q.field === 'リスニング' ? `
+      <div class="test-audio">
+        <button class="btn blue" id="testPlay">▶ 音声を聞く</button>
+        <button class="btn secondary" id="testPlaySlow">ゆっくり聞く</button>
+        <span class="muted small">何回でも聞けます</span>
+      </div>` : ''}
+    ${q.field === '読解' ? `<div class="test-passage ko">${esc(q.extra)}</div>` : ''}
+    <p class="ko" style="font-size:22px;margin-top:16px">${esc(q.q)}</p>
+    <div class="options">${q.options.map((o,i) => `<button class="option" data-i="${i}">${esc(o)}</button>`).join('')}</div>
+    <div id="testFeedback"></div>
+    <div class="row" style="margin-top:16px"><button class="btn secondary" id="testQuit">ここで終了して${totalAnswered ? '途中結果' : '結果'}を見る</button></div>`;
+    if(q.field === 'リスニング'){
+      $('#testPlay').addEventListener('click', () => speak(q.extra, 0.92));
+      $('#testPlaySlow').addEventListener('click', () => speak(q.extra, 0.68));
     }
-    const q=D.levelTest[idx]; answered=false;
-    $('#testArea').innerHTML=`<p class="muted">${idx+1} / ${D.levelTest.length}問</p><div class="progress"><i style="width:${idx/D.levelTest.length*100}%"></i></div>
-    <p class="ko" style="font-size:24px;margin-top:18px">${esc(q.q)}</p>
-    <div class="options">${q.options.map((o,i)=>`<button class="option" data-i="${i}">${esc(o)}</button>`).join('')}</div><div id="testFeedback"></div>`;
-    $$('#testArea .option').forEach(btn=>btn.addEventListener('click',()=>{
-      if(answered)return; answered=true;
-      const ok=+btn.dataset.i===q.answer; if(ok)score++;
-      btn.classList.add(ok?'correct':'wrong');
-      $$('#testArea .option').forEach(b=>{if(+b.dataset.i===q.answer)b.classList.add('correct');});
-      $('#testFeedback').innerHTML=`<div class="feedback ${ok?'good':'bad'}">${ok?'正解です。':'正解を確認してください。'}<br><button class="btn" id="testNext">${idx+1>=D.levelTest.length?'結果を見る':'次の問題'}</button></div>`;
-      $('#testNext').addEventListener('click',()=>{idx++;render();});
+    $('#testQuit').addEventListener('click', () => showResult(true));
+    $$('#testArea .option').forEach(btn => btn.addEventListener('click', () => {
+      if(answered) return; answered = true;
+      const ok = +btn.dataset.i === q.answer;
+      totalAnswered++; if(ok){ totalOk++; stageOkCount++; }
+      fieldStats[q.field].total++; if(ok) fieldStats[q.field].ok++;
+      btn.classList.add(ok ? 'correct' : 'wrong');
+      $$('#testArea .option').forEach(b => { if(+b.dataset.i === q.answer) b.classList.add('correct'); b.disabled = true; });
+      const isLast = qIdx + 1 >= questions.length;
+      $('#testFeedback').innerHTML = `<div class="feedback ${ok ? 'good' : 'bad'}">
+        ${ok ? '正解です。' : `正解は「${esc(q.options[q.answer])}」です。`}
+        ${q.field === 'リスニング' ? `<br><span class="ko" style="font-size:16px">${esc(q.extra)}</span>` : ''}
+        ${q.explain ? `<br>${esc(q.explain)}` : ''}
+        <br><button class="btn" id="testNext">${isLast ? 'ステージ結果を見る' : '次の問題'}</button></div>`;
+      $('#testNext').addEventListener('click', () => {
+        if(!isLast){ qIdx++; renderQuestion(); }
+        else finishStage();
+      });
     }));
   };
-  render();
+
+  const finishStage = () => {
+    const st = stages[stageIdx];
+    const okCount = stageOkCount;
+    const pass = okCount >= TEST_PASS_SCORE;
+    stageResults.push({name:st.name, ok:okCount, total:questions.length, pass});
+    if(pass){
+      cleared = stageIdx + 1;
+      if(stageIdx + 1 >= stages.length){ showResult(false); return; }
+      area.innerHTML = `
+      ${stageChips()}
+      <div class="score">${okCount}<span class="small"> / ${questions.length}問</span></div>
+      <h2 style="margin-top:8px">${esc(st.name)}ステージ クリア</h2>
+      <p>次は${esc(stages[stageIdx + 1].name)}ステージ（${esc(stages[stageIdx + 1].topik)}）です。ここで終了して途中結果を見ることもできます。</p>
+      <div class="row"><button class="btn pink" id="testNextStage">${esc(stages[stageIdx + 1].name)}ステージへ</button>
+      <button class="btn secondary" id="testQuit2">ここで終了して結果を見る</button></div>`;
+      $('#testNextStage').addEventListener('click', () => startStage(stageIdx + 1));
+      $('#testQuit2').addEventListener('click', () => showResult(true));
+    } else {
+      showResult(false);
+    }
+  };
+
+  const showResult = provisional => {
+    finished = true;
+    const judge = judgeTestLevel(cleared);
+    const fieldRows = TEST_FIELDS.map(f => {
+      const s = fieldStats[f];
+      const rate = s.total ? Math.round(s.ok / s.total * 100) : null;
+      return {f, ...s, rate};
+    });
+    const answeredFields = fieldRows.filter(r => r.total > 0);
+    const weak = answeredFields.length ? [...answeredFields].sort((a,b) => a.rate - b.rate)[0] : null;
+    const order = [...answeredFields].sort((a,b) => a.rate - b.rate).map(r => TEST_FIELD_ADVICE[r.f]);
+    if(totalAnswered > 0){
+      state.testLevel = `${judge.label}（${judge.topik}）${provisional ? '・途中結果' : ''}`;
+      state.testDetail = {cleared, totalOk, totalAnswered, provisional,
+        fields:Object.fromEntries(fieldRows.map(r => [r.f, {ok:r.ok, total:r.total}])),
+        stages:stageResults, at:Date.now()};
+      state.lastLessonLevel = judge.lesson;
+      save();
+      addXp(provisional ? 10 : 30, provisional ? 'レベル判定（途中結果）' : 'レベル判定完了');
+    }
+    area.innerHTML = `
+    ${stageChips()}
+    <div class="score">${totalOk}<span class="small"> / ${totalAnswered}問正解</span></div>
+    <h2 style="margin-top:8px">現在地：${esc(judge.label)}${provisional ? '（途中結果）' : ''}</h2>
+    <p><strong>${esc(judge.topik)}</strong>です。TOPIK表記は学習の目安で、公式試験の級を保証するものではありません。</p>
+    ${stageResults.length ? `<p class="muted">${stageResults.map(r => `${esc(r.name)} ${r.ok}/${r.total}${r.pass ? ' クリア' : ''}`).join('　')}</p>` : ''}
+    <h3 style="margin-top:18px">分野別スコア</h3>
+    <div class="test-fields">
+      ${fieldRows.map(r => `<div class="test-field">
+        <span class="test-field-name">${esc(r.f)}</span>
+        <span class="progress test-field-bar"><i style="width:${r.rate ?? 0}%"></i></span>
+        <span class="test-field-rate">${r.total ? `${r.ok}/${r.total}（${r.rate}%）` : '未出題'}</span>
+      </div>`).join('')}
+    </div>
+    ${weak ? `<div class="feedback">苦手分野は<strong>${esc(weak.f)}</strong>（${weak.rate}%）です。おすすめ学習順：${order.map(esc).join(' → ')}</div>` : ''}
+    <p><strong>おすすめ学習順：</strong>${esc(judge.advice)}</p>
+    <p class="muted small">レッスンのレベルを「${esc(judge.lesson)}」に自動で合わせました。</p>
+    <div class="row"><button class="btn pink" data-nav="lesson">レッスンを始める</button>
+    <button class="btn secondary" id="testRetry">もう一度受ける</button></div>`;
+    $('#testRetry').addEventListener('click', viewTest);
+  };
+
+  showIntro();
 }
 
 function viewLetter(){
