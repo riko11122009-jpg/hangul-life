@@ -1227,9 +1227,9 @@ const OSHI_GROUPS = [
   {id:"illit", name:"ILLIT", alias:"아일릿", color:"#ffb7d5", members:[
       ["illit-yunah", "YUNAH", "윤아", "/oshi/illit-yunah.jpg", "/oshi/mini-illit-yunah.png"],
       ["illit-minju", "MINJU", "민주", "/oshi/illit-minju.jpg", "/oshi/mini-illit-minju.png"],
-      ["illit-moka", "MOKA", "모카", "/oshi/illit-moka.jpg", ""],
+      ["illit-moka", "MOKA", "모카", "/oshi/illit-moka.jpg", "/oshi/mini-illit-moka.png"],
       ["illit-wonhee", "WONHEE", "원희", "/oshi/illit-wonhee.jpg", "/oshi/mini-illit-wonhee.png"],
-      ["illit-iroha", "IROHA", "이로하", "/oshi/illit-iroha.jpg", ""]
+      ["illit-iroha", "IROHA", "이로하", "/oshi/illit-iroha.jpg", "/oshi/mini-illit-iroha.png"]
   ]},
   {id:"seventeen", name:"SEVENTEEN", alias:"svt 세븐틴", color:"#f7cac9", members:[
       ["seventeen-s-coups", "S.COUPS", "에스쿱스", "/oshi/seventeen-s-coups.jpg", "/oshi/mini-seventeen-s-coups.png"],
