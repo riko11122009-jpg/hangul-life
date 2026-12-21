@@ -537,3 +537,12 @@ input[type=file]{width:100%;padding:10px 0}
 }
 
 .mock-free-row{display:flex;gap:8px;margin-top:12px}.mock-free-input{flex:1;min-width:0;padding:12px 14px;border:1.5px solid var(--border,#e5e0f0);border-radius:999px;font-size:16px;background:var(--surface,#fff);color:inherit}
+
+/* Oshi notifications */
+.notify-inapp{display:flex;gap:12px;align-items:center;background:var(--surface,#fff);border:1.5px solid var(--border,#e5e0f0);border-radius:20px;padding:12px 14px;margin:14px 0;box-shadow:0 10px 28px rgba(90,60,160,.14)}
+.notify-inapp-icon{width:48px;height:48px;border-radius:50%;object-fit:cover;object-position:50% 18%;flex:none}
+.notify-inapp-body{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.notify-inapp-body span{color:var(--muted,#6b6480);font-size:14px}
+.notify-help{margin-top:12px}
+.notify-help summary{cursor:pointer;font-weight:700;font-size:14px}
+.notify-help ol{margin:8px 0;padding-left:20px}

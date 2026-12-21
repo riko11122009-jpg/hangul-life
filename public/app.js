@@ -10,8 +10,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -253,6 +253,178 @@ function missionForToday(){
   const seed = [...todayKey()].reduce((a,c)=>a+c.charCodeAt(0),0);
   return missions[seed % missions.length];
 }
+// ---- Oshi notifications (Web Push + in-app card fallback) ----
+function notifyMessagePool(){
+  const name = state.oshi?.name || 'ハングルうさぎ';
+  const presetId = state.oshi?.presetId || '';
+  const pool = [];
+  const flavor = (typeof OSHI_CHAT_FLAVOR !== 'undefined' && presetId) ? OSHI_CHAT_FLAVOR[presetId] : null;
+  if(flavor) pool.push(flavor[1]);
+  const kw = (typeof OSHI_KEYWORDS !== 'undefined' && presetId) ? OSHI_KEYWORDS.members?.[presetId] : null;
+  if(kw) for(const item of kw.slice(0, 3)) pool.push(item.ja);
+  pool.push(
+    `오늘도 한국어 공부했어? ${name}랑 같이 조금만 해보자!（今日も韓国語の勉強した？一緒に少しだけやってみよう）`,
+    `今日のレッスン、5分だけでも一緒にやろう。${name}が見てるよ`,
+    `밥 먹었어요? ご飯食べた？元気な日も疲れた日も、単語ひとつだけ覚えて寝よう`,
+    `오늘의 단어를 외워볼까? 今日の単語、覚えてみる？推し会話で使えるよ`,
+    `発音チェック、今日は1文だけ声に出してみて。${name}に聞かせるつもりで`,
+    `수고했어요! 今日もおつかれさま。寝る前にネイティブ表現をひとつだけ見ていこう`,
+    `連続学習、途切れさせたくないよね。今日のミッションを一緒に終わらせよう`,
+    `안녕! 元気？掲示板で同じ推しの人と韓国語で話してみるのも楽しいよ`
+  );
+  return [...new Set(pool.filter(Boolean))].slice(0, 24);
+}
+function notifyCardHtml(){
+  const n = state.notify;
+  const visual = resolveOshiVisual(state.oshi);
+  const icon = visual.image || '/oshi/mini-mascot.png';
+  const name = state.oshi?.name || 'ハングルうさぎ';
+  const today = todayKey();
+  const showInApp = n.enabled && n.lastCardDay !== today;
+  const pool = notifyMessagePool();
+  const msg = pool[Math.floor(Date.parse(today) / 86400000) % pool.length];
+  return `
+  ${showInApp ? `<section class="notify-inapp" id="notifyInApp" role="status">
+    <img src="${esc(icon)}" alt="" class="notify-inapp-icon">
+    <div class="notify-inapp-body"><strong>${esc(name)}からメッセージ</strong><span>${esc(msg)}</span></div>
+    <button class="board-intro-close" id="notifyInAppClose" aria-label="閉じる">×</button>
+  </section>` : ''}
+  <section class="card notify-card" id="notifyCard">
+    <div class="eyebrow">Notification ・ 알림</div>
+    <h2 style="margin:4px 0">${esc(name)}から通知を受け取る</h2>
+    <p class="muted" style="margin:0">登録した推しの写真と名前で、学習リマインドが届きます。通知文は推しらしい口調で、毎日少しずつ変わります。※ファンメイドの練習用メッセージです。</p>
+    <div class="grid" style="margin-top:14px">
+      <label class="field">通知
+        <select id="notifyEnabled">
+          <option value="off" ${!n.enabled ? 'selected' : ''}>OFF</option>
+          <option value="on" ${n.enabled ? 'selected' : ''}>ON</option>
+        </select></label>
+      <label class="field">時間帯
+        <select id="notifyTime">
+          <option value="morning" ${n.time === 'morning' ? 'selected' : ''}>朝（6〜11時ごろ）</option>
+          <option value="noon" ${n.time === 'noon' ? 'selected' : ''}>昼（11〜16時ごろ）</option>
+          <option value="night" ${n.time === 'night' ? 'selected' : ''}>夜（16〜24時ごろ）</option>
+        </select></label>
+      <label class="field">頻度
+        <select id="notifyFreq">
+          <option value="daily" ${n.freq === 'daily' ? 'selected' : ''}>毎日</option>
+          <option value="weekdays" ${n.freq === 'weekdays' ? 'selected' : ''}>平日のみ</option>
+          <option value="every3" ${n.freq === 'every3' ? 'selected' : ''}>3日に1回</option>
+        </select></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn pink" id="notifySave">通知設定を保存</button>
+      <button class="btn secondary" id="notifyTest">テスト通知</button>
+    </div>
+    <p class="muted small" id="notifyStatus" style="margin:10px 0 0"></p>
+    <details class="notify-help">
+      <summary>iPhoneで通知を受け取るには（ホーム画面への追加が必要です）</summary>
+      <p class="muted small">iPhoneでは、ブラウザで開いているだけだとプッシュ通知は届きません。ホーム画面に追加したアプリから開いたときだけ通知が使えます。</p>
+      <ol class="muted small">
+        <li>Safariでこのサイトを開く</li>
+        <li>下の共有ボタン（四角に上向き矢印）をタップ</li>
+        <li>「ホーム画面に追加」を選んで「追加」</li>
+        <li>ホーム画面のHANGUL LIFEアイコンから開き、ここで通知をONにする</li>
+      </ol>
+      <p class="muted small">ホーム画面に追加しなくても、通知をONにしておくと、サイトを開いたときに推しからのメッセージカードが表示されます。</p>
+    </details>
+  </section>`;
+}
+function urlBase64ToUint8Array(base64String){
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+async function subscribePush(){
+  const status = $('#notifyStatus');
+  const say = t => { if(status) status.textContent = t; };
+  if(!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)){
+    say('この環境ではプッシュ通知が使えません。サイトを開いたときのメッセージカードでお知らせします。iPhoneの方は上の手順でホーム画面に追加してください。');
+    return false;
+  }
+  const permission = await Notification.requestPermission();
+  if(permission !== 'granted'){
+    say('通知が許可されませんでした。サイトを開いたときのメッセージカードでお知らせします。');
+    return false;
+  }
+  const config = await fetch('/api/push/config').then(r => r.json()).catch(() => null);
+  if(!config?.enabled || !config.publicKey){
+    say('プッシュ通知はまだ準備中です。サイトを開いたときのメッセージカードでお知らせします。');
+    return false;
+  }
+  const registration = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+  if(!subscription){
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(config.publicKey)
+    });
+  }
+  const visual = resolveOshiVisual(state.oshi);
+  const r = await fetch('/api/push/subscribe', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      visitorId: localStorage.getItem('hangul-life-visitor-id') || '',
+      subscription: subscription.toJSON(),
+      oshi: state.oshi ? {name: state.oshi.name, presetId: state.oshi.presetId || '', group: state.oshi.group || ''} : null,
+      icon: visual.image && visual.image.startsWith('/oshi/') ? visual.image : '/oshi/mini-mascot.png',
+      messages: notifyMessagePool(),
+      settings: {time: state.notify.time, freq: state.notify.freq}
+    })
+  });
+  if(!r.ok) throw new Error('subscribe_failed');
+  say('通知をONにしました。推しから届くのを待っていてね。');
+  return true;
+}
+async function unsubscribePush(){
+  try{
+    if('serviceWorker' in navigator){
+      const registration = await navigator.serviceWorker.getRegistration('/sw.js');
+      const subscription = await registration?.pushManager.getSubscription();
+      if(subscription){
+        await fetch('/api/push/unsubscribe', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({endpoint: subscription.endpoint})}).catch(() => {});
+        await subscription.unsubscribe().catch(() => {});
+      }
+    }
+  }catch{}
+}
+function bindNotifyCard(){
+  $('#notifyInAppClose')?.addEventListener('click', () => {
+    state.notify.lastCardDay = todayKey(); save();
+    $('#notifyInApp')?.remove();
+  });
+  $('#notifySave')?.addEventListener('click', async () => {
+    state.notify.enabled = $('#notifyEnabled').value === 'on';
+    state.notify.time = $('#notifyTime').value;
+    state.notify.freq = $('#notifyFreq').value;
+    save();
+    const status = $('#notifyStatus');
+    if(state.notify.enabled){
+      try{ await subscribePush(); }
+      catch{ if(status) status.textContent = 'プッシュ通知の登録に失敗しました。サイトを開いたときのメッセージカードでお知らせします。'; }
+    } else {
+      await unsubscribePush();
+      if(status) status.textContent = '通知をOFFにしました。';
+    }
+    toast('通知設定を保存しました');
+  });
+  $('#notifyTest')?.addEventListener('click', async () => {
+    const name = state.oshi?.name || 'ハングルうさぎ';
+    const pool = notifyMessagePool();
+    const msg = pool[Math.floor(Math.random() * pool.length)];
+    const visual = resolveOshiVisual(state.oshi);
+    try{
+      if('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator){
+        const registration = await navigator.serviceWorker.register('/sw.js');
+        await registration.showNotification(`${name}からメッセージ`, {body: msg, icon: visual.image || '/oshi/mini-mascot.png', tag: 'hangul-life-test'});
+        return;
+      }
+    }catch{}
+    toast(`${name}: ${msg}`);
+  });
+}
 function viewHome(){
   const learnedCount = Object.keys(state.learned).length;
   const pct = Math.min(100, Math.round(learnedCount / D.words.length * 100));
@@ -294,6 +466,8 @@ function viewHome(){
   </section>
 
   ${oshiHomeCardHtml()}
+
+  ${notifyCardHtml()}
 
   <h2>今日の学習</h2>
   <div class="grid">
@@ -348,6 +522,7 @@ function viewHome(){
     const el = $('#boardBannerPreview');
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   });
+  bindNotifyCard();
   $('#missionDone')?.addEventListener('click', () => {
     state.missionDay = todayKey(); state.missionDone = true; addXp(20,'ミッション完了'); viewHome();
   });
@@ -4475,3 +4650,21 @@ function viewBoardSetup(isEdit){
 
 renderTop();
 nav('home');
+
+// Anonymous site-visitor ping (once per day per device) so the site
+// owner can see how many people use HANGUL LIFE. The ID is a random
+// value kept only in this device's localStorage; no personal data.
+(function pingVisit(){
+  try{
+    const day = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+    if(localStorage.getItem('hangul-life-visit-day') === day) return;
+    let visitorId = localStorage.getItem('hangul-life-visitor-id') || '';
+    if(!/^[A-Za-z0-9-]{16,64}$/.test(visitorId)){
+      visitorId = (crypto.randomUUID ? crypto.randomUUID() : 'v' + Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2));
+      localStorage.setItem('hangul-life-visitor-id', visitorId);
+    }
+    fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({visitorId}), keepalive:true})
+      .then(r => { if(r.ok) localStorage.setItem('hangul-life-visit-day', day); })
+      .catch(() => {});
+  }catch{}
+})();
