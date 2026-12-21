@@ -258,14 +258,115 @@ async function handleTranscribe(req, res) {
 }
 
 // ---- Board (mini timeline) + translation proxy ----
-// Posts live in server memory only: they disappear on redeploy/restart,
-// which the board screen states openly. No accounts, no personal data.
-const BOARD_GROUPS = ['bts','twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','seventeen','stray-kids','enhypen','tomorrow-x-together','ateez','zerobaseone','riize'];
+// Persistence: Cloudflare D1 (free plan: 100k rows written/day, far above
+// Workers KV's 1k writes/day) via its REST API, so posts survive
+// redeploys/restarts. Each post/reply/profile is its own row (JSON in
+// `data`), so a save only upserts the changed entity. Writes are debounced
+// and retried with backoff; a storage failure never fails the post itself.
+// Required env (set on Render): CLOUDFLARE_ACCOUNT_ID,
+// CLOUDFLARE_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN (token needs only the
+// "Account > D1 > Edit" permission). Without them the board falls back to
+// the old in-memory behaviour and logs that fact.
+const BOARD_GROUPS = ['bts','twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit','seventeen','stray-kids','enhypen','tomorrow-x-together','ateez','zerobaseone','riize'];
 const BOARD_MAX_POSTS = 500;
 const BOARD_MAX_REPLIES = 200;
 const boardPosts = [];
 let boardSeq = 0;
 const boardProfiles = new Map(); // authorId -> profile snapshot
+
+const D1_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
+const D1_DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || '';
+const D1_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
+// Overridable only for local mock tests; production uses the real API.
+const D1_API_BASE = (process.env.BOARD_D1_API_BASE || 'https://api.cloudflare.com/client/v4').replace(/\/$/, '');
+const boardPersistEnabled = Boolean(D1_ACCOUNT_ID && D1_DATABASE_ID && D1_API_TOKEN);
+let boardLoaded = false;
+let boardMutatedBeforeLoad = false;
+
+async function d1Query(sql, params = []){
+  const r = await fetch(`${D1_API_BASE}/accounts/${D1_ACCOUNT_ID}/d1/database/${D1_DATABASE_ID}/query`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(10_000),
+    headers: { 'Authorization': `Bearer ${D1_API_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sql, params })
+  });
+  const data = await r.json().catch(() => null);
+  if(!r.ok || !data?.success){
+    const msg = data?.errors?.map(e => e.message).join('; ') || `HTTP ${r.status}`;
+    throw new Error(`D1 query failed: ${msg}`);
+  }
+  return data.result?.[0]?.results || [];
+}
+
+// Debounced, coalescing write queue: latest state per entity wins, failures
+// keep the pending writes and retry with backoff (5s -> 60s).
+const boardPendingWrites = new Map(); // key -> {sql, params}
+let boardFlushTimer = null;
+let boardFlushing = false;
+let boardRetryDelay = 5_000;
+function boardQueueWrite(key, sql, params){
+  if(!boardPersistEnabled) return;
+  if(!boardLoaded) boardMutatedBeforeLoad = true;
+  boardPendingWrites.set(key, { sql, params });
+  boardScheduleFlush(1_200);
+}
+function boardScheduleFlush(delay){
+  if(boardFlushTimer || boardFlushing) return;
+  boardFlushTimer = setTimeout(() => { boardFlushTimer = null; boardFlushWrites(); }, delay);
+  boardFlushTimer.unref?.();
+}
+async function boardFlushWrites(){
+  if(boardFlushing || !boardPendingWrites.size) return;
+  boardFlushing = true;
+  const entries = [...boardPendingWrites.entries()];
+  boardPendingWrites.clear();
+  let failedAt = -1;
+  for(let i = 0; i < entries.length; i++){
+    try{ await d1Query(entries[i][1].sql, entries[i][1].params); }
+    catch(e){
+      failedAt = i;
+      console.error('[board] persist failed, will retry:', e.message);
+      break;
+    }
+  }
+  boardFlushing = false;
+  if(failedAt >= 0){
+    // Re-queue the failed and remaining writes unless a newer write for the
+    // same entity already superseded them while flushing.
+    for(const [key, write] of entries.slice(failedAt)){
+      if(!boardPendingWrites.has(key)) boardPendingWrites.set(key, write);
+    }
+    boardScheduleFlush(boardRetryDelay);
+    boardRetryDelay = Math.min(boardRetryDelay * 2, 60_000);
+  } else {
+    boardRetryDelay = 5_000;
+    if(boardPendingWrites.size) boardScheduleFlush(300);
+  }
+}
+function boardSerializePost(p, parentId = ''){
+  const { replies, likes, ...rest } = p;
+  return JSON.stringify({ ...rest, parentId, likes: [...likes] });
+}
+function boardPersistPost(p, parentId = ''){
+  boardQueueWrite('post:' + p.id,
+    'INSERT INTO board_posts (id, parent_id, created_at, data) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id, created_at=excluded.created_at, data=excluded.data',
+    [p.id, parentId, p.createdAt, boardSerializePost(p, parentId)]);
+  boardQueueWrite('meta:seq',
+    "INSERT INTO board_meta (k, v) VALUES ('seq', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+    [String(boardSeq)]);
+}
+function boardDeletePostRow(id){
+  boardQueueWrite('post:' + id, 'DELETE FROM board_posts WHERE id = ?', [id]);
+}
+function boardPersistProfile(profile){
+  boardQueueWrite('profile:' + profile.authorId,
+    'INSERT INTO board_profiles (author_id, updated_at, data) VALUES (?, ?, ?) ON CONFLICT(author_id) DO UPDATE SET updated_at=excluded.updated_at, data=excluded.data',
+    [profile.authorId, profile.updatedAt, JSON.stringify(profile)]);
+}
+function boardDeleteProfileRow(authorId){
+  boardQueueWrite('profile:' + authorId, 'DELETE FROM board_profiles WHERE author_id = ?', [authorId]);
+}
+
 function boardCleanProfile(body, meta){
   const num = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
   let icon = String(body.icon || '');
@@ -286,14 +387,19 @@ function boardSaveProfile(body, meta){
   if(!meta.clientId) return null;
   const profile = boardCleanProfile(body, meta);
   boardProfiles.set(meta.clientId, profile);
-  if(boardProfiles.size > 2000) boardProfiles.delete(boardProfiles.keys().next().value);
+  boardPersistProfile(profile);
+  if(boardProfiles.size > 2000){
+    const evicted = boardProfiles.keys().next().value;
+    boardProfiles.delete(evicted);
+    boardDeleteProfileRow(evicted);
+  }
   return profile;
 }
 
 const boardRate = new Map(); // ip+client -> [timestamps]
 const translateCache = new Map();
 
-function boardSeed(){
+function boardSeed(persist = false){
   const now = Date.now();
   const seeds = [
     {name:'ハングルうさぎ', groupId:'', groupName:'', oshiName:'', icon:'/oshi/mini-mascot.png',
@@ -307,10 +413,90 @@ function boardSeed(){
      createdAt: now - 1000*60*60*3}
   ];
   for(const s of seeds){
-    boardPosts.push({id:'seed'+(++boardSeq), ...s, authorId:'mascot', mini:'/oshi/mini-mascot.png', xp:0, level:1, streak:0, likes:new Set(), replies:[]});
+    const post = {id:'seed'+(++boardSeq), ...s, authorId:'mascot', mini:'/oshi/mini-mascot.png', xp:0, level:1, streak:0, likes:new Set(), replies:[]};
+    boardPosts.push(post);
+    if(persist) boardPersistPost(post);
   }
 }
-boardSeed();
+
+async function boardLoadFromD1(){
+  await d1Query('CREATE TABLE IF NOT EXISTS board_posts (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, data TEXT NOT NULL)');
+  await d1Query('CREATE TABLE IF NOT EXISTS board_profiles (author_id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL)');
+  await d1Query('CREATE TABLE IF NOT EXISTS board_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  const postRows = await d1Query('SELECT data FROM board_posts ORDER BY created_at ASC');
+  const profileRows = await d1Query('SELECT data FROM board_profiles ORDER BY updated_at ASC');
+  const metaRows = await d1Query("SELECT v FROM board_meta WHERE k = 'seq'");
+  const loadedPosts = [];
+  const byId = new Map();
+  const replies = [];
+  for(const row of postRows){
+    try{
+      const raw = JSON.parse(row.data);
+      const post = { ...raw, likes: new Set(raw.likes || []), replies: [] };
+      const parentId = raw.parentId || '';
+      delete post.parentId;
+      byId.set(post.id, post);
+      if(parentId) replies.push([parentId, post]); else loadedPosts.push(post);
+    }catch{ /* skip a corrupt row rather than losing the whole board */ }
+  }
+  for(const [parentId, reply] of replies){
+    const parent = byId.get(parentId);
+    if(parent) parent.replies.push(reply);
+  }
+  for(const post of loadedPosts) post.replies.sort((a, b) => a.createdAt - b.createdAt);
+  const loadedProfiles = [];
+  for(const row of profileRows){
+    try{ loadedProfiles.push(JSON.parse(row.data)); }catch{ /* skip corrupt row */ }
+  }
+  boardSeq = Math.max(boardSeq, Number(metaRows[0]?.v) || 0);
+  if(!boardMutatedBeforeLoad){
+    boardPosts.length = 0;
+    boardPosts.push(...loadedPosts.slice(-BOARD_MAX_POSTS));
+    boardProfiles.clear();
+    for(const profile of loadedProfiles.slice(-2000)) boardProfiles.set(profile.authorId, profile);
+  } else {
+    // Posts arrived while the first load was failing/pending: merge the
+    // stored board in instead of overwriting either side.
+    const localIds = new Set(boardPosts.map(p => p.id));
+    for(const post of loadedPosts) if(!localIds.has(post.id)) boardPosts.push(post);
+    boardPosts.sort((a, b) => a.createdAt - b.createdAt);
+    while(boardPosts.length > BOARD_MAX_POSTS) boardPosts.shift();
+    for(const profile of loadedProfiles){
+      if(!boardProfiles.has(profile.authorId)) boardProfiles.set(profile.authorId, profile);
+    }
+  }
+  boardLoaded = true;
+  if(!boardPosts.length){
+    boardSeed(true);
+  }
+  console.log(`[board] loaded from D1: ${boardPosts.length} posts, ${boardProfiles.size} profiles`);
+}
+
+// Board requests wait for the first load attempt so a restart never serves
+// an empty board that then gets overwritten. A failed load falls back to
+// memory (seeded) and retries in the background; saves keep queueing.
+const boardReady = (async () => {
+  if(!boardPersistEnabled){
+    console.log('[board] D1 env vars not set (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN): board is in-memory only and posts will disappear on restart.');
+    boardSeed();
+    boardLoaded = true;
+    return;
+  }
+  try{
+    await boardLoadFromD1();
+  }catch(e){
+    console.error('[board] initial D1 load failed, serving from memory and retrying:', e.message);
+    if(!boardPosts.length) boardSeed();
+    const retry = async () => {
+      try{ await boardLoadFromD1(); }
+      catch(err){
+        console.error('[board] D1 load retry failed:', err.message);
+        setTimeout(retry, 30_000).unref?.();
+      }
+    };
+    setTimeout(retry, 30_000).unref?.();
+  }
+})();
 
 const NG_WORDS = ['死ね','殺す','きもい','キモい','うざい','バカ','アホ','クズ','ゴミ','消えろ','씨발','병신','죽어','꺼져','fuck','shit','bitch'];
 const PERSONAL_PATTERNS = [
@@ -370,6 +556,7 @@ function boardCleanMeta(body){
   return {name, groupId, groupName, oshiName, icon, clientId};
 }
 async function handleBoard(req, res, url){
+  await boardReady;
   const clientId = String(url.searchParams.get('clientId') || '').slice(0, 64);
   if(req.method === 'GET' && url.pathname === '/api/board'){
     const group = url.searchParams.get('group') || '';
@@ -406,7 +593,12 @@ async function handleBoard(req, res, url){
       text:v.text, createdAt:Date.now(), likes:new Set(), replies:[]};
     delete post.clientId;
     boardPosts.push(post);
-    while(boardPosts.length > BOARD_MAX_POSTS) boardPosts.shift();
+    boardPersistPost(post);
+    while(boardPosts.length > BOARD_MAX_POSTS){
+      const removed = boardPosts.shift();
+      boardDeletePostRow(removed.id);
+      for(const r of removed.replies) boardDeletePostRow(r.id);
+    }
     return sendJson(res, 201, {post: boardPublicPost(post, meta.clientId)});
   }
   const m = url.pathname.match(/^\/api\/board\/([A-Za-z0-9-]+)\/(reply|like)$/);
@@ -418,6 +610,7 @@ async function handleBoard(req, res, url){
     if(m[2] === 'like'){
       if(!meta.clientId) return sendJson(res, 400, {error:'no_client', message:'いいねできませんでした。'});
       if(post.likes.has(meta.clientId)) post.likes.delete(meta.clientId); else post.likes.add(meta.clientId);
+      boardPersistPost(post);
       return sendJson(res, 200, {likes:post.likes.size, liked:post.likes.has(meta.clientId)});
     }
     const v = boardValidateText(body.text);
@@ -432,6 +625,7 @@ async function handleBoard(req, res, url){
       text:v.text, createdAt:Date.now(), likes:new Set(), replies:[]};
     delete reply.clientId;
     post.replies.push(reply);
+    boardPersistPost(reply, post.id);
     return sendJson(res, 201, {post: boardPublicPost(post, meta.clientId)});
   }
   return sendJson(res, 405, {error:'method_not_allowed'});
