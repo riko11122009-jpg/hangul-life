@@ -1217,7 +1217,7 @@ function viewSpeak(){
   // 上級文はネイティブ速度寄りで聞く（ゆっくりでも他レベルより速い）
   const practiceRate = normal => {
     const p = D.practice[+$('#practiceSelect').value || 0];
-    return p && p.level === '上級' ? (normal ? 1.12 : .8) : (normal ? .95 : .68);
+    return p && p.level === '上級' ? (normal ? 1.28 : .95) : (normal ? .95 : .68);
   };
   $('#playSlow').addEventListener('click',()=>{rate=practiceRate(false);speak($('#practiceKo').textContent,rate);});
   $('#playNormal').addEventListener('click',()=>{rate=practiceRate(true);speak($('#practiceKo').textContent,rate);});
@@ -2561,7 +2561,7 @@ function buildLesson(level, opts = {}){
     '初級': {cats:['日常','食べ物','旅行','推し活・K-POP','挨拶・基本'], grammar:['初級（TOPIK1-2）','入門'], native:[0,36], practice:['初級','入門']},
     '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','推し活・K-POP','挨拶・基本'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,60], practice:['中級','初級']},
     // 上級は中級以下を混ぜない: 語彙・文法・発音文ともTOPIK5-6帯のみ
-    '上級': {cats:['上級表現','学校・仕事'], grammar:['上級（TOPIK5-6）'], native:[36,60], practice:['上級'], hardFirst:true},
+    '上級': {cats:['上級表現'], grammar:['上級（TOPIK5-6）'], native:[36,60], practice:['上級'], hardFirst:true},
     'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,60], practice:null}
   }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,60], practice:null};
   // 学習順序を意識した並び（カテゴリ順→データ順）。新出はこの順に前から取る。
@@ -2616,22 +2616,25 @@ function buildLesson(level, opts = {}){
     return shuffle(out);
   };
   const sameCat = w => wordPool.filter(x=>x.cat===w.cat);
+  // 上級単語は意味が紛らわしい近義語（near）をダミーの最優先にする
+  const nearWords = w => (w.near || []).map(ko => D.words.find(x=>x.ko===ko)).filter(Boolean);
+  const nearNative = n => (n.near || []).map(expr => D.native.find(x=>x.expr===expr)).filter(Boolean);
   const introStep = (kind,item,isNew) => ({type:isNew?'intro':'remind', scored:false, isNew:!!isNew, kind, item, itemId:lessonItemId(kind,item),
     label:isNew ? (kind==='word'?'新しい単語':kind==='grammar'?'新しい文法':'新しい表現') : '思い出そう',
     prompt:isNew ? 'まず意味を覚えよう' : '久しぶりの言葉です。意味を思い出してね',
     sub:kind==='word' ? item.cat : kind==='grammar' ? item.level : 'ネイティブ表現'});
   const wordQ = (w, reverse) => reverse
     ? {type:'word', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'単語クイズ', prompt:`「${w.ja}」は韓国語で？`, sub:w.cat, ko:w.ko, ja:w.ja,
-       options:choices(w.ko, sameCat(w).map(x=>x.ko), wordPool.map(x=>x.ko)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`}
+       options:choices(w.ko, [...nearWords(w).map(x=>x.ko), ...sameCat(w).map(x=>x.ko)], wordPool.map(x=>x.ko)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`}
     : {type:'word', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'単語クイズ', prompt:'この単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja, kana:w.kana,
-       options:choices(w.ja, sameCat(w).map(x=>x.ja), wordPool.map(x=>x.ja)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`};
+       options:choices(w.ja, [...nearWords(w).map(x=>x.ja), ...sameCat(w).map(x=>x.ja)], wordPool.map(x=>x.ja)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`};
   const listenQ = w => ({type:'listen', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'聞いて選ぶ', prompt:'聞こえた単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja,
-    options:choices(w.ja, sameCat(w).map(x=>x.ja), wordPool.map(x=>x.ja)), explain:`聞こえたのは ${w.ko}（${w.kana}）＝ ${w.ja} でした。`});
+    options:choices(w.ja, [...nearWords(w).map(x=>x.ja), ...sameCat(w).map(x=>x.ja)], wordPool.map(x=>x.ja)), explain:`聞こえたのは ${w.ko}（${w.kana}）＝ ${w.ja} でした。`});
   const grammarQ = g => ({type:'grammar', scored:true, kind:'grammar', item:g, itemId:lessonItemId('grammar',g), label:'文法クイズ', prompt:'空欄に入るのは？', sub:g.level, ko:g.quiz, ja:g.meaning,
     options:shuffle(g.options.map((text,i)=>({text, ok:i===g.answer}))),
     explain:`${g.pattern}（${g.meaning}）：${g.rule}。例：${g.ex1}（${g.ex1Ja}）`});
   const nativeQ = n => ({type:'native', scored:true, kind:'native', item:n, itemId:lessonItemId('native',n), label:'ネイティブ表現クイズ', prompt:'この表現の意味は？', sub:'使う場面に注意', ko:n.expr, ja:n.meaning, kana:n.kana,
-    options:choices(n.meaning, nativePool.map(x=>x.meaning)),
+    options:choices(n.meaning, [...nearNative(n).map(x=>x.meaning), ...nativePool.map(x=>x.meaning)]),
     explain:`${n.expr}（${n.kana}）＝ ${n.meaning}。${n.nuance} 注意：${n.caution}`});
   const otherQ = x => x.kind==='grammar' ? grammarQ(x.item) : nativeQ(x.item);
   const writeQ = w => ({type:'write', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書きレッスン', prompt:'指でなぞって書いてください', sub:w.cat, ko:w.ko, ja:w.ja});
@@ -3327,15 +3330,15 @@ function viewLesson(){
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'listen'){
       body = `<p class="muted">音声を聞いて、意味を選んでください。</p>
-        <div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="0.8">ゆっくり聞く</button>
-        <button class="btn big-btn" data-speak="${esc(q.ko)}">普通に聞く</button></div>
+        <div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'0.95':'0.8'}">ゆっくり聞く</button>
+        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'1.28':'0.92'}">普通に聞く</button></div>
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'grammar'){
       body = `<p class="ko lesson-target">${esc(q.ko)}</p>
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'dictation'){
-      body = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="0.68">ゆっくり聞く</button>
-        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="0.95">普通に聞く</button></div>
+      body = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'0.95':'0.68'}">ゆっくり聞く</button>
+        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'1.28':'0.95'}">普通に聞く</button></div>
         <label class="field">聞き取った韓国語<textarea id="lessonDictInput" placeholder="ここに韓国語で入力"></textarea></label>
         <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
     }else if(q.type === 'write'){
@@ -3345,8 +3348,8 @@ function viewLesson(){
     }else if(q.type === 'speak'){
       const seg = segmentedReading(q.target);
       body = `<p class="ko lesson-target">${esc(q.target)}</p><p class="muted">${esc(q.ja)}</p>
-        <div class="row"><button class="speak-btn" data-speak="${esc(q.target)}" data-rate="0.68">ゆっくり聞く</button>
-        <button class="speak-btn" data-speak="${esc(q.target)}" data-rate="0.95">お手本を聞く</button>
+        <div class="row"><button class="speak-btn" data-speak="${esc(q.target)}" data-rate="${level==='上級'?'0.95':'0.68'}">ゆっくり聞く</button>
+        <button class="speak-btn" data-speak="${esc(q.target)}" data-rate="${level==='上級'?'1.28':'0.95'}">お手本を聞く</button>
         <span class="chip active">合格ライン ${LESSON_SPEAK_PASS_SCORE}点</span></div>
         <p class="small muted" style="margin:14px 0 6px">単語ごとに聞いて練習できます（タップでゆっくり再生）</p>
         <div class="speak-words">${seg.words.map(w=>`<button type="button" class="speak-word" data-speak="${esc(w)}" data-rate="0.68">${esc(w)}</button>`).join('')}</div>
@@ -3551,7 +3554,9 @@ function viewWords(){
     // ダミーは同じカテゴリ（同じレベル帯）から優先して出す
     const sameCat=D.words.filter(w=>w.cat===answer.cat&&w.ko!==answer.ko);
     const rest=D.words.filter(w=>w.cat!==answer.cat&&w.ko!==answer.ko);
-    const options=shuffle([answer,...sample(sameCat,3),...sample(rest,3)].slice(0,4));
+    // 上級表現は近義語（near）をダミーに優先して紛らわしくする
+    const near=(answer.near||[]).map(ko=>D.words.find(w=>w.ko===ko)).filter(Boolean);
+    const options=shuffle([answer,...near,...sample(sameCat.filter(w=>!near.includes(w)),3),...sample(rest,3)].slice(0,4));
     $('#wordQuiz').innerHTML=`<p class="muted">この単語の意味はどれですか。</p><p class="ko" style="font-size:36px">${esc(answer.ko)} <button class="speak-btn" data-speak="${esc(answer.ko)}">聞く</button></p>
     <div class="options">${options.map(o=>`<button class="option" data-ko="${esc(o.ko)}">${esc(o.ja)}</button>`).join('')}</div><div id="wqFeedback"></div>`;
     $$('#wordQuiz .option').forEach(btn=>btn.addEventListener('click',()=>{
@@ -3661,8 +3666,8 @@ function viewListen(){
     <div id="dictResult"></div>
   </section>`;
   // 上級の書き取りは速い聞き取りにする
-  $('#dictSlow').addEventListener('click',()=>speak(current.ko,current.level==='上級'?.8:.68));
-  $('#dictNormal').addEventListener('click',()=>speak(current.ko,current.level==='上級'?1.12:.95));
+  $('#dictSlow').addEventListener('click',()=>speak(current.ko,current.level==='上級'?.95:.68));
+  $('#dictNormal').addEventListener('click',()=>speak(current.ko,current.level==='上級'?1.28:.95));
   $('#dictCheck').addEventListener('click',()=>{
     const input=$('#dictInput').value;
     const {score,marks}=scoreSpeech(current.ko,input);
@@ -3766,8 +3771,8 @@ function viewTest(){
     if(q.field === 'リスニング'){
       // 上級ステージのリスニングはネイティブ速度寄り
       const hard = st.id === 'advanced';
-      $('#testPlay').addEventListener('click', () => speak(q.extra, hard ? 1.12 : 0.92));
-      $('#testPlaySlow').addEventListener('click', () => speak(q.extra, hard ? 0.8 : 0.68));
+      $('#testPlay').addEventListener('click', () => speak(q.extra, hard ? 1.28 : 0.92));
+      $('#testPlaySlow').addEventListener('click', () => speak(q.extra, hard ? 0.95 : 0.68));
     }
     $('#testQuit').addEventListener('click', () => showResult(true));
     $$('#testArea .option').forEach(btn => btn.addEventListener('click', () => {
