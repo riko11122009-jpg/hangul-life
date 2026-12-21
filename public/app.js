@@ -153,16 +153,17 @@ function ttsChunks(text){
 
 // ---- 読み上げ音声パターン（女性2・男性2） ----
 // Main path stays the <audio> TTS stream (the only path the iOS
-// silent switch never mutes); the four voices are made by pitch
-// shifting that stream (preservesPitch off + playbackRate factor),
-// so slow playback stays slow relative to each voice. The device
+// silent switch never mutes). The four voices are pitch-shifted on
+// the server (/api/tts?v=...) because iOS Safari ignores
+// preservesPitch=false, so client-side pitch shifting never changed
+// the voice on a real iPhone. The device
 // Korean speechSynthesis voices are used in the fallback path,
 // picked by name heuristics plus a pitch offset per pattern.
 const VOICE_PRESETS = [
-  {id:'female1', label:'女性1・標準', desc:'いつもの聞き取りやすい声', pitch:1.0, synthPitch:1.0, gender:'female'},
-  {id:'female2', label:'女性2・明るい', desc:'高めで元気な声', pitch:1.18, synthPitch:1.3, gender:'female'},
-  {id:'male1', label:'男性1・やさしい', desc:'低めで落ち着いた声', pitch:0.84, synthPitch:0.75, gender:'male'},
-  {id:'male2', label:'男性2・深い', desc:'ぐっと低くて渋い声', pitch:0.70, synthPitch:0.55, gender:'male'},
+  {id:'female1', label:'女性1・標準', desc:'聞き取りやすい声', pitch:1.22, synthPitch:1.25, gender:'female'},
+  {id:'female2', label:'女性2・明るい', desc:'高めで元気な声', pitch:1.42, synthPitch:1.45, gender:'female'},
+  {id:'male1', label:'男性1・やさしい', desc:'低めで落ち着いた声', pitch:0.82, synthPitch:0.7, gender:'male'},
+  {id:'male2', label:'男性2・深い', desc:'ぐっと低くて渋い声', pitch:0.66, synthPitch:0.5, gender:'male'},
 ];
 const VOICE_SAMPLE = '안녕하세요. 오늘도 같이 한국어 공부해요.';
 function voicePreset(id){
@@ -258,11 +259,12 @@ function speak(text, rate=0.92, voiceId){
   // Existing callers pass speechSynthesis rates (0.68 slow / 0.92
   // normal); map them onto playbackRate so slow stays slow.
   const preset = voicePreset(voiceId);
-  el.playbackRate = Math.min(1.8, Math.max(0.4, (rate / 0.92) * preset.pitch));
-  const keepPitch = preset.pitch === 1;
-  try{ el.preservesPitch = keepPitch; }catch{}
-  try{ el.webkitPreservesPitch = keepPitch; }catch{}
-  try{ el.mozPreservesPitch = keepPitch; }catch{}
+  // Voice pitch is baked into the server audio; playbackRate only
+  // controls speed here (slow playback), pitch preserved.
+  el.playbackRate = Math.min(1.8, Math.max(0.4, rate / 0.92));
+  try{ el.preservesPitch = true; }catch{}
+  try{ el.webkitPreservesPitch = true; }catch{}
+  try{ el.mozPreservesPitch = true; }catch{}
   let idx = 0;
   let started = false;
   const playNext = () => {
@@ -271,7 +273,7 @@ function speak(text, rate=0.92, voiceId){
     const q = encodeURIComponent(chunks[idx++]);
     // Same-origin proxy: Google returns 404 to requests carrying this
     // site's Referer, so direct streaming never produced audio.
-    el.src = `/api/tts?q=${q}`;
+    el.src = `/api/tts?q=${q}&v=${preset.id}`;
     const p = el.play();
     if(p && p.catch) p.then(() => { started = true; }).catch(err => {
       if(token !== speakToken) return;
