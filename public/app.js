@@ -1106,6 +1106,87 @@ const OSHI_CHEER_MESSAGES = [
 function oshiCheerMessage(lessonsDone){
   return OSHI_CHEER_MESSAGES[Math.abs(lessonsDone || 0) % OSHI_CHEER_MESSAGES.length];
 }
+
+// Oshi presets with prepared photos + mini-character companions.
+// Photos/minis are served from /oshi/ so selecting a preset needs no upload.
+const OSHI_PRESETS = [
+  {id:'rm', name:'RM', nameKo:'RM', group:'BTS', image:'/oshi/member-rm.jpg', mini:'/oshi/mini-rm.png', color:'#ff8fab'},
+  {id:'jin', name:'JIN', nameKo:'진', group:'BTS', image:'/oshi/member-jin.jpg', mini:'/oshi/mini-jin.png', color:'#7fb2f0'},
+  {id:'suga', name:'SUGA', nameKo:'슈가', group:'BTS', image:'/oshi/member-suga.jpg', mini:'/oshi/mini-suga.png', color:'#b9a7ff'},
+  {id:'j-hope', name:'J-HOPE', nameKo:'제이홉', group:'BTS', image:'/oshi/member-j-hope.jpg', mini:'/oshi/mini-j-hope.png', color:'#ffb35c'},
+  {id:'jimin', name:'JIMIN', nameKo:'지민', group:'BTS', image:'/oshi/member-jimin.jpg', mini:'/oshi/mini-jimin.png', color:'#ffd166'},
+  {id:'v', name:'V', nameKo:'뷔', group:'BTS', image:'/oshi/member-v.jpg', mini:'/oshi/mini-v.png', color:'#8fd0b2'},
+  {id:'jungkook', name:'JUNGKOOK', nameKo:'정국', group:'BTS', image:'/oshi/member-jungkook.jpg', mini:'/oshi/mini-jungkook.png', color:'#ff7eb6'}
+];
+function oshiPresetById(id){ return OSHI_PRESETS.find(p => p.id === id) || null; }
+// Resolve what to show for the registered oshi: preset photo/mini when a
+// preset is selected, otherwise the user's own uploaded photo (no mini).
+function resolveOshiVisual(oshi){
+  const preset = oshi ? oshiPresetById(oshi.presetId) : null;
+  return {
+    preset,
+    image: (oshi && oshi.image) || (preset ? preset.image : ''),
+    mini: (oshi && oshi.mini) || (preset ? preset.mini : ''),
+    color: preset ? preset.color : '#ff7eb6'
+  };
+}
+// Companion speech-bubble lines by scene (fan-made practice templates,
+// Korean + Japanese). Rotated by a seed so they do not repeat every time.
+const COMPANION_MESSAGES = {
+  home: [
+    ['오늘도 같이 공부해요!', '今日も一緒に勉強しましょう！'],
+    ['조금만 해도 괜찮아요.', '少しだけでも大丈夫ですよ。'],
+    ['한국어, 할 수 있어요!', '韓国語、できますよ！']
+  ],
+  streak: [
+    ['매일 꾸준히, 정말 대단해요!', '毎日コツコツ、本当にすごいです！'],
+    ['연속 학습 중이에요. 이 기세로 가요!', '連続学習中です。この勢いでいきましょう！'],
+    ['어제도 오늘도, 수고했어요.', '昨日も今日も、お疲れさまです。']
+  ],
+  start: [
+    ['자, 시작해 볼까요?', 'さあ、始めましょうか？'],
+    ['오늘도 화이팅!', '今日もファイト！'],
+    ['천천히 해도 괜찮아요.', 'ゆっくりでも大丈夫ですよ。']
+  ],
+  intro: [
+    ['새로운 단어예요. 같이 외워요!', '新しい単語です。一緒に覚えましょう！'],
+    ['소리 내서 읽어 보세요.', '声に出して読んでみてください。'],
+    ['이 단어는 자주 써요.', 'この単語はよく使いますよ。']
+  ],
+  correct: [
+    ['정답! 정말 잘했어요!', '正解！本当によくできました！'],
+    ['맞아요! 그 기세예요.', '合ってます！その調子です。'],
+    ['대박! 완벽해요.', 'すごい！完璧です。']
+  ],
+  wrong: [
+    ['괜찮아요. 다음에 맞히면 돼요.', '大丈夫です。次に当てればいいんです。'],
+    ['아쉬워요. 해설을 같이 봐요.', 'おしいです。解説を一緒に見ましょう。'],
+    ['틀려도 괜찮아요. 그게 공부예요.', '間違えても大丈夫。それが勉強です。']
+  ],
+  speakPass: [
+    ['발음 합격! 정말 잘 들렸어요!', '発音合格！本当によく聞こえました！'],
+    ['목소리가 정말 좋아요!', '声が本当に素敵です！'],
+    ['그 발음, 완벽해요!', 'その発音、完璧です！']
+  ],
+  speakFail: [
+    ['조금만 더! 한 번 더 해 봐요.', 'あと少し！もう一回やってみましょう。'],
+    ['천천히 읽으면 더 잘 들려요.', 'ゆっくり読むと、もっとよく聞こえますよ。'],
+    ['괜찮아요. 저도 응원하고 있어요.', '大丈夫です。私も応援しています。']
+  ],
+  hint: [
+    ['힌트를 볼까요? 천천히 따라 해요.', 'ヒントを見ましょうか？ゆっくり真似してみて。'],
+    ['한 단어씩 나눠서 읽어 보세요.', '一単語ずつ区切って読んでみてください。']
+  ],
+  complete: [
+    ['레슨 완료! 오늘도 수고했어요!', 'レッスン完了！今日もお疲れさまでした！'],
+    ['정말 열심히 했어요. 자랑스러워요!', '本当によく頑張りました。誇らしいです！'],
+    ['다음 레슨도 같이 해요.', '次のレッスンも一緒にやりましょう。']
+  ]
+};
+function companionMessage(scene, seed){
+  const list = COMPANION_MESSAGES[scene] || COMPANION_MESSAGES.home;
+  return list[Math.abs(seed || 0) % list.length];
+}
 const MOCK_SCENARIOS = [
   {id:'yonton', title:'ヨントン／サイン会', desc:'短い時間で気持ちを伝える練習',
    greeting:['안녕하세요! 만나서 정말 반가워요.', 'こんにちは！会えて本当にうれしいです。'],
@@ -1341,6 +1422,7 @@ function viewLesson(){
     <div class="eyebrow">Lesson</div><h1>レッスン</h1>
     <p class="lead">初めて出る単語や文法は、まず意味を解説してから出題します。単語・文法・聞き取りの合間に発音問題も入るので、声に出して覚えられます。</p>
     <section class="card lesson-card">
+      ${companionHtml(state.streak >= 2 ? 'streak' : 'start', state.lessonsDone || 0)}
       <h3>レベルを選ぶ</h3>
       <div class="chips" id="lessonLevels">${LESSON_LEVELS.map(l=>`<button class="chip ${l===level?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
       <div class="grid2">
@@ -1448,11 +1530,14 @@ function viewLesson(){
     <section class="card lesson-card">
       <div class="lesson-type">${esc(q.label)}<span class="muted small">　${esc(q.sub || '')}</span></div>
       <h2 style="margin:8px 0 14px">${esc(q.prompt)}</h2>
+      <div id="lessonCompanion"></div>
       ${body}
       <div id="lessonFeedback"></div>
     </section>`;
+    setCompanion($('#lessonCompanion'), q.type === 'intro' || q.type === 'remind' ? 'intro' : q.type === 'speak' ? 'hint' : 'start', idx + (state.lessonsDone || 0));
     window.scrollTo({top:0, behavior:'smooth'});
     const feedback = (ok, html) => {
+      setCompanion($('#lessonCompanion'), ok ? 'correct' : 'wrong', idx + correct);
       $('#lessonFeedback').innerHTML = `<div class="feedback ${ok?'good':'bad'}">${html}</div>${nextButton()}`;
       bindNext();
     };
@@ -1470,7 +1555,7 @@ function viewLesson(){
           let rewarded = false;
           mountAiPronunciation($('#lessonIntroMount'), {
             target, passScore: 60, recordLabel: '録音してAI採点',
-            onScore: score => { if(!rewarded && score >= 60){ rewarded = true; gain(5); } }
+            onScore: score => { setCompanion($('#lessonCompanion'), score >= 60 ? 'speakPass' : 'speakFail', idx + score); if(!rewarded && score >= 60){ rewarded = true; gain(5); } }
           });
         });
       }
@@ -1528,6 +1613,7 @@ function viewLesson(){
           gate = evaluateLessonSpeakAttempt(gate, score);
           speakBest[idx] = gate.best;
           renderStatus();
+          setCompanion($('#lessonCompanion'), gate.isPass || gate.passed ? 'speakPass' : 'speakFail', idx + gate.attempts);
           if(gate.isPass){
             speakPassed[idx] = Math.max(speakPassed[idx] ?? 0, score);
             if(!counted){ counted = true; correct++; gain(15); }
@@ -1579,10 +1665,35 @@ function viewLesson(){
 // ---- Oshi registration + mock conversation (DOM) ----
 function oshiDisplayName(){ return state.oshi?.name || '推し'; }
 function oshiAvatarHtml(cls = ''){
-  const o = state.oshi;
-  if(o?.image) return `<img class="oshi-avatar ${cls}" src="${o.image}" alt="${esc(oshiDisplayName())}の画像">`;
+  const visual = resolveOshiVisual(state.oshi);
+  if(visual.image) return `<img class="oshi-avatar ${cls}" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像">`;
   const initial = esc((oshiDisplayName() || '推').slice(0, 1));
   return `<span class="oshi-avatar oshi-avatar-fallback ${cls}" aria-hidden="true">${initial}</span>`;
+}
+// Mini-character companion image. Presets have a dedicated mini character;
+// a freely registered oshi falls back to their photo in a decorated ring,
+// and with no photo at all an initial badge, so the layout never breaks.
+function companionImgHtml(cls = ''){
+  const visual = resolveOshiVisual(state.oshi);
+  if(visual.mini) return `<img class="mini-char ${cls}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.add('mini-char-photo')">`;
+  if(visual.image) return `<span class="mini-char-wrap ${cls}"><img class="mini-char mini-char-photo" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像"></span>`;
+  const initial = esc((oshiDisplayName() || '推').slice(0, 1));
+  return `<span class="mini-char-wrap ${cls}"><span class="mini-char mini-char-fallback" aria-hidden="true">${initial}</span></span>`;
+}
+// Speech-bubble companion block used on home, in lessons, on the finish
+// screen and next to pronunciation feedback.
+function companionHtml(scene = 'home', seed = 0, cls = ''){
+  const [ko, ja] = companionMessage(scene, seed);
+  return `<div class="companion ${cls}">
+    ${companionImgHtml()}
+    <div class="companion-bubble">
+      <p class="ko companion-ko">${esc(ko)}</p>
+      <p class="muted small companion-ja">${esc(ja)}</p>
+    </div>
+  </div>`;
+}
+function setCompanion(el, scene, seed){
+  if(el) el.innerHTML = companionHtml(scene, seed, 'compact');
 }
 function bondHtml(){
   const bond = bondLevel(state.xp, state.streak);
@@ -1596,10 +1707,11 @@ function oshiHomeCardHtml(){
     return `<section class="card oshi-card" style="margin-top:18px">
       <div class="oshi-head">${oshiAvatarHtml()}
         <div><h3 style="margin:0">推しを登録しよう</h3>
-        <p class="muted small" style="margin:4px 0 0">推しの名前と画像を登録すると、ホームやレッスン完了画面に推しが登場します。習得した単語で模擬会話もできます。画像はこの端末の中だけに保存され、サーバーには送信されません。</p></div>
+        <p class="muted small" style="margin:4px 0 0">BTSメンバーは写真とミニキャラが準備済みです。ワンタップで選ぶと、ミニキャラが学習のお供として応援してくれます。自分の写真での登録もできます（画像はこの端末の中だけに保存され、サーバーには送信されません）。</p></div>
       </div>
+      <div class="preset-strip">${OSHI_PRESETS.map(p=>`<button type="button" class="preset-strip-item" data-nav="oshi" aria-label="${esc(p.name)}を選ぶ"><img class="preset-strip-photo" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy"><span>${esc(p.name)}</span></button>`).join('')}</div>
       <div class="row" style="margin-top:12px">
-        <button class="btn pink" data-nav="oshi">推しを登録する</button>
+        <button class="btn pink" data-nav="oshi">推しを選ぶ・登録する</button>
         <button class="btn secondary" data-nav="oshi">登録なしで模擬会話を試す</button>
       </div>
     </section>`;
@@ -1609,6 +1721,7 @@ function oshiHomeCardHtml(){
       <div><h3 style="margin:0">${esc(o.name || '推し')}${o.nameKo ? ` <span class="muted small">${esc(o.nameKo)}</span>` : ''}</h3>
       <p class="muted small" style="margin:4px 0 0">${o.group ? `${esc(o.group)} ／ ` : ''}今日も一緒に韓国語を頑張ろう</p></div>
     </div>
+    ${(()=>{const [ko,ja]=companionMessage(state.streak >= 2 ? 'streak' : 'home', state.lessonsDone || 0); return `<div class="companion">${oshiAvatarHtml()}<div class="companion-bubble"><p class="ko companion-ko">${esc(ko)}</p><p class="muted small companion-ja">${esc(ja)}</p></div></div>`;})()}
     ${bondHtml()}
     <div class="row" style="margin-top:12px">
       <button class="btn pink" data-nav="oshi">推しと模擬会話</button>
@@ -1625,8 +1738,9 @@ function oshiCheerCardHtml(){
       <p class="ko" style="margin:4px 0 0">${esc(ko)}</p>
       <p class="muted small" style="margin:2px 0 0">${esc(ja)}</p></div>
     </div>
+    ${companionHtml('complete', state.lessonsDone || 0)}
     ${bondHtml()}
-    <p class="small muted" style="margin:8px 0 0">ファンメイドの練習用メッセージです。本人の実際の発言ではありません。</p>
+    <p class="small muted" style="margin:8px 0 0">ミニキャラと応援メッセージはファンメイドの練習用です。本人の実際の発言ではありません。</p>
   </div>`;
 }
 function learnedWordsFromState(){
@@ -1637,6 +1751,8 @@ function learnedWordsFromState(){
 }
 function viewOshi(){
   let tempImage = state.oshi?.image || '';
+  let tempPresetId = state.oshi?.presetId || '';
+  let tempMini = state.oshi?.mini || '';
   let scenarioId = MOCK_SCENARIOS[0].id;
   let showJa = true;
   const o = state.oshi || {};
@@ -1646,9 +1762,20 @@ function viewOshi(){
 
   <section class="card lesson-card">
     <h3>推しの登録</h3>
+    <p class="muted small">BTSメンバーは写真とミニキャラお供が準備済みです。ワンタップで選ぶだけで登録できます。</p>
+    <div class="preset-grid" id="oshiPresets">
+      ${OSHI_PRESETS.map(p=>`<button type="button" class="preset-item ${tempPresetId===p.id?'active':''}" data-preset="${p.id}" style="--preset-color:${p.color}">
+        <img class="preset-mini" src="${esc(p.mini)}" alt="${esc(p.name)}のミニキャラ" loading="lazy" onerror="this.onerror=null;this.src='${esc(p.image)}'">
+        <img class="preset-photo" src="${esc(p.image)}" alt="${esc(p.name)}の写真" loading="lazy">
+        <span class="preset-name">${esc(p.name)}</span>
+        <span class="preset-sub">${esc(p.nameKo)} ／ BTS</span>
+      </button>`).join('')}
+    </div>
+    <p class="muted small">ミニキャラと応援メッセージはファンメイドの練習用です。本人の実際の発言ではありません。</p>
     <div class="oshi-head" id="oshiPreview">${oshiAvatarHtml()}
       <div><strong id="oshiPreviewName">${esc(o.name || '推し')}</strong>
       <p class="muted small" style="margin:2px 0 0" id="oshiPreviewSub">${esc([o.nameKo, o.group].filter(Boolean).join(' ／ '))}</p></div>
+      <span id="oshiPreviewMini">${tempMini ? `<img class="mini-char compact" src="${esc(tempMini)}" alt="ミニキャラプレビュー">` : ''}</span>
     </div>
     <label class="field">推しの名前<input type="text" id="oshiName" value="${esc(o.name || '')}" placeholder="例：テヒョン"></label>
     <label class="field">韓国語表記（任意）<input type="text" id="oshiNameKo" value="${esc(o.nameKo || '')}" placeholder="例：태형"></label>
@@ -1690,27 +1817,47 @@ function viewOshi(){
       ? `<img class="oshi-avatar" src="${tempImage}" alt="推し画像プレビュー">`
       : `<span class="oshi-avatar oshi-avatar-fallback" aria-hidden="true">${esc(name.slice(0, 1))}</span>`;
     old.replaceWith(holder.firstElementChild);
+    const miniHolder = $('#oshiPreviewMini');
+    if(miniHolder) miniHolder.innerHTML = tempMini ? `<img class="mini-char compact" src="${esc(tempMini)}" alt="ミニキャラプレビュー">` : '';
+    $$('#oshiPresets .preset-item').forEach(b => b.classList.toggle('active', b.dataset.preset === tempPresetId));
   };
+  $$('#oshiPresets .preset-item').forEach(btn => btn.addEventListener('click', () => {
+    const preset = oshiPresetById(btn.dataset.preset);
+    if(!preset) return;
+    tempPresetId = preset.id;
+    tempImage = preset.image;
+    tempMini = preset.mini;
+    $('#oshiName').value = preset.name;
+    $('#oshiNameKo').value = preset.nameKo;
+    $('#oshiGroup').value = preset.group;
+    updatePreview();
+    $('#oshiFormFeedback').innerHTML = `<div class="feedback good">${esc(preset.name)}を選びました。写真とミニキャラお供が付きます。「保存する」を押すと登録されます。</div>`;
+  }));
   ['oshiName', 'oshiNameKo', 'oshiGroup'].forEach(id => $('#' + id).addEventListener('input', updatePreview));
   $('#oshiImageFile').addEventListener('change', async e => {
     const file = e.target.files?.[0];
     if(!file) return;
     try{
       tempImage = await shrinkImageToDataUrl(file, 512);
+      tempPresetId = ''; tempMini = '';
       updatePreview();
       $('#oshiFormFeedback').innerHTML = '<div class="feedback good">画像を取り込みました。「保存する」を押すと登録されます。</div>';
     }catch{
       $('#oshiFormFeedback').innerHTML = '<div class="feedback bad">画像を読み込めませんでした。別の写真で試してください。</div>';
     }
   });
-  $('#oshiDeleteImage').addEventListener('click', () => { tempImage = ''; updatePreview(); });
+  $('#oshiDeleteImage').addEventListener('click', () => { tempImage = ''; tempPresetId = ''; tempMini = ''; updatePreview(); });
   $('#oshiSave').addEventListener('click', () => {
     const name = $('#oshiName').value.trim();
+    const preset = oshiPresetById(tempPresetId);
+    const keepPreset = preset && (name || '推し') === preset.name;
     state.oshi = {
       name: name || '推し',
       nameKo: $('#oshiNameKo').value.trim(),
       group: $('#oshiGroup').value.trim(),
-      image: tempImage || ''
+      image: tempImage || '',
+      presetId: keepPreset ? preset.id : '',
+      mini: keepPreset ? preset.mini : ''
     };
     try{
       save();
@@ -1782,9 +1929,19 @@ function startMockConversation(scenarioId, isJaShown){
   area.classList.toggle('hide-ja', !isJaShown());
   area.innerHTML = `
     <p class="muted small">${esc(scenario.title)} ／ ファンメイドの練習用会話です。本人の実際の発言ではありません。</p>
-    <div class="chat-log" id="mockLog"></div>
-    <div id="mockAction" style="margin-top:14px"></div>`;
+    <div class="mock-chat">
+      <div class="mock-chat-head">
+        ${oshiAvatarHtml('small')}
+        <div class="mock-chat-head-text"><strong>${esc(oshiDisplayName())}</strong>
+        <span class="mock-chat-status" id="mockStatus">オンライン</span></div>
+        <span class="mock-chat-scenario">${esc(scenario.title)}</span>
+      </div>
+      <div class="chat-log mock-log" id="mockLog"></div>
+      <div class="mock-input-area" id="mockAction"></div>
+    </div>`;
   const log = $('#mockLog'), action = $('#mockAction');
+  const setStatus = text => { const el = $('#mockStatus'); if(el) el.textContent = text; };
+  const scrollLog = () => { log.scrollTop = log.scrollHeight; };
   const gain = n => { xpEarned += n; addXp(n, ''); };
   const oshiBubble = turn => {
     const chips = (turn.highlightWords || []).map(w =>
@@ -1800,6 +1957,15 @@ function startMockConversation(scenarioId, isJaShown){
           <p style="margin:8px 0 0"><button class="speak-btn" data-speak="${esc(turn.oshiKo)}" data-rate="0.85">聞く</button></p>
         </div>
       </div>`);
+    scrollLog();
+  };
+  const typingBubble = () => {
+    log.insertAdjacentHTML('beforeend', `
+      <div class="chat-row" id="mockTyping">
+        ${oshiAvatarHtml('small')}
+        <div class="bubble oshi-bubble typing-bubble" aria-label="入力中"><span></span><span></span><span></span></div>
+      </div>`);
+    scrollLog();
   };
   const userBubble = (ko, ja) => {
     log.insertAdjacentHTML('beforeend', `
@@ -1809,6 +1975,7 @@ function startMockConversation(scenarioId, isJaShown){
           ${ja ? `<div class="chat-ja small">${esc(ja)}</div>` : ''}
         </div>
       </div>`);
+    scrollLog();
   };
   const nextTurn = () => { turnIdx++; renderTurn(); };
   const renderFinish = () => {
@@ -1830,11 +1997,23 @@ function startMockConversation(scenarioId, isJaShown){
   const renderTurn = () => {
     if(turnIdx >= turns.length) return renderFinish();
     const turn = turns[turnIdx];
-    oshiBubble(turn);
-    const progress = `<p class="muted small">${turnIdx + 1} / ${turns.length}ターン</p>`;
+    action.innerHTML = `<div class="mock-input-bar"><span class="mock-input-placeholder">メッセージを入力…</span><span class="mock-send" aria-hidden="true">送信</span></div>`;
+    setStatus('入力中…');
+    typingBubble();
+    setTimeout(() => {
+      $('#mockTyping')?.remove();
+      if(!document.body.contains(log)) return;
+      setStatus('オンライン');
+      oshiBubble(turn);
+      renderAction(turn);
+    }, 750);
+  };
+  const renderAction = turn => {
+    const progress = `<p class="muted small" style="margin:0 0 6px">${turnIdx + 1} / ${turns.length}ターン</p>`;
     if(turn.action === 'choice'){
-      action.innerHTML = `${progress}<p><strong>${esc(turn.prompt)}</strong></p>
-        <div class="options">${turn.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.ko)}${o.ja ? `<span class="chat-ja muted small" style="display:block">${esc(o.ja)}</span>` : ''}</button>`).join('')}</div>
+      action.innerHTML = `${progress}<p style="margin:0"><strong>${esc(turn.prompt)}</strong></p>
+        <div class="options mock-options">${turn.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.ko)}${o.ja ? `<span class="chat-ja muted small" style="display:block">${esc(o.ja)}</span>` : ''}</button>`).join('')}</div>
+        <div class="mock-input-bar"><span class="mock-input-placeholder">返事を選ぶと送信されます</span><span class="mock-send" aria-hidden="true">送信</span></div>
         <div id="mockFeedback"></div>`;
       let answered = false;
       $$('#mockAction .option').forEach((btn, i) => btn.addEventListener('click', () => {
@@ -1851,11 +2030,12 @@ function startMockConversation(scenarioId, isJaShown){
         $('#mockFeedback').scrollIntoView({behavior:'smooth', block:'nearest'});
       }));
     }else{
-      action.innerHTML = `${progress}<p><strong>${esc(turn.prompt)}</strong></p>
+      action.innerHTML = `${progress}<p style="margin:0"><strong>${esc(turn.prompt)}</strong></p>
         <p class="ko lesson-target">${highlightLearnedWords(turn.target, turn.highlightWords)}</p>
         <p class="chat-ja muted">${esc(turn.targetJa)}</p>
         <div class="row"><button class="speak-btn" data-speak="${esc(turn.target)}" data-rate="0.68">ゆっくり聞く</button>
         <button class="speak-btn" data-speak="${esc(turn.target)}" data-rate="0.95">お手本を聞く</button></div>
+        <div class="mock-input-bar"><span class="mock-input-placeholder">声に出して返事を送信</span><span class="mock-send" aria-hidden="true">送信</span></div>
         <div id="mockSpeakMount" style="margin-top:14px"></div>
         <div id="mockFeedback"></div>`;
       let rewarded = false, bubbled = false;

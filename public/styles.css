@@ -162,3 +162,61 @@ footer{max-width:1120px;margin:0 auto;padding:24px 16px 90px;color:var(--muted);
 mark.learned-word{background:var(--pink-soft);color:var(--red);border-radius:6px;padding:0 3px;font-weight:900}
 .hide-ja .chat-ja{display:none}
 input[type=file]{width:100%;padding:10px 0}
+
+/* Oshi presets + mini-character companion */
+.preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:12px 0}
+.preset-item{display:grid;justify-items:center;gap:3px;border:2px solid var(--line);background:#fff;border-radius:18px;padding:10px 8px;text-align:center;min-height:52px}
+.preset-item.active{border-color:var(--preset-color,var(--pink));background:var(--pink-soft);box-shadow:0 8px 20px rgba(45,30,80,.10)}
+.preset-mini{width:76px;height:76px;object-fit:contain;border-radius:14px;background:#fff}
+.preset-photo{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid #fff;box-shadow:var(--shadow);margin-top:-18px}
+.preset-name{font-weight:900;font-size:14px}
+.preset-sub{font-size:11px;color:var(--muted)}
+.preset-strip{display:flex;gap:10px;overflow-x:auto;padding:12px 2px 4px;scrollbar-width:none}
+.preset-strip::-webkit-scrollbar{display:none}
+.preset-strip-item{flex:0 0 auto;display:grid;justify-items:center;gap:2px;border:1px solid var(--line);background:#fff;border-radius:16px;padding:8px;min-width:76px}
+.preset-strip-item img{width:60px;height:60px;object-fit:contain;border-radius:12px;background:#fff}
+.preset-strip-item span{font-size:11px;font-weight:900}
+.companion{display:flex;gap:12px;align-items:center;margin:12px 0;min-width:0}
+.mini-char{width:96px;height:96px;flex:0 0 96px;object-fit:contain;border-radius:20px;background:#fff}
+.mini-char.compact,.companion.compact .mini-char{width:64px;height:64px;flex-basis:64px;border-radius:16px}
+.mini-char.chat{width:52px;height:52px;flex:0 0 52px;border-radius:50%;object-fit:contain;background:#fff;border:2px solid #fff;box-shadow:var(--shadow)}
+.mini-char-wrap{display:inline-grid;place-items:center;width:96px;height:96px;flex:0 0 96px;border-radius:50%;background:linear-gradient(135deg,var(--pink-soft),var(--lav-soft));padding:6px}
+.mini-char-wrap.compact,.companion.compact .mini-char-wrap{width:64px;height:64px;flex-basis:64px}
+.mini-char-wrap.chat{width:52px;height:52px;flex-basis:52px;padding:3px}
+.mini-char-photo{width:100%;height:100%;flex:none;border-radius:50%;object-fit:cover}
+.mini-char-fallback{display:grid;place-items:center;width:100%;height:100%;flex:none;border-radius:50%;background:linear-gradient(135deg,var(--pink),var(--lav));color:#fff;font-size:34px;font-weight:900}
+.companion-bubble{position:relative;flex:1;min-width:0;background:#fff;border:1px solid var(--line);border-radius:18px;border-bottom-left-radius:6px;padding:10px 14px}
+.companion-bubble::before{content:"";position:absolute;left:-7px;bottom:16px;width:12px;height:12px;background:#fff;border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+.companion-ko{font-size:17px;margin:0}
+.companion-ja{margin:2px 0 0}
+@media(max-width:760px){
+  .mini-char{width:76px;height:76px;flex-basis:76px}
+  .mini-char-wrap{width:76px;height:76px;flex-basis:76px}
+  .companion.compact .mini-char,.mini-char.compact{width:56px;height:56px;flex-basis:56px}
+  .companion.compact .mini-char-wrap{width:56px;height:56px;flex-basis:56px}
+  .preset-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+}
+
+/* Mock conversation: messaging-app style with real-photo icon */
+.preset-strip-photo{border-radius:50%!important;object-fit:cover!important}
+.mock-chat{border:1px solid var(--line);border-radius:24px;overflow:hidden;background:#f4f6fb;box-shadow:var(--shadow)}
+.mock-chat-head{display:flex;gap:10px;align-items:center;padding:12px 14px;background:rgba(255,255,255,.95);border-bottom:1px solid var(--line)}
+.mock-chat-head-text{display:grid;min-width:0;flex:1}
+.mock-chat-head-text strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mock-chat-status{font-size:12px;color:#22a06b;font-weight:700}
+.mock-chat-scenario{font-size:11px;font-weight:800;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.mock-log{max-height:52vh;overflow-y:auto;padding:16px 14px;background:linear-gradient(180deg,#eef2fb,#f8f5ff)}
+.mock-log .bubble{max-width:82%}
+.mock-log .oshi-bubble{border-bottom-left-radius:6px;box-shadow:0 4px 14px rgba(45,30,80,.06)}
+.mock-log .user-bubble{background:linear-gradient(135deg,var(--pink),var(--red));border:0;border-bottom-right-radius:6px;box-shadow:0 4px 14px rgba(232,58,79,.22)}
+.typing-bubble{display:flex;gap:5px;align-items:center;padding:16px 18px}
+.typing-bubble span{width:8px;height:8px;border-radius:50%;background:#b9b2c9;animation:typingBounce 1s infinite}
+.typing-bubble span:nth-child(2){animation-delay:.15s}
+.typing-bubble span:nth-child(3){animation-delay:.3s}
+@keyframes typingBounce{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+.mock-input-area{background:rgba(255,255,255,.97);border-top:1px solid var(--line);padding:14px}
+.mock-options{margin-top:10px}
+.mock-options .option{border-radius:999px;padding:12px 18px}
+.mock-input-bar{display:flex;gap:10px;align-items:center;margin-top:12px}
+.mock-input-placeholder{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:12px 16px;color:var(--muted);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mock-send{flex:0 0 auto;border-radius:999px;padding:12px 18px;background:linear-gradient(135deg,var(--pink),var(--red));color:#fff;font-weight:800}
