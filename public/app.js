@@ -2079,7 +2079,7 @@ function oshiAvatarHtml(cls = ''){
 // and with no photo at all an initial badge, so the layout never breaks.
 function companionImgHtml(cls = ''){
   const visual = resolveOshiVisual(state.oshi);
-  if(visual.mini) return `<img class="mini-char mini-cutout ${cls}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" draggable="false" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.remove('mini-cutout');this.classList.add('mini-char-photo')">`;
+  if(visual.mini) return `<img class="mini-char mini-cutout ${cls}" data-mini-base="${esc(visual.mini)}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" draggable="false" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.remove('mini-cutout');this.classList.add('mini-char-photo')">`;
   // No mini character (non-BTS presets / free registration): photo avatar
   // in a group-color ring, so the companion layout stays the same.
   if(visual.image) return `<span class="mini-char-wrap ${cls}" style="--oshi-color:${esc(visual.color)}"><img class="mini-char mini-char-photo" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像"></span>`;
@@ -2105,7 +2105,7 @@ function companionStageHtml(mood = 'home', cls = ''){
   ].map(([g, x, y, d, size]) =>
     `<span class="mini-decor" style="left:${x};top:${y};--d:${d};font-size:${size}" aria-hidden="true">${g}</span>`).join('');
   return `<div class="mini-world is-${context}" data-mini-world data-context="${context}" data-mood="${esc(mood)}" aria-label="${esc(oshiDisplayName())}のミニキャラが動き回るステージ。タップするとそこへ移動します">
-    <span class="mini-decor-layer" aria-hidden="true">${decor}</span>
+    <span class="mini-decor-layer" aria-hidden="true">${decor}</span><span class="mini-trail" aria-hidden="true"></span>
     <span class="mini-floor" aria-hidden="true"></span>
     <span class="mini-stage mood-${esc(mood)}" role="button" tabindex="0" aria-label="${esc(oshiDisplayName())}のミニキャラをタップ">
       <span class="mini-shadow" aria-hidden="true"></span>
@@ -2135,6 +2135,65 @@ let miniRafId = 0;
 let miniLastTime = 0;
 const miniReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const miniClamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// Action-frame variants live next to the base mini image
+// (mini-<id>.png -> mini-<id>-walk1.png etc.). They are probed once
+// and only used after a successful load, so members without action
+// frames yet (everyone except BTS for now) keep the base image with
+// procedural walking motion, and future frames are picked up
+// automatically just by adding the files.
+const miniActionCache = new Map();
+function miniActionSrc(base, pose){
+  return base ? base.replace(/\.png$/i, `-${pose}.png`) : '';
+}
+function miniProbeActions(st){
+  const base = st.img?.dataset?.miniBase;
+  if(!base) return;
+  for(const pose of ['walk1','walk2','idle','joy','sad']){
+    const src = miniActionSrc(base, pose);
+    st.actionSrcs[pose] = src;
+    if(miniActionCache.has(src)){
+      st.actionReady[pose] = miniActionCache.get(src);
+      continue;
+    }
+    const probe = new Image();
+    probe.onload = () => { miniActionCache.set(src, true); st.actionReady[pose] = true; };
+    probe.onerror = () => { miniActionCache.set(src, false); st.actionReady[pose] = false; };
+    probe.src = src;
+  }
+}
+function miniSetPose(st, pose){
+  if(!st.img || st.pose === pose) return;
+  const base = st.img.dataset.miniBase;
+  if(pose && st.actionReady[pose]){
+    st.img.src = st.actionSrcs[pose];
+    st.pose = pose;
+  }else if(st.pose !== ''){
+    st.img.src = base;
+    st.pose = '';
+  }
+}
+function miniDesiredPose(st, now){
+  if(st.mood === 'wrong' && now < st.moodUntil) return 'sad';
+  if((st.mood === 'correct' && now < st.poseUntil) ||
+     ((st.mood === 'speakPass' || st.mood === 'complete') && now < st.poseUntil) ||
+     now < st.tapJoyUntil) return 'joy';
+  if(st.mood === 'speakFail' && now < st.poseUntil) return 'sad';
+  if(st.walking) return Math.floor(st.gaitPhase / Math.PI) % 2 ? 'walk2' : 'walk1';
+  return 'idle';
+}
+function miniSpawnStep(st, rect){
+  const trail = st.world.querySelector('.mini-trail');
+  if(!trail || miniReducedMotion()) return;
+  const el = document.createElement('span');
+  el.className = 'mini-step';
+  const side = st.lastStep % 2 ? 1 : -1;
+  el.style.left = `${(st.x * rect.width + side * 7 * st.dir).toFixed(1)}px`;
+  el.style.bottom = `${(5 + (1 - st.z) * rect.height * 0.30).toFixed(1)}px`;
+  el.style.transform = `translateX(-50%) rotate(${st.dir > 0 ? 18 : -18}deg) scale(${0.7 + st.z * 0.5})`;
+  trail.appendChild(el);
+  while(trail.children.length > 14) trail.firstChild.remove();
+  setTimeout(() => el.remove(), 950);
+}
 function miniActorState(world){
   const context = world.dataset.context || 'default';
   const saved = miniPoseMemory[context] || {};
@@ -2150,10 +2209,21 @@ function miniActorState(world){
     tx: null, tz: null,
     pauseUntil: now + 500 + Math.random() * 900,
     moodUntil: 0,
+    poseUntil: 0,
+    tapJoyUntil: 0,
     hopStart: 0, hopUntil: 0, hopHeight: 0, spin: false,
     walking: false,
+    gaitPhase: Math.random() * Math.PI * 2,
+    lastStep: 0,
+    speedPx: 0,
+    turnStart: 0,
+    pose: '',
+    img: world.querySelector('.mini-cutout'),
+    actionSrcs: {},
+    actionReady: {},
     seed: Math.random() * 1000
   };
+  miniProbeActions(st);
   miniApplyMood(st, st.mood, true);
   return st;
 }
@@ -2174,11 +2244,13 @@ function miniApplyMood(st, mood, initial = false){
     // Come close to the front-center to show the new word.
     st.tx = 0.5; st.tz = 0.92; st.pauseUntil = 0;
   }else if(mood === 'correct'){
+    st.poseUntil = now + 1100;
     miniHop(st, 30, 820);
     st.tx = miniClamp(st.x + (st.dir > 0 ? 0.16 : -0.16), 0.08, 0.92);
     st.tz = miniClamp(st.z + 0.18, 0.1, 0.95);
     st.pauseUntil = 0;
   }else if(mood === 'speakPass' || mood === 'complete'){
+    st.poseUntil = now + 1600;
     miniHop(st, 44, 1250, true);
     st.tx = st.x < 0.5 ? 0.82 : 0.18;
     st.tz = 0.9;
@@ -2189,6 +2261,7 @@ function miniApplyMood(st, mood, initial = false){
     st.tx = null; st.tz = null;
     st.pauseUntil = st.moodUntil + 250;
   }else if(mood === 'speakFail'){
+    st.poseUntil = now + 850;
     miniHop(st, 14, 620);
     st.tx = miniClamp(st.x + (0.5 - st.x) * 0.45, 0.1, 0.9);
     st.tz = miniClamp(st.z + 0.12, 0.1, 0.92);
@@ -2200,8 +2273,8 @@ function miniApplyMood(st, mood, initial = false){
 function miniPickTarget(st, now){
   // Wander: mostly sideways, sometimes drifting front/back for depth.
   const homeBias = st.context === 'home' ? 0.5 : 0.62;
-  st.tx = miniClamp(0.07 + Math.random() * 0.86, 0.07, 0.93);
-  st.tz = miniClamp(homeBias + (Math.random() - 0.5) * 0.85, 0.06, 0.96);
+  st.tx = miniClamp(0.12 + Math.random() * 0.76, 0.12, 0.88);
+  st.tz = miniClamp(homeBias + (Math.random() - 0.5) * 0.72, 0.14, 0.9);
   st.pauseUntil = 0;
 }
 function miniRenderActor(st, now){
@@ -2216,20 +2289,33 @@ function miniRenderActor(st, now){
     hopY = Math.sin(p * Math.PI) * st.hopHeight;
     if(st.spin) spinDeg = p * 360;
   }
+  // Walking gait: phase advances with distance travelled (see tick),
+  // so bob / roll / squash stay in sync with the actual speed and
+  // with the walk1/walk2 frame swap. Idle is just soft breathing.
+  const gait = st.gaitPhase;
   const bob = st.walking
-    ? Math.abs(Math.sin(now / 92 + st.seed)) * (3.5 + st.z * 3.5)
-    : Math.sin(now / 880 + st.seed) * 1.6;
+    ? Math.abs(Math.sin(gait)) * (4.5 + st.z * 4)
+    : Math.sin(now / 900 + st.seed) * 1.1;
+  const roll = st.walking ? Math.sin(gait) * 4.6 : Math.sin(now / 1400 + st.seed) * 0.8;
+  const contact = st.walking ? Math.exp(-Math.pow((gait % Math.PI) / 0.38, 2)) : 0;
+  const stretch = st.walking ? Math.abs(Math.sin(gait)) : 0;
+  const squashY = 1 - contact * 0.055 + stretch * 0.02 + (st.walking ? 0 : Math.sin(now / 900 + st.seed) * 0.012);
+  const squashX = 1 + contact * 0.045 - stretch * 0.012;
+  const turnP = miniClamp((now - st.turnStart) / 260, 0, 1);
+  const turnSquash = st.turnStart ? 0.35 + 0.65 * Math.abs(Math.sin(turnP * Math.PI / 2)) : 1;
   const sitting = st.mood === 'wrong' && now < st.moodUntil;
   const sitY = sitting ? 9 : 0;
   const squash = sitting ? ' scaleY(.9)' : '';
   const xPx = (st.x - 0.5) * rect.width;
-  const bottomPx = 2 + (1 - st.z) * rect.height * 0.30;
+  const bottomPx = 4 + (1 - st.z) * rect.height * 0.26;
   stage.style.bottom = `${bottomPx.toFixed(1)}px`;
   stage.style.zIndex = String(10 + Math.round(st.z * 20));
   stage.style.transform =
     `translate3d(calc(-50% + ${xPx.toFixed(1)}px), ${(-bob - hopY + sitY).toFixed(1)}px, 0) scale(${scale.toFixed(3)})${squash}`;
   const facing = stage.querySelector('.mini-facing');
-  if(facing) facing.style.transform = `scaleX(${st.dir}) rotate(${spinDeg.toFixed(1)}deg)`;
+  if(facing) facing.style.transform =
+    `rotate(${(roll + spinDeg).toFixed(2)}deg) scaleX(${(st.dir * turnSquash * squashX).toFixed(3)}) scaleY(${squashY.toFixed(3)})`;
+  miniSetPose(st, miniDesiredPose(st, now));
   const shadow = stage.querySelector('.mini-shadow');
   if(shadow){
     const lift = miniClamp((bob + hopY) / 46, 0, 1);
@@ -2269,10 +2355,22 @@ function miniTick(now){
       }else if(dist > 0){
         st.x += (dxPx / dist) * step / rect.width;
         st.z += (dzPx / dist) * step / (rect.height * 0.85);
-        st.x = miniClamp(st.x, 0.05, 0.95);
-        st.z = miniClamp(st.z, 0.04, 0.97);
-        if(Math.abs(dxPx) > 3) st.dir = dxPx > 0 ? 1 : -1;
+        st.x = miniClamp(st.x, 0.1, 0.9);
+        st.z = miniClamp(st.z, 0.12, 0.92);
+        if(Math.abs(dxPx) > 3){
+          const nextDir = dxPx > 0 ? 1 : -1;
+          if(nextDir !== st.dir){ st.dir = nextDir; st.turnStart = now; miniHop(st, 7, 300); }
+        }
         st.walking = true;
+        st.speedPx = speed;
+        // One gait half-cycle (one footfall) per stride length.
+        const stride = 30 * (0.68 + st.z * 0.52);
+        st.gaitPhase += (step / stride) * Math.PI;
+        const stepIndex = Math.floor(st.gaitPhase / Math.PI);
+        if(stepIndex !== st.lastStep){
+          st.lastStep = stepIndex;
+          miniSpawnStep(st, rect);
+        }
       }
     }
     miniRenderActor(st, now);
@@ -2321,12 +2419,13 @@ function bindCompanionMotion(){
     if(!st) return;
     const rect = world.getBoundingClientRect();
     if(rect.width && clientX !== null){
-      st.tx = miniClamp((clientX - rect.left) / rect.width, 0.07, 0.93);
-      st.tz = miniClamp(((clientY - rect.top) / rect.height - 0.18) / 0.82, 0.06, 0.96);
-      if(Math.abs(st.tx - st.x) > 0.02) st.dir = st.tx > st.x ? 1 : -1;
+      st.tx = miniClamp((clientX - rect.left) / rect.width, 0.12, 0.88);
+      st.tz = miniClamp(((clientY - rect.top) / rect.height - 0.18) / 0.82, 0.14, 0.9);
+      if(Math.abs(st.tx - st.x) > 0.02){ const nd = st.tx > st.x ? 1 : -1; if(nd !== st.dir){ st.dir = nd; st.turnStart = performance.now(); } }
       st.pauseUntil = 0;
       st.moodUntil = 0;
     }
+    st.tapJoyUntil = performance.now() + 900;
     miniHop(st, 26, 720);
     if(st.stage){
       st.stage.classList.remove('tapped');

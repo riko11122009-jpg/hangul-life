@@ -319,7 +319,7 @@ input[type=file]{width:100%;padding:10px 0}
 .mini-float{animation:none;transform-origin:50% 92%}
 .mini-facing{display:block;width:100%;height:100%;transform-origin:50% 92%;transition:transform .22s ease-in-out;will-change:transform}
 .mini-stage .mini-char,.mini-stage .mini-char-wrap{width:100%;height:100%;background:transparent;border-radius:0;filter:none}
-.mini-stage .mini-cutout{mix-blend-mode:multiply;object-fit:contain}
+.mini-stage .mini-cutout{object-fit:contain}
 .mini-stage .mini-char-wrap{border:0;padding:0;background:transparent}
 .mini-stage .mini-char-photo,.mini-stage .mini-char-fallback{width:74%;height:52%;margin:42% auto 0;border-radius:50%;object-fit:cover;border:3px solid var(--oshi-color,var(--pink));box-shadow:0 10px 22px rgba(45,30,80,.18)}
 .mini-stage .mini-char-fallback{display:grid;place-items:center}
@@ -348,4 +348,35 @@ input[type=file]{width:100%;padding:10px 0}
   .mini-decor{transition:none;transform:none}
   .mini-facing{transition:none}
   .mini-stage .mini-float,.mini-stage .mini-shadow,.mini-stage .mini-particle,.mini-stage .mini-sweat{animation:none!important}
+}
+
+
+/* v13: transparent cutouts + dedicated walking lane.
+   The speech bubble is its own row above the stage, so the roaming
+   character can never slide behind text or buttons. */
+.companion{display:grid;grid-template-rows:auto auto;gap:6px;margin:10px 0}
+.companion-bubble{position:static;order:1;z-index:auto;max-width:none;pointer-events:auto}
+.companion-bubble::before{display:none}
+.mini-world{order:2;height:178px;overflow:hidden;border-radius:24px;background:linear-gradient(180deg,rgba(255,244,249,.55),rgba(243,240,255,.35) 62%,rgba(255,255,255,0));isolation:isolate}
+.mini-world.is-home{height:216px}
+.mini-world.is-lesson{height:134px}
+.mini-stage{z-index:10;width:92px;height:138px}
+.mini-world.is-home .mini-stage{width:108px;height:162px}
+.mini-world.is-lesson .mini-stage{width:66px;height:99px}
+.mini-facing{transition:none}
+.mini-stage .mini-cutout{background:transparent;filter:drop-shadow(0 5px 7px rgba(45,30,80,.16))}
+.preset-mini{background:transparent}
+.mini-trail{position:absolute;inset:0;z-index:5;pointer-events:none}
+.mini-step{position:absolute;width:15px;height:7px;margin-left:-7px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(150,120,180,.34),rgba(150,120,180,0) 72%);animation:miniStepFade .95s ease-out forwards}
+@keyframes miniStepFade{0%{opacity:.85}100%{opacity:0}}
+@media(max-width:760px){
+  .mini-world{height:164px}
+  .mini-world.is-home{height:196px}
+  .mini-world.is-lesson{height:124px}
+  .mini-stage{width:84px;height:126px}
+  .mini-world.is-home .mini-stage{width:98px;height:147px}
+  .mini-world.is-lesson .mini-stage{width:60px;height:90px}
+}
+@media(prefers-reduced-motion:reduce){
+  .mini-step{display:none}
 }
