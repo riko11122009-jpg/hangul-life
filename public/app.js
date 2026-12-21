@@ -10,8 +10,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||''};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:''}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||''};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:''}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; }
@@ -46,7 +46,7 @@ let currentView = 'home';
 function nav(view){
   currentView = view;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  const views = {home:viewHome,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,test:viewTest,letter:viewLetter,search:viewSearch};
+  const views = {home:viewHome,lesson:viewLesson,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,test:viewTest,letter:viewLetter,search:viewSearch};
   (views[view] || viewHome)();
   window.scrollTo({top:0,behavior:'smooth'});
   $('#app').focus({preventScroll:true});
@@ -62,7 +62,7 @@ $('#globalSearch').addEventListener('keydown', e => { if(e.key === 'Enter') nav(
 
 function missionForToday(){
   const missions = [
-    ['単語カードを10枚めくる','words'],['発音チェックを3文やる','speak'],['文法クイズを5問解く','grammar'],
+    ['レッスンを1回終わらせる','lesson'],['単語カードを10枚めくる','words'],['発音チェックを3文やる','speak'],['文法クイズを5問解く','grammar'],
     ['ハングル読みクイズを5問解く','hangul'],['会話シーンを1つロールプレイする','talk'],['書き取りを3文やる','listen']
   ];
   const seed = [...todayKey()].reduce((a,c)=>a+c.charCodeAt(0),0);
@@ -80,7 +80,8 @@ function viewHome(){
     <h1>推しの言葉を、<br>自分の言葉に。</h1>
     <p class="lead">ハングル0から、日常会話、TOPIK、ネイティブ級を目指す段階まで。単語${D.words.length}語・文法${D.grammar.length}項目・会話・発音・書き取りを、このサイト一つで練習できます。</p>
     <div class="hero-actions">
-      <button class="btn pink" data-nav="hangul">ハングルから始める</button>
+      <button class="btn pink" data-nav="lesson">レッスンを始める</button>
+      <button class="btn secondary" data-nav="hangul">ハングルから始める</button>
       <button class="btn secondary" data-nav="test">今のレベルを判定</button>
       <button class="speak-btn" data-speak="안녕하세요. 한글 라이프에 오신 것을 환영합니다.">韓国語で聞く</button>
     </div>
@@ -118,7 +119,7 @@ function viewHome(){
 
   <h2>練習メニュー</h2>
   <div class="grid">
-    ${[['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現']].map(x=>`
+    ${[['lesson','수업','レッスン','10問連続、合間に発音チェックで定着'],['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現']].map(x=>`
       <article class="card"><div class="scene-head"><div class="scene-icon">${x[1]}</div><div><h3>${x[2]}</h3><p class="muted small" style="margin:0">${x[3]}</p></div></div><p><button class="btn secondary" data-nav="${x[0]}">開く</button></p></article>`).join('')}
   </div>`;
   $('#missionDone')?.addEventListener('click', () => {
@@ -239,8 +240,7 @@ function viewSpeak(){
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h3>録音してAI採点（iPhoneでもOK）</h3>
     <p class="muted small">録音ボタンを押して韓国語で読み、停止するとAIが聞き取って採点します。録音は採点のためにサーバーへ送信されますが、保存されず採点後に破棄されます。初回はAIの準備に時間がかかることがあります。</p>
-    <div class="row"><button class="btn pink" id="recordBtn">録音してAI採点</button><button class="btn secondary" id="stopRecordBtn" disabled>停止して採点</button></div>
-    <div id="recordArea" style="margin-top:12px"></div>
+    <div id="recordArea"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h3>ブラウザの音声認識でチェック</h3>
     ${Recognition
@@ -272,8 +272,8 @@ function viewSpeak(){
   };
   const aiGuideButton = `<p style="margin-top:10px"><button class="btn pink" id="gotoAi">録音してAI採点を使う</button></p>`;
   const bindAiGuide = area => area.querySelector('#gotoAi')?.addEventListener('click',()=>{
-    $('#recordBtn').scrollIntoView({behavior:'smooth',block:'center'});
-    $('#recordBtn').focus();
+    $('#recordArea').scrollIntoView({behavior:'smooth',block:'center'});
+    $('#recordArea .ai-record-btn')?.focus();
   });
   $('#practiceSelect').addEventListener('change',updatePractice);
   $$('#speakLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
@@ -339,20 +339,35 @@ function viewSpeak(){
       finish();
     }
   });
-  let recorder=null,chunks=[],recordTimer=null,recordStartedAt=0;
-  const setRecordButtons = recording => {
-    $('#recordBtn').disabled = recording;
-    $('#stopRecordBtn').disabled = !recording;
-  };
+  mountAiPronunciation($('#recordArea'), {
+    target: () => $('#practiceKo').textContent,
+    passScore: 70,
+    onScore: score => addXp(score>=70?15:5,'発音チェック完了')
+  });
+}
+function mountAiPronunciation(area, opts = {}){
+  const passScore = opts.passScore ?? 70;
+  area.innerHTML = `
+    <div class="row">
+      <button type="button" class="btn pink ai-record-btn">${esc(opts.recordLabel || '録音してAI採点')}</button>
+      <button type="button" class="btn secondary ai-stop-btn" disabled>停止して採点</button>
+    </div>
+    <div class="ai-result" style="margin-top:12px"></div>`;
+  const recordBtn = area.querySelector('.ai-record-btn');
+  const stopBtn = area.querySelector('.ai-stop-btn');
+  const result = area.querySelector('.ai-result');
+  const targetText = () => typeof opts.target === 'function' ? opts.target() : (opts.target || '');
+  let recorder = null, chunks = [], recordTimer = null, recordStartedAt = 0;
+  const setButtons = recording => { recordBtn.disabled = recording; stopBtn.disabled = !recording; };
   const aiScore = async blob => {
-    const area = $('#recordArea');
     const url = URL.createObjectURL(blob);
     const player = `<audio controls src="${url}" style="width:100%;margin-top:10px"></audio><p class="small muted">自分の録音です。お手本と交互に再生して聞き比べもできます。</p>`;
-    area.innerHTML = `<div class="feedback" id="aiStatus">音声を準備しています…</div>${player}`;
+    result.innerHTML = `<div class="feedback ai-status">音声を準備しています…</div>${player}`;
     let wav;
     try{ wav = await blobToWav16k(blob); }
     catch{
-      area.innerHTML = `<div class="feedback bad">録音データを変換できませんでした。もう一度録音してください。</div>${player}`;
+      result.innerHTML = `<div class="feedback bad">録音データを変換できませんでした。もう一度録音してください。</div>${player}`;
+      opts.onError?.();
       return;
     }
     const startedAt = Date.now();
@@ -363,7 +378,7 @@ function viewSpeak(){
       else if(st.busy) statusNote = 'ほかの人のAI採点が終わるのを待っています…';
     }catch{}
     const tick = () => {
-      const el = $('#aiStatus'); if(!el) return;
+      const el = result.querySelector('.ai-status'); if(!el) return;
       const sec = Math.round((Date.now()-startedAt)/1000);
       el.textContent = `AIが聞き取って採点しています…（${sec}秒）${statusNote}`;
     };
@@ -377,48 +392,58 @@ function viewSpeak(){
       const data = await res.json().catch(()=>({}));
       clearInterval(ticker);
       if(!res.ok){
-        area.innerHTML = `<div class="feedback bad">${esc(data.message || 'AI採点に失敗しました。少し待ってからもう一度録音してください。')}</div>${player}`;
+        result.innerHTML = `<div class="feedback bad">${esc(data.message || 'AI採点に失敗しました。少し待ってからもう一度録音してください。')}</div>${player}`;
+        opts.onError?.();
         return;
       }
       if(data.silent || !data.text){
-        area.innerHTML = `<div class="feedback bad">${esc(data.message || '声を聞き取れませんでした。マイクに近づいて、もう少し大きな声で読んでください。')}</div>${player}`;
+        result.innerHTML = `<div class="feedback bad">${esc(data.message || '声を聞き取れませんでした。マイクに近づいて、もう少し大きな声で読んでください。')}</div>${player}`;
+        opts.onError?.();
         return;
       }
-      showScore(data.text, area, 'AIの聞き取り結果');
-      area.insertAdjacentHTML('beforeend', player);
+      const target = targetText();
+      const {score, marks} = scoreSpeech(target, data.text);
+      result.innerHTML = `<div class="feedback ${score>=passScore?'good':''}"><div class="score">${score}<span class="small">点</span></div>
+      <p><strong>AIの聞き取り結果：</strong>${esc(data.text)}</p>
+      <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
+      <p class="small muted">${score>=passScore ? `${passScore}点以上で合格です。` : `合格ラインは${passScore}点です。お手本をもう一度聞いて再挑戦できます。`}緑は一致した単語、赤は聞き取りと違う単語です。</p></div>${player}`;
+      opts.onScore?.(score, data.text);
     }catch{
       clearInterval(ticker);
-      area.innerHTML = `<div class="feedback bad">AI採点に接続できませんでした。通信環境を確認して、もう一度録音してください。</div>${player}`;
+      result.innerHTML = `<div class="feedback bad">AI採点に接続できませんでした。通信環境を確認して、もう一度録音してください。</div>${player}`;
+      opts.onError?.();
     }
   };
-  $('#recordBtn').addEventListener('click',async()=>{
+  recordBtn.addEventListener('click', async () => {
     if(!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined'){
-      $('#recordArea').innerHTML='<div class="feedback bad">このブラウザでは録音が使えません。SafariやChromeで開いて試してください。</div>';
+      result.innerHTML = '<div class="feedback bad">このブラウザでは録音が使えません。SafariやChromeで開いて試してください。</div>';
+      opts.onError?.();
       return;
     }
     try{
       const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
-      chunks=[];
+      chunks = [];
       const mime = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(m=>MediaRecorder.isTypeSupported?.(m));
       recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
       recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
-      recorder.onstop = ()=>{
+      recorder.onstop = () => {
         clearInterval(recordTimer);
         stream.getTracks().forEach(t=>t.stop());
-        setRecordButtons(false);
+        setButtons(false);
         const blob = new Blob(chunks, {type:recorder.mimeType || mime || 'audio/webm'});
         if(!blob.size){
-          $('#recordArea').innerHTML='<div class="feedback bad">録音できませんでした。もう一度試してください。</div>';
+          result.innerHTML = '<div class="feedback bad">録音できませんでした。もう一度試してください。</div>';
+          opts.onError?.();
           return;
         }
         aiScore(blob);
       };
       recorder.start(250);
       recordStartedAt = Date.now();
-      setRecordButtons(true);
+      setButtons(true);
       const showTimer = () => {
         const sec = Math.min(15, Math.round((Date.now()-recordStartedAt)/1000));
-        $('#recordArea').innerHTML=`<div class="feedback">録音中です… ${sec}秒 / 15秒。読み終わったら「停止して採点」を押してください。</div>`;
+        result.innerHTML = `<div class="feedback">録音中です… ${sec}秒 / 15秒。読み終わったら「停止して採点」を押してください。</div>`;
       };
       showTimer();
       recordTimer = setInterval(()=>{
@@ -426,11 +451,237 @@ function viewSpeak(){
         if(Date.now()-recordStartedAt >= 15000 && recorder?.state === 'recording') recorder.stop();
       }, 500);
     }catch{
-      $('#recordArea').innerHTML='<div class="feedback bad">マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。</div>';
+      result.innerHTML = '<div class="feedback bad">マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。</div>';
+      opts.onError?.();
     }
   });
-  $('#stopRecordBtn').addEventListener('click',()=>{ if(recorder?.state==='recording') recorder.stop(); });
+  stopBtn.addEventListener('click', ()=>{ if(recorder?.state==='recording') recorder.stop(); });
 }
+
+const LESSON_LEVELS = ['入門','初級','中級','上級','ミックス'];
+function buildLesson(level){
+  const conf = {
+    '入門': {cats:['挨拶・基本','推し活・K-POP'], grammar:['入門'], practice:['入門','推し活','日常']},
+    '初級': {cats:['挨拶・基本','推し活・K-POP','日常','食べ物','旅行'], grammar:['入門','初級（TOPIK1-2）'], practice:['初級','推し活','日常','旅行']},
+    '中級': {cats:['日常','食べ物','旅行','感情','学校・仕事','推し活・K-POP'], grammar:['初級（TOPIK1-2）','中級（TOPIK3-4）'], practice:['中級','日常','旅行']},
+    '上級': {cats:['上級表現','感情','学校・仕事'], grammar:['中級（TOPIK3-4）','上級（TOPIK5-6）'], practice:['上級','中級']},
+    'ミックス': {cats:null, grammar:null, practice:null}
+  }[level] || {cats:null, grammar:null, practice:null};
+  const wordPool = conf.cats ? D.words.filter(w=>conf.cats.includes(w.cat)) : [...D.words];
+  const grammarPool = conf.grammar ? D.grammar.filter(g=>conf.grammar.includes(g.level)) : [...D.grammar];
+  const practicePool = conf.practice ? D.practice.filter(p=>conf.practice.includes(p.level)) : [...D.practice];
+  const nativePool = [...D.native];
+  const take = (pool, n, key) => {
+    const seen = new Set(), out = [];
+    for(const item of shuffle(pool)){
+      const k = key(item);
+      if(seen.has(k)) continue;
+      seen.add(k); out.push(item);
+      if(out.length >= n) break;
+    }
+    return out;
+  };
+  const choices = (correct, distractors) => {
+    const seen = new Set([correct]), opts = [{text:correct, ok:true}];
+    for(const d of shuffle(distractors)){
+      if(seen.has(d)) continue;
+      seen.add(d); opts.push({text:d, ok:false});
+      if(opts.length >= 4) break;
+    }
+    return shuffle(opts);
+  };
+  const words = take(wordPool, 6, w=>w.ko);
+  const grammars = take(grammarPool, 2, g=>g.pattern);
+  const natives = take(nativePool, 2, n=>n.expr);
+  const practices = take(practicePool, 4, p=>p.ko);
+  const wordQ = (w, reverse) => reverse
+    ? {type:'word', label:'単語', prompt:`「${w.ja}」は韓国語で？`, sub:w.cat, ko:w.ko, ja:w.ja,
+       options:choices(w.ko, wordPool.map(x=>x.ko)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`}
+    : {type:'word', label:'単語', prompt:'この単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja, kana:w.kana,
+       options:choices(w.ja, wordPool.map(x=>x.ja)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`};
+  const listenQ = w => ({type:'listen', label:'聞いて選ぶ', prompt:'聞こえた単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja,
+    options:choices(w.ja, wordPool.map(x=>x.ja)), explain:`聞こえたのは ${w.ko}（${w.kana}）＝ ${w.ja} でした。`});
+  const grammarQ = g => ({type:'grammar', label:'文法', prompt:'空欄に入るのは？', sub:`${g.level}｜${g.pattern}：${g.meaning}`, ko:g.quiz, ja:g.meaning,
+    options:shuffle(g.options.map((text,i)=>({text, ok:i===g.answer}))),
+    explain:`${g.pattern}：${g.rule}。例：${g.ex1}（${g.ex1Ja}）`});
+  const nativeQ = n => ({type:'native', label:'ネイティブ表現', prompt:'この表現の意味は？', sub:'使う場面に注意', ko:n.expr, ja:n.meaning, kana:n.kana,
+    options:choices(n.meaning, nativePool.map(x=>x.meaning)),
+    explain:`${n.expr}（${n.kana}）＝ ${n.meaning}。${n.nuance} 注意：${n.caution}`});
+  const dictQ = p => ({type:'dictation', label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:p.level, ko:p.ko, ja:p.ja,
+    explain:`正解：${p.ko}（${p.ja}）`});
+  const speakWordQ = w => ({type:'speak', label:'発音', prompt:'声に出して読んでください', sub:w.cat, target:w.ex, ko:w.ex, ja:w.exJa});
+  const speakPracticeQ = p => ({type:'speak', label:'発音', prompt:'声に出して読んでください', sub:p.level, target:p.ko, ko:p.ko, ja:p.ja});
+  return [
+    wordQ(words[0], false),
+    listenQ(words[1]),
+    speakWordQ(words[2]),
+    grammarQ(grammars[0]),
+    nativeQ(natives[0]),
+    speakPracticeQ(practices[0]),
+    dictQ(practices[1]),
+    wordQ(words[3], true),
+    speakPracticeQ(practices[2]),
+    Math.random() < .5 ? grammarQ(grammars[1]) : nativeQ(natives[1])
+  ];
+}
+
+function viewLesson(){
+  let level = LESSON_LEVELS.includes(state.lastLessonLevel) ? state.lastLessonLevel : 'ミックス';
+  let questions = [], idx = 0, correct = 0, xpEarned = 0, speakBest = {}, finished = false;
+  const gain = n => { xpEarned += n; addXp(n, ''); };
+  const renderStart = () => {
+    $('#app').innerHTML = `
+    <div class="eyebrow">Lesson</div><h1>レッスン</h1>
+    <p class="lead">単語・文法・聞き取りの合間に発音問題が入る、10問の連続レッスンです。声に出して覚えるから、定着しやすくなります。</p>
+    <section class="card lesson-card">
+      <h3>レベルを選ぶ</h3>
+      <div class="chips" id="lessonLevels">${LESSON_LEVELS.map(l=>`<button class="chip ${l===level?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
+      <div class="grid2">
+        <article class="card soft"><div class="stat">10問</div><p class="muted small">単語・聞いて選ぶ・文法・ネイティブ表現・書き取り</p></article>
+        <article class="card pink"><div class="stat">発音 3回</div><p class="muted small">録音してAI採点、60点以上で合格。再挑戦もスキップもできます</p></article>
+      </div>
+      <p class="muted small">完了したレッスン：${state.lessonsDone || 0}回。録音は採点のためにサーバーへ送信されますが、保存されず採点後に破棄されます。</p>
+      <button class="btn pink big-btn" id="lessonStart">レッスンを始める</button>
+    </section>`;
+    $$('#lessonLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
+      level = ch.dataset.level;
+      $$('#lessonLevels .chip').forEach(x=>x.classList.toggle('active', x===ch));
+    }));
+    $('#lessonStart').addEventListener('click', start);
+  };
+  const start = () => {
+    questions = buildLesson(level);
+    idx = 0; correct = 0; xpEarned = 0; speakBest = {}; finished = false;
+    state.lastLessonLevel = level; save();
+    renderQ();
+  };
+  const header = () => `
+    <div class="lesson-head">
+      <span class="chip active">${esc(level)}</span>
+      <span class="muted small">${Math.min(idx+1, questions.length)} / ${questions.length}問</span>
+      <span class="muted small">正解 ${correct}</span>
+    </div>
+    <div class="progress" style="margin:10px 0 16px"><i style="width:${idx/questions.length*100}%"></i></div>`;
+  const nextButton = label => `<p style="margin-top:14px"><button class="btn pink big-btn" id="lessonNext">${label || (idx+1>=questions.length ? '結果を見る' : '次の問題')}</button></p>`;
+  const bindNext = () => $('#lessonNext')?.addEventListener('click', ()=>{ idx++; renderQ(); });
+  const renderQ = () => {
+    if(idx >= questions.length) return renderFinish();
+    const q = questions[idx];
+    let answered = false;
+    let body = '';
+    if(q.type === 'word' || q.type === 'native'){
+      body = `<p class="ko lesson-target">${esc(q.ko)}</p>${q.kana ? `<p class="kana">${esc(q.kana)}</p>` : ''}
+        <p><button class="speak-btn" data-speak="${esc(q.ko)}">発音を聞く</button></p>
+        <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+    }else if(q.type === 'listen'){
+      body = `<p class="muted">音声を聞いて、意味を選んでください。</p>
+        <div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="0.8">ゆっくり聞く</button>
+        <button class="btn big-btn" data-speak="${esc(q.ko)}">普通に聞く</button></div>
+        <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+    }else if(q.type === 'grammar'){
+      body = `<p class="ko lesson-target">${esc(q.ko)}</p>
+        <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+    }else if(q.type === 'dictation'){
+      body = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="0.68">ゆっくり聞く</button>
+        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="0.95">普通に聞く</button></div>
+        <label class="field">聞き取った韓国語<textarea id="lessonDictInput" placeholder="ここに韓国語で入力"></textarea></label>
+        <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
+    }else if(q.type === 'speak'){
+      body = `<p class="ko lesson-target">${esc(q.target)}</p><p class="muted">${esc(q.ja)}</p>
+        <div class="row"><button class="speak-btn" data-speak="${esc(q.target)}" data-rate="0.68">ゆっくり聞く</button>
+        <button class="speak-btn" data-speak="${esc(q.target)}" data-rate="0.95">普通に聞く</button>
+        <span class="chip active">合格ライン 60点</span></div>
+        <div id="lessonSpeakMount" style="margin-top:14px"></div>
+        <div class="row" style="margin-top:12px"><button class="btn secondary" id="lessonSkip">スキップ</button></div>`;
+    }
+    $('#app').innerHTML = `
+    <div class="eyebrow">Lesson</div><h1 style="font-size:clamp(28px,6vw,44px)">レッスン</h1>
+    ${header()}
+    <section class="card lesson-card">
+      <div class="lesson-type">${esc(q.label)}<span class="muted small">　${esc(q.sub || '')}</span></div>
+      <h2 style="margin:8px 0 14px">${esc(q.prompt)}</h2>
+      ${body}
+      <div id="lessonFeedback"></div>
+    </section>`;
+    window.scrollTo({top:0, behavior:'smooth'});
+    const feedback = (ok, html) => {
+      $('#lessonFeedback').innerHTML = `<div class="feedback ${ok?'good':'bad'}">${html}</div>${nextButton()}`;
+      bindNext();
+    };
+    if(q.options){
+      $$('#app .option').forEach(btn=>btn.addEventListener('click',()=>{
+        if(answered) return; answered = true;
+        const ok = btn.dataset.ok === 'true';
+        btn.classList.add(ok ? 'correct' : 'wrong');
+        $$('#app .option').forEach(b=>{ b.disabled = true; if(b.dataset.ok==='true') b.classList.add('correct'); });
+        if(ok){ correct++; gain(5); }
+        feedback(ok, `${ok ? '正解です。' : 'おしいです。'} ${esc(q.explain)}`);
+      }));
+    }
+    if(q.type === 'dictation'){
+      $('#lessonDictCheck').addEventListener('click',()=>{
+        if(answered) return; answered = true;
+        const input = $('#lessonDictInput').value;
+        const {score, marks} = scoreSpeech(q.ko, input);
+        const ok = score >= 80;
+        if(ok){ correct++; gain(10); } else gain(2);
+        $('#lessonDictCheck').disabled = true;
+        feedback(ok, `<div class="score">${score}<span class="small">点</span></div>
+          <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
+          <p>${esc(q.explain)}</p>`);
+      });
+    }
+    if(q.type === 'speak'){
+      let counted = false, attempted = false;
+      const showNext = () => {
+        if($('#lessonNext')) return;
+        $('#lessonFeedback').innerHTML = nextButton();
+        bindNext();
+      };
+      mountAiPronunciation($('#lessonSpeakMount'), {
+        target: q.target,
+        passScore: 60,
+        recordLabel: '録音してAI採点',
+        onScore: score => {
+          if(!attempted){ attempted = true; gain(score >= 60 ? 15 : 5); }
+          speakBest[idx] = Math.max(speakBest[idx] ?? 0, score);
+          if(score >= 60 && !counted){ counted = true; correct++; }
+          showNext();
+        }
+      });
+      $('#lessonSkip').addEventListener('click', showNext);
+    }
+  };
+  const renderFinish = () => {
+    if(!finished){
+      finished = true;
+      state.lessonsDone = (state.lessonsDone || 0) + 1;
+      save();
+      gain(20);
+      toast('レッスン完了 +20 XP');
+    }
+    const scores = Object.values(speakBest);
+    const avg = scores.length ? Math.round(scores.reduce((a,b)=>a+b,0) / scores.length) : null;
+    $('#app').innerHTML = `
+    <div class="eyebrow">Lesson Complete</div><h1>レッスン完了</h1>
+    <div class="progress" style="margin:10px 0 16px"><i style="width:100%"></i></div>
+    <section class="card lesson-card">
+      <div class="grid">
+        <article class="card soft"><div class="stat">${correct}<span class="small muted"> / ${questions.length}問</span></div><p class="muted small">正解（発音は60点以上で正解）</p></article>
+        <article class="card pink"><div class="stat">${avg === null ? '—' : avg}<span class="small muted">${avg === null ? '' : ' 点'}</span></div><p class="muted small">発音の平均${scores.length ? `（${scores.length}回挑戦）` : '（今回はスキップ）'}</p></article>
+        <article class="card lav"><div class="stat">+${xpEarned} XP</div><p class="muted small">このレッスンで獲得（完了ボーナス含む）</p></article>
+      </div>
+      <p class="muted">完了したレッスン：${state.lessonsDone}回。声に出した分だけ、単語と文が口に残ります。</p>
+      <div class="row">
+        <button class="btn pink big-btn" id="lessonAgain">もう1レッスン</button>
+        <button class="btn secondary big-btn" data-nav="home">ホームへ</button>
+      </div>
+    </section>`;
+    $('#lessonAgain').addEventListener('click', renderStart);
+  };
+  renderStart();
+}
+
 function viewWords(){
   const cats=['すべて',...new Set(D.words.map(w=>w.cat))];
   $('#app').innerHTML=`

@@ -102,3 +102,14 @@ footer{max-width:1120px;margin:0 auto;padding:24px 16px 90px;color:var(--muted);
   .mission{align-items:flex-start;flex-direction:column}
   .bubble{max-width:94%}
 }
+.lesson-card{max-width:760px}
+.lesson-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lesson-type{font-size:12px;font-weight:900;letter-spacing:.14em;color:var(--red);text-transform:uppercase}
+.lesson-target{font-size:clamp(26px,7vw,38px);line-height:1.35;margin:6px 0}
+.big-btn{min-height:52px;padding:13px 22px;font-size:16px}
+.lesson-card .option{min-height:52px}
+.lesson-card .row .btn{flex:1 1 auto}
+@media(max-width:760px){
+  .lesson-card .row .btn{flex:1 1 140px}
+  .big-btn{width:auto}
+}
