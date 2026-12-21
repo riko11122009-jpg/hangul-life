@@ -10,8 +10,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, voice:['female1','female2','male1','male2'].includes(s.voice)?s.voice:'female1', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, voice:'female1', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -150,7 +150,65 @@ function ttsChunks(text){
   push();
   return chunks;
 }
-function speakFallbackSynth(text, rate, token){
+
+// ---- 読み上げ音声パターン（女性2・男性2） ----
+// Main path stays the <audio> TTS stream (the only path the iOS
+// silent switch never mutes); the four voices are made by pitch
+// shifting that stream (preservesPitch off + playbackRate factor),
+// so slow playback stays slow relative to each voice. The device
+// Korean speechSynthesis voices are used in the fallback path,
+// picked by name heuristics plus a pitch offset per pattern.
+const VOICE_PRESETS = [
+  {id:'female1', label:'女性1・標準', desc:'いつもの聞き取りやすい声', pitch:1.0, synthPitch:1.0, gender:'female'},
+  {id:'female2', label:'女性2・明るい', desc:'高めで元気な声', pitch:1.18, synthPitch:1.3, gender:'female'},
+  {id:'male1', label:'男性1・やさしい', desc:'低めで落ち着いた声', pitch:0.84, synthPitch:0.75, gender:'male'},
+  {id:'male2', label:'男性2・深い', desc:'ぐっと低くて渋い声', pitch:0.70, synthPitch:0.55, gender:'male'},
+];
+const VOICE_SAMPLE = '안녕하세요. 오늘도 같이 한국어 공부해요.';
+function voicePreset(id){
+  return VOICE_PRESETS.find(v => v.id === (id || state.voice)) || VOICE_PRESETS[0];
+}
+function pickSynthVoice(preset){
+  const voices = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
+  if(!voices.length) return null;
+  const maleRe = /injoon|hyunsu|minsu|male|남성|인준|현수/i;
+  const femaleRe = /sunhi|heami|yuna|jimin|female|여성|선희|혜미|유나/i;
+  const pool = preset.gender === 'male' ? voices.filter(v => maleRe.test(v.name)) : voices.filter(v => femaleRe.test(v.name));
+  const list = pool.length ? pool : voices;
+  const idx = preset.id.endsWith('2') ? Math.min(1, list.length - 1) : 0;
+  return list[idx];
+}
+function voiceSettingsHtml(){
+  const current = voicePreset().id;
+  return `
+  <section class="card voice-card">
+    <div class="eyebrow">Voice ・ 목소리</div>
+    <h2 style="margin:4px 0">読み上げの声</h2>
+    <p class="muted" style="margin:0">聞くボタンの声を選べます。タップするとその声で試聴できます。選んだ声はすべての読み上げに使われます。</p>
+    <div class="voice-grid">
+      ${VOICE_PRESETS.map(v => `
+      <button type="button" class="voice-option ${v.id === current ? 'active' : ''}" data-voice-option="${v.id}" aria-pressed="${v.id === current}">
+        <strong>${v.label}</strong>
+        <span>${v.desc}</span>
+        <span class="voice-preview">試聴</span>
+      </button>`).join('')}
+    </div>
+  </section>`;
+}
+function bindVoiceSettings(){
+  $$('[data-voice-option]').forEach(btn => btn.addEventListener('click', () => {
+    state.voice = btn.dataset.voiceOption;
+    save();
+    $$('[data-voice-option]').forEach(b => {
+      const on = b.dataset.voiceOption === state.voice;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    toast('読み上げの声を変更しました');
+    speak(VOICE_SAMPLE, 0.92, state.voice);
+  }));
+}
+function speakFallbackSynth(text, rate, token, voiceId){
   if(!('speechSynthesis' in window)){
     if(token === speakToken) toast('このブラウザでは音声読み上げが使えません');
     return;
@@ -158,8 +216,9 @@ function speakFallbackSynth(text, rate, token){
   startSilentLoop();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'ko-KR'; u.rate = rate;
-  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
+  const preset = voicePreset(voiceId);
+  u.lang = 'ko-KR'; u.rate = rate; u.pitch = preset.synthPitch;
+  const voice = pickSynthVoice(preset);
   if(voice) u.voice = voice;
   const done = () => { if(token === speakToken) stopSilentLoopSoon(); };
   u.onend = done;
@@ -184,7 +243,7 @@ function ensureTtsElement(){
   ttsAudioEl.volume = 1;
   return ttsAudioEl;
 }
-function speak(text, rate=0.92){
+function speak(text, rate=0.92, voiceId){
   // Everything up to el.play() runs synchronously inside the tap
   // handler: iOS blocks media playback whose user-gesture chain was
   // broken by an await / setTimeout.
@@ -198,8 +257,12 @@ function speak(text, rate=0.92){
   try{ el.pause(); }catch{}
   // Existing callers pass speechSynthesis rates (0.68 slow / 0.92
   // normal); map them onto playbackRate so slow stays slow.
-  el.playbackRate = Math.min(1.5, Math.max(0.5, rate / 0.92));
-  try{ el.preservesPitch = true; }catch{}
+  const preset = voicePreset(voiceId);
+  el.playbackRate = Math.min(1.8, Math.max(0.4, (rate / 0.92) * preset.pitch));
+  const keepPitch = preset.pitch === 1;
+  try{ el.preservesPitch = keepPitch; }catch{}
+  try{ el.webkitPreservesPitch = keepPitch; }catch{}
+  try{ el.mozPreservesPitch = keepPitch; }catch{}
   let idx = 0;
   let started = false;
   const playNext = () => {
@@ -212,18 +275,18 @@ function speak(text, rate=0.92){
     const p = el.play();
     if(p && p.catch) p.then(() => { started = true; }).catch(err => {
       if(token !== speakToken) return;
-      if(!started){ toast('音声を再生できませんでした（' + (err?.name || 'error') + '）'); speakFallbackSynth(text, rate, token); }
+      if(!started){ toast('音声を再生できませんでした（' + (err?.name || 'error') + '）'); speakFallbackSynth(text, rate, token, voiceId); }
     });
   };
   el.onended = playNext;
   el.onerror = () => {
     if(token !== speakToken) return;
-    if(!started){ toast('音声を取得できませんでした'); speakFallbackSynth(text, rate, token); }
+    if(!started){ toast('音声を取得できませんでした'); speakFallbackSynth(text, rate, token, voiceId); }
     else playNext();
   };
   playNext();
 }
-if('speechSynthesis' in window) speechSynthesis.getVoices();
+if('speechSynthesis' in window){ speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices()); }
 
 let currentView = 'home';
 function nav(view){
@@ -469,6 +532,8 @@ function viewHome(){
 
   ${notifyCardHtml()}
 
+  ${voiceSettingsHtml()}
+
   <h2>今日の学習</h2>
   <div class="grid">
     <article class="card pink">
@@ -523,6 +588,7 @@ function viewHome(){
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   });
   bindNotifyCard();
+  bindVoiceSettings();
   $('#missionDone')?.addEventListener('click', () => {
     state.missionDay = todayKey(); state.missionDone = true; addXp(20,'ミッション完了'); viewHome();
   });
@@ -950,69 +1016,177 @@ async function blobToWav16k(blob){
   return encodeWav16k(await blobToSamples16k(blob));
 }
 // ---- On-device Whisper (Transformers.js) ----
-// The recording never leaves the device in the normal flow. The model
-// (~44MB quantized) downloads on first use and is reused from browser cache.
+// The recording never leaves the device in the normal flow. Two model
+// sizes are available: base (~80MB first download, more accurate) and
+// tiny (~43MB, faster). "auto" picks base unless the device/connection
+// looks constrained or base previously failed / was too slow here, in
+// which case it falls back to tiny and remembers that. Server-side
+// transcription stays an explicit final fallback only.
 const WHISPER_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+const ASR_MODELS = {
+  base: {id:'Xenova/whisper-base', label:'高精度', mb:80, beams:3},
+  tiny: {id:'Xenova/whisper-tiny', label:'軽量', mb:43, beams:3},
+};
+const ASR_FALLBACK_KEY = 'hangul-life-asr-fallback';
 let localTranscriberPromise = null;
+let localTranscriberKey = '';
 let localTranscriberReady = false;
 let localTranscribeBusy = false;
-function loadLocalTranscriber(onProgress){
-  if(!localTranscriberPromise){
-    localTranscriberPromise = (async () => {
-      const { pipeline, env } = await import(WHISPER_CDN);
-      env.allowLocalModels = false;
-      // Single-threaded WASM avoids SharedArrayBuffer/COOP-COEP requirements
-      // and keeps memory use predictable on mobile Safari/Chrome.
-      try{
-        if(env.backends?.onnx?.wasm){
-          env.backends.onnx.wasm.numThreads = 1;
-          env.backends.onnx.wasm.proxy = false;
-        }
-      }catch{}
-      const files = new Map();
-      const transcriber = await pipeline(
-        'automatic-speech-recognition',
-        'Xenova/whisper-tiny',
-        {
-          dtype: 'q8',
-          progress_callback: p => {
-            if(!p || !onProgress) return;
-            if(p.file && typeof p.loaded === 'number' && typeof p.total === 'number' && p.total > 0){
-              files.set(p.file, {loaded: p.loaded, total: p.total});
-              let loaded = 0, total = 0;
-              for(const f of files.values()){ loaded += f.loaded; total += f.total; }
-              onProgress({percent: total ? Math.min(100, Math.round(loaded / total * 100)) : null, loaded, total, file: p.file, status: p.status});
-            } else {
-              onProgress({percent: null, file: p.file || '', status: p.status});
-            }
+function resolveAsrModelKey(){
+  if(state.asrModel === 'base' || state.asrModel === 'tiny') return state.asrModel;
+  try{ if(localStorage.getItem(ASR_FALLBACK_KEY) === '1') return 'tiny'; }catch{}
+  const conn = navigator.connection || {};
+  if(conn.saveData) return 'tiny';
+  if(['slow-2g','2g','3g'].includes(conn.effectiveType || '')) return 'tiny';
+  if(typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 2) return 'tiny';
+  if(typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4) return 'tiny';
+  return 'base';
+}
+function asrModelNote(){
+  const key = resolveAsrModelKey();
+  const m = ASR_MODELS[key];
+  return `今は${m.label}モデル（初回のみ約${m.mb}MBダウンロード）で聞き取ります。録音は端末の外に出ません。`;
+}
+function loadLocalTranscriber(onProgress, modelKey){
+  if(localTranscriberPromise && localTranscriberKey === modelKey) return localTranscriberPromise;
+  const previous = localTranscriberPromise;
+  localTranscriberKey = modelKey;
+  localTranscriberReady = false;
+  localTranscriberPromise = (async () => {
+    // Free the other model's memory before loading this one.
+    if(previous){ try{ const old = await previous; await old?.dispose?.(); }catch{} }
+    const { pipeline, env } = await import(WHISPER_CDN);
+    env.allowLocalModels = false;
+    // Single-threaded WASM avoids SharedArrayBuffer/COOP-COEP requirements
+    // and keeps memory use predictable on mobile Safari/Chrome.
+    try{
+      if(env.backends?.onnx?.wasm){
+        env.backends.onnx.wasm.numThreads = 1;
+        env.backends.onnx.wasm.proxy = false;
+      }
+    }catch{}
+    const files = new Map();
+    const transcriber = await pipeline(
+      'automatic-speech-recognition',
+      ASR_MODELS[modelKey].id,
+      {
+        dtype: 'q8',
+        progress_callback: p => {
+          if(!p || !onProgress) return;
+          if(p.file && typeof p.loaded === 'number' && typeof p.total === 'number' && p.total > 0){
+            files.set(p.file, {loaded: p.loaded, total: p.total});
+            let loaded = 0, total = 0;
+            for(const f of files.values()){ loaded += f.loaded; total += f.total; }
+            onProgress({percent: total ? Math.min(100, Math.round(loaded / total * 100)) : null, loaded, total, file: p.file, status: p.status, modelKey});
+          } else {
+            onProgress({percent: null, file: p.file || '', status: p.status, modelKey});
           }
         }
-      );
-      localTranscriberReady = true;
-      return transcriber;
-    })().catch(err => {
-      // Allow a retry (e.g. transient network failure during download).
+      }
+    );
+    if(localTranscriberKey === modelKey) localTranscriberReady = true;
+    return transcriber;
+  })().catch(err => {
+    // Allow a retry (e.g. transient network failure during download).
+    if(localTranscriberKey === modelKey){
       localTranscriberPromise = null;
       localTranscriberReady = false;
-      throw err;
-    });
-  }
+    }
+    throw err;
+  });
   return localTranscriberPromise;
 }
-async function transcribeOnDevice(samples, onProgress){
+// Vocabulary hint: the target sentence's words (longest first, so it
+// primes word recognition without handing over the exact sentence in
+// order) as a Whisper previous-text prompt. Transformers.js does not
+// implement prompt_ids, so the init tokens are built by hand:
+// <|startofprev|> prompt <|sot|> <|ko|> <|transcribe|> <|notimestamps|>
+// The prompt text comes back at the head of the result and is stripped.
+function asrPrompt(transcriber, target){
+  const words = [...new Set(String(target || '').replace(/[.!?。！？…,"'“”‘’()]/g, ' ').split(/\s+/).filter(w => w.length >= 2))]
+    .sort((a, b) => b.length - a.length).slice(0, 12);
+  const promptText = '한국어 발음 연습입니다.' + (words.length ? ' ' + words.join(', ') : '');
+  try{
+    const gc = transcriber.model.generation_config;
+    const startOfPrev = transcriber.tokenizer.model.convert_tokens_to_ids(['<|startofprev|>'])[0];
+    const promptIds = transcriber.tokenizer.encode(promptText, {add_special_tokens: false});
+    const init = [startOfPrev, ...promptIds, gc.decoder_start_token_id,
+      gc.lang_to_id['<|ko|>'], gc.task_to_id['transcribe'], gc.no_timestamps_token_id]
+      .filter(t => typeof t === 'number');
+    if(init.length < 6) return {promptText, init: null};
+    return {promptText, init};
+  }catch{
+    return {promptText, init: null};
+  }
+}
+async function transcribeWithModel(samples, onProgress, modelKey, target){
+  const transcriber = await loadLocalTranscriber(onProgress, modelKey);
+  const {promptText, init} = asrPrompt(transcriber, target);
+  const targetLen = String(target || '').length;
+  const options = {
+    language: 'korean',
+    task: 'transcribe',
+    do_sample: false,
+    num_beams: ASR_MODELS[modelKey].beams,
+    repetition_penalty: 1.15,
+    no_repeat_ngram_size: 3,
+    max_new_tokens: Math.max(32, Math.min(128, targetLen * 3 + 24)),
+  };
+  if(init) options.decoder_input_ids = init;
+  const startedAt = Date.now();
+  const output = await transcriber(samples, options);
+  const elapsedMs = Date.now() - startedAt;
+  let text = String(output?.text || '').trim();
+  if(text.startsWith(promptText)) text = text.slice(promptText.length).trim();
+  return {text, modelKey, elapsedMs};
+}
+async function transcribeOnDevice(samples, onProgress, target){
   if(localTranscribeBusy) throw new Error('busy');
   localTranscribeBusy = true;
   try{
-    const transcriber = await loadLocalTranscriber(onProgress);
-    const output = await transcriber(samples, {
-      language: 'korean',
-      task: 'transcribe',
-      max_new_tokens: 96
-    });
-    return String(output?.text || '').trim();
+    const modelKey = resolveAsrModelKey();
+    try{
+      const result = await transcribeWithModel(samples, onProgress, modelKey, target);
+      // Base took very long on this device: use tiny from next time
+      // (only in auto mode; an explicit choice is respected).
+      if(modelKey === 'base' && state.asrModel === 'auto' && result.elapsedMs > 75000){
+        try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
+      }
+      return result;
+    }catch(err){
+      if(modelKey !== 'base') throw err;
+      // Heavy model failed here (memory / download): fall back to the
+      // light model once, and remember it for auto mode.
+      if(state.asrModel === 'auto'){
+        try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
+      }
+      onProgress?.({percent: null, status: 'fallback', modelKey: 'tiny'});
+      return await transcribeWithModel(samples, onProgress, 'tiny', target);
+    }
   } finally {
     localTranscribeBusy = false;
   }
+}
+function asrSettingsHtml(){
+  const mode = state.asrModel || 'auto';
+  return `
+    <label class="field" style="margin-bottom:8px">聞き取り精度
+      <select class="asr-model-select">
+        <option value="auto" ${mode === 'auto' ? 'selected' : ''}>自動（おすすめ・端末に合わせて切り替え）</option>
+        <option value="base" ${mode === 'base' ? 'selected' : ''}>高精度（初回約80MB・少し遅い）</option>
+        <option value="tiny" ${mode === 'tiny' ? 'selected' : ''}>軽量（初回約43MB・速い）</option>
+      </select></label>
+    <p class="muted small asr-model-note" style="margin:0 0 10px">${esc(asrModelNote())}重い端末では自動で軽量モデルに切り替わります。</p>`;
+}
+function bindAsrSettings(area){
+  area.querySelectorAll('.asr-model-select').forEach(sel => sel.addEventListener('change', () => {
+    state.asrModel = sel.value;
+    if(sel.value === 'base'){ try{ localStorage.removeItem(ASR_FALLBACK_KEY); }catch{} }
+    save();
+    document.querySelectorAll('.asr-model-select').forEach(x => { x.value = state.asrModel; });
+    document.querySelectorAll('.asr-model-note').forEach(x => { x.textContent = asrModelNote() + '重い端末では自動で軽量モデルに切り替わります。'; });
+    toast('聞き取り精度を変更しました');
+  }));
 }
 function viewSpeak(){
   const levels = ['すべて',...new Set(D.practice.map(p=>p.level))];
@@ -1020,6 +1194,7 @@ function viewSpeak(){
   $('#app').innerHTML = `
   <div class="eyebrow">Pronunciation</div><h1>発音チェック</h1>
   <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音して端末内のAIが聞き取る方法で、スマホでもPCでも採点できます。</p>
+  ${voiceSettingsHtml()}
   <div class="chips" id="speakLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <label class="field">練習文<select id="practiceSelect"></select></label>
@@ -1031,7 +1206,7 @@ function viewSpeak(){
     </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h3>録音してAI採点（スマホでもPCでもOK）</h3>
-    <p class="muted small">録音ボタンを押して韓国語で読み、停止すると端末内のAIが聞き取って採点します。録音は端末の外に出ません。初回だけAIモデル（数十MB）のダウンロードがあるのでWi-Fi推奨です。次回から速くなります。古い端末で重い場合は、下のブラウザ音声認識や、失敗時に出るサーバー採点（最終手段）も使えます。</p>
+    <p class="muted small">録音ボタンを押して韓国語で読み、停止すると端末内のAIが聞き取って採点します。録音は端末の外に出ません。初回だけAIモデル（高精度は約80MB、軽量は約43MB）のダウンロードがあるのでWi-Fi推奨です。次回から速くなります。古い端末で重い場合は、下のブラウザ音声認識や、失敗時に出るサーバー採点（最終手段）も使えます。</p>
     <div id="recordArea"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h3>ブラウザの音声認識でチェック</h3>
@@ -1069,6 +1244,7 @@ function viewSpeak(){
     $$('#speakLevels .chip').forEach(x=>x.classList.remove('active')); ch.classList.add('active'); fill(ch.dataset.level);
   }));
   fill('すべて');
+  bindVoiceSettings();
   $('#playSlow').addEventListener('click',()=>{rate=.68;speak($('#practiceKo').textContent,rate);});
   $('#playNormal').addEventListener('click',()=>{rate=.95;speak($('#practiceKo').textContent,rate);});
   $('#startRecog')?.addEventListener('click',()=>{
@@ -1139,11 +1315,13 @@ function viewSpeak(){
 function mountAiPronunciation(area, opts = {}){
   const passScore = opts.passScore ?? 70;
   area.innerHTML = `
+    ${asrSettingsHtml()}
     <div class="row">
       <button type="button" class="btn pink ai-record-btn">${esc(opts.recordLabel || '録音してAI採点')}</button>
       <button type="button" class="btn secondary ai-stop-btn" disabled>停止して採点</button>
     </div>
     <div class="ai-result" style="margin-top:12px"></div>`;
+  bindAsrSettings(area);
   const recordBtn = area.querySelector('.ai-record-btn');
   const stopBtn = area.querySelector('.ai-stop-btn');
   const result = area.querySelector('.ai-result');
@@ -1243,9 +1421,10 @@ function mountAiPronunciation(area, opts = {}){
     const normalized = normalizeSamples(trimSilenceSamples(samples));
     const meta = {analysis, gain: normalized.gain};
     const startedAt = Date.now();
-    let phase = localTranscriberReady
-      ? '端末内のAIが聞き取って採点しています…'
-      : 'AIモデルをダウンロードしています（初回のみ数十MB。Wi-Fi推奨です。次回から速くなります）…';
+    const modelInfo = ASR_MODELS[resolveAsrModelKey()];
+    let phase = (localTranscriberReady && localTranscriberKey === resolveAsrModelKey())
+      ? `端末内のAI（${modelInfo.label}モデル）が聞き取って採点しています…`
+      : `AIモデル（${modelInfo.label}・初回のみ約${modelInfo.mb}MB）をダウンロードしています。Wi-Fi推奨です。次回から速くなります…`;
     const tick = () => {
       const el = result.querySelector('.ai-status'); if(!el) return;
       el.textContent = `${phase}（${Math.round((Date.now()-startedAt)/1000)}秒）録音の音量：${volumeLevelLabel(analysis)}${normalized.gain > 1.5 ? '（自動で音量を上げました）' : ''}`;
@@ -1253,20 +1432,22 @@ function mountAiPronunciation(area, opts = {}){
     tick();
     const ticker = setInterval(tick, 1000);
     try{
-      const text = await transcribeOnDevice(normalized.samples, p => {
-        if(p.percent !== null && p.percent !== undefined){
+      const {text, modelKey: usedModel} = await transcribeOnDevice(normalized.samples, p => {
+        if(p.status === 'fallback'){
+          phase = '高精度モデルが重かったので、軽量モデルで聞き取っています…';
+        } else if(p.percent !== null && p.percent !== undefined){
           const mb = p.total ? ` ${(p.loaded/1048576).toFixed(1)} / ${(p.total/1048576).toFixed(1)}MB` : '';
           phase = `AIモデルをダウンロードしています ${p.percent}%${mb}（初回のみ。Wi-Fi推奨、次回から速くなります）…`;
         } else if(p.status === 'ready' || p.status === 'done'){
           phase = '端末内のAIが聞き取って採点しています…';
         }
         tick();
-      });
+      }, targetText());
       clearInterval(ticker);
       if(!text){
         // Empty transcription: show the diff view (all missing) plus
         // concrete retry tips, and offer the server as a second opinion.
-        showAiResult('', player, '端末内AIの聞き取り結果', meta);
+        showAiResult('', player, `端末内AI（${ASR_MODELS[usedModel].label}モデル）の聞き取り結果`, meta);
         const fb = result.querySelector('.feedback');
         if(fb){
           fb.insertAdjacentHTML('beforeend', '<p style="margin-top:10px"><button type="button" class="btn secondary ai-server-btn">サーバー採点でも試す（最終手段）</button></p>');
@@ -1274,7 +1455,7 @@ function mountAiPronunciation(area, opts = {}){
         }
         return;
       }
-      showAiResult(text, player, '端末内AIの聞き取り結果', meta);
+      showAiResult(text, player, `端末内AI（${ASR_MODELS[usedModel].label}モデル）の聞き取り結果`, meta);
     }catch(err){
       clearInterval(ticker);
       const busy = err?.message === 'busy';
