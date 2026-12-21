@@ -10,8 +10,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||''};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:''}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; }
@@ -46,7 +46,7 @@ let currentView = 'home';
 function nav(view){
   currentView = view;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,test:viewTest,letter:viewLetter,search:viewSearch};
+  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,test:viewTest,letter:viewLetter,search:viewSearch};
   (views[view] || viewHome)();
   window.scrollTo({top:0,behavior:'smooth'});
   $('#app').focus({preventScroll:true});
@@ -122,7 +122,7 @@ function viewHome(){
 
   <h2>練習メニュー</h2>
   <div class="grid">
-    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習']].map(x=>`
+    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習'],['board','게시판','掲示板','同じグループ推しと韓国語・日本語でトーク、自動翻訳付き']].map(x=>`
       <article class="card"><div class="scene-head"><div class="scene-icon">${x[1]}</div><div><h3>${x[2]}</h3><p class="muted small" style="margin:0">${x[3]}</p></div></div><p><button class="btn secondary" data-nav="${x[0]}">開く</button></p></article>`).join('')}
   </div>`;
   $('#missionDone')?.addEventListener('click', () => {
@@ -3704,6 +3704,451 @@ function viewTyping(){
   render();
 }
 
+
+/* ---- Board (mini timeline) ---- */
+function boardClientId(){
+  if(!state.boardClientId){
+    state.boardClientId = 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    save();
+  }
+  return state.boardClientId;
+}
+function boardLevel(xp){ return Math.floor(Math.sqrt(Math.max(0, xp || 0) / 100)) + 1; }
+function boardMyGroup(){
+  const preset = state.oshi ? oshiPresetById(state.oshi.presetId) : null;
+  if(preset) return {groupId:preset.groupId, groupName:preset.group};
+  if(state.oshi && state.oshi.group){
+    const g = OSHI_GROUPS.find(x => x.name.toLowerCase() === String(state.oshi.group).trim().toLowerCase());
+    if(g) return {groupId:g.id, groupName:g.name};
+  }
+  return {groupId:'', groupName:''};
+}
+function boardIconChoice(){
+  // Returns the icon value sent to the server for the chosen icon type.
+  const visual = resolveOshiVisual(state.oshi);
+  const type = state.boardIconType || (visual.preset ? 'oshi' : 'mascot');
+  if(type === 'photo' && state.boardIconPhoto) return state.boardIconPhoto;
+  if(type === 'initial') return 'initial';
+  if(type === 'oshi' && visual.preset) return visual.image || visual.mini || '/oshi/mini-mascot.png';
+  return '/oshi/mini-mascot.png';
+}
+function boardMyMeta(){
+  const visual = resolveOshiVisual(state.oshi);
+  const g = boardMyGroup();
+  return {
+    name: (state.boardName || '').trim() || 'ハングルうさぎ',
+    groupId: g.groupId, groupName: g.groupName,
+    oshiName: state.oshi ? state.oshi.name : '',
+    icon: boardIconChoice(),
+    mini: visual.preset ? (visual.mini || '') : '/oshi/mini-mascot.png',
+    xp: state.xp || 0, level: boardLevel(state.xp), streak: state.streak || 0,
+    clientId: boardClientId()
+  };
+}
+function boardAvatarHtml(icon, name, cls){
+  if(icon === 'initial' || !icon){
+    return `<span class="${cls || 'board-avatar'} board-initial" aria-hidden="true">${esc((name || '한').trim().slice(0,1) || '한')}</span>`;
+  }
+  return `<img class="${cls || 'board-avatar'}" src="${esc(icon)}" alt="" loading="lazy" onerror="this.src='/oshi/mini-mascot.png'">`;
+}
+function boardLang(text){
+  const ko = (String(text).match(/[가-힣]/g) || []).length;
+  const ja = (String(text).match(/[ぁ-んァ-ヶ一-龠]/g) || []).length;
+  if(ko === 0 && ja === 0) return '';
+  return ko >= ja ? 'ko' : 'ja';
+}
+function boardTime(ts){
+  const diff = Date.now() - ts;
+  if(diff < 60_000) return 'たった今';
+  if(diff < 3600_000) return Math.floor(diff/60000) + '分前';
+  if(diff < 86400_000) return Math.floor(diff/3600000) + '時間前';
+  const d = new Date(ts);
+  return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+const boardTranslateCache = new Map();
+async function boardTranslate(text){
+  const from = boardLang(text);
+  if(!from) return '';
+  const to = from === 'ko' ? 'ja' : 'ko';
+  const key = from + '|' + text;
+  if(boardTranslateCache.has(key)) return boardTranslateCache.get(key);
+  let translated = '';
+  try{
+    const r = await fetch('/api/translate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, from})});
+    const data = await r.json().catch(() => ({}));
+    if(r.ok && data.translated) translated = data.translated;
+  }catch{ /* fall through to direct */ }
+  if(!translated){
+    // Direct from the user's device (different IP than the server, so it
+    // often works even when the server-side free quota is exhausted).
+    const api = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + from + '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
+    const r = await fetch(api);
+    const data = await r.json();
+    translated = Array.isArray(data?.[0]) ? data[0].map(seg => seg?.[0] || '').join('').trim() : '';
+  }
+  if(!translated) throw new Error('翻訳に失敗しました');
+  boardTranslateCache.set(key, translated);
+  return translated;
+}
+function boardTextHtml(text){
+  const lang = boardLang(text);
+  if(lang !== 'ko') return esc(text).replace(/\n/g, '<br>');
+  return String(text).split(/(\s+)/).map(part => {
+    if(!part.trim()) return part;
+    const core = part.replace(/[.,!?~…"'()]/g, '');
+    if(!/[가-힣]/.test(core)) return esc(part);
+    return `<button type="button" class="board-word" data-board-word="${esc(core)}">${esc(part)}</button>`;
+  }).join('').replace(/\n/g, '<br>');
+}
+function boardWordMeaning(word){
+  const hit = D.words.find(w => w.ko === word) ||
+    D.words.find(w => word.startsWith(w.ko) && w.ko.length >= 2) ||
+    D.words.find(w => w.ko.startsWith(word) && word.length >= 2);
+  if(hit) return `${hit.ko}（${hit.kana}）＝ ${hit.ja}`;
+  return '';
+}
+async function boardSaveProfileRemote(){
+  try{
+    await fetch('/api/board/profile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(boardMyMeta())});
+  }catch{ /* profile also rides along with the next post */ }
+}
+
+function viewBoard(){
+  // First visit: profile setup gate before viewing/posting.
+  if(!state.boardSetupDone){ viewBoardSetup(false); return; }
+  const myGroup = boardMyGroup();
+  let filter = 'all';
+  let posts = [];
+  let openReplies = new Set();
+  let showTranslation = state.boardTranslate !== false;
+  let pollTimer = null;
+
+  $('#app').innerHTML = `
+    <div class="eyebrow">Board</div><h1>掲示板</h1>
+    <p class="lead">同じグループ推しの友達と、韓国語と日本語でトークできるプチXです。韓国語の投稿には日本語訳、日本語の投稿には韓国語訳が自動で付きます。韓国語の単語をタップすると意味が、投稿主をタップするとプロフィールが見られます。</p>
+    <section class="card board-compose">
+      <div class="board-compose-head">
+        <button type="button" class="board-author-btn" id="boardMyProfile" aria-label="自分のプロフィール">${boardAvatarHtml(boardIconChoice(), state.boardName)}</button>
+        <div class="board-head-main">
+          <strong>${esc(state.boardName || 'ハングルうさぎ')}</strong>
+          ${myGroup.groupId ? `<span class="board-badge">${esc(myGroup.groupName)}推し</span>` : '<span class="board-badge soft">推し未登録</span>'}
+          <span class="board-badge soft">Lv.${boardLevel(state.xp)} ・ ${state.xp || 0} XP</span>
+        </div>
+        <button class="btn secondary" id="boardEditProfile">プロフィール編集</button>
+      </div>
+      <textarea id="boardText" maxlength="280" placeholder="韓国語でも日本語でもOK。例：오늘 무대 최고였어요! / 今日のステージ最高だった！"></textarea>
+      <div class="board-compose-foot">
+        <span class="muted small" id="boardCount">0 / 280</span>
+        <label class="board-toggle"><input type="checkbox" id="boardTranslateToggle" ${showTranslation ? 'checked' : ''}> 自動翻訳</label>
+        <button class="btn pink" id="boardPost">投稿する</button>
+      </div>
+      <p class="muted small" style="margin:8px 0 0">投稿はサーバーのメモリに保存されるため、サイトの更新や再起動で消えます。電話番号・SNSのIDなどの個人情報は投稿できません。</p>
+    </section>
+    <div class="chips board-filters" id="boardFilters"></div>
+    <div class="row" style="justify-content:space-between;margin:4px 0 10px">
+      <span class="muted small" id="boardStatus">読み込み中…</span>
+      <button class="btn secondary" id="boardRefresh">更新</button>
+    </div>
+    <div id="boardWordTip"></div>
+    <div id="boardProfileArea"></div>
+    <div id="boardList" class="board-list"></div>`;
+
+  const renderFilters = () => {
+    const chips = [['all','すべて']];
+    if(myGroup.groupId) chips.push(['mine', `自分の推し（${myGroup.groupName}）`]);
+    for(const g of OSHI_GROUPS) chips.push([g.id, g.name]);
+    $('#boardFilters').innerHTML = chips.map(([id,label]) =>
+      `<button class="chip ${filter===id?'active':''}" data-board-filter="${esc(id)}">${esc(label)}</button>`).join('');
+    $$('#boardFilters [data-board-filter]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.boardFilter; renderFilters(); load(); }));
+  };
+
+  const postHtml = (p, isReply) => {
+    const lang = boardLang(p.text);
+    const transLabel = lang === 'ko' ? '日本語訳' : lang === 'ja' ? '한국어 번역' : '';
+    return `<article class="card board-post ${isReply ? 'board-reply' : ''}" data-post-id="${esc(p.id)}">
+      <div class="board-head">
+        <button type="button" class="board-author-btn" data-board-author="${esc(p.authorId || '')}" aria-label="${esc(p.name)}のプロフィール">${boardAvatarHtml(p.icon, p.name)}</button>
+        <div class="board-head-main">
+          <button type="button" class="board-author-name" data-board-author="${esc(p.authorId || '')}">${esc(p.name)}</button>
+          ${p.groupName ? `<span class="board-badge">${esc(p.groupName)}推し</span>` : ''}
+          <span class="board-badge soft">Lv.${p.level || 1}</span>
+          ${p.oshiName ? `<span class="muted small">推し：${esc(p.oshiName)}</span>` : ''}
+          <div class="muted small">${boardTime(p.createdAt)}</div>
+        </div>
+      </div>
+      <p class="board-text">${boardTextHtml(p.text)}</p>
+      ${showTranslation && transLabel ? `<div class="board-trans" data-trans-for="${esc(p.id)}"><span class="muted small">${transLabel}を翻訳中…</span></div>` : ''}
+      <div class="board-actions">
+        <button type="button" class="board-action ${p.liked ? 'liked' : ''}" data-board-like="${esc(p.id)}" aria-label="いいね">${p.liked ? '♥' : '♡'} <span>${p.likes || 0}</span></button>
+        ${isReply ? '' : `<button type="button" class="board-action" data-board-reply-toggle="${esc(p.id)}">返信 ${p.replies ? p.replies.length : 0}</button>`}
+        ${lang ? `<button type="button" class="board-action" data-board-speak="${esc(p.text)}">聞く</button>` : ''}
+      </div>
+      ${!isReply && openReplies.has(p.id) ? `
+        <div class="board-thread">
+          ${(p.replies || []).map(r => postHtml(r, true)).join('') || '<p class="muted small">まだ返信はありません。韓国語で返してみましょう。</p>'}
+          <div class="board-reply-form">
+            <textarea maxlength="280" placeholder="返信を書く（韓国語でも日本語でもOK）" data-reply-input="${esc(p.id)}"></textarea>
+            <button class="btn pink" data-board-reply-send="${esc(p.id)}">返信する</button>
+          </div>
+        </div>` : ''}
+    </article>`;
+  };
+
+  const fillTranslations = async (list) => {
+    if(!showTranslation) return;
+    const all = [];
+    for(const p of list){ all.push(p); for(const r of (p.replies || [])) all.push(r); }
+    for(const p of all){
+      const el = document.querySelector(`[data-trans-for="${CSS.escape(p.id)}"]`);
+      if(!el || !boardLang(p.text)) continue;
+      try{
+        const translated = await boardTranslate(p.text);
+        const label = boardLang(p.text) === 'ko' ? '日本語訳' : '한국어 번역';
+        el.innerHTML = `<span class="board-trans-label">${label}</span> ${esc(translated)}`;
+      }catch{
+        el.innerHTML = `<span class="muted small">翻訳に失敗しました。</span> <button type="button" class="board-action" data-board-retrans="${esc(p.id)}">再試行</button>`;
+      }
+    }
+  };
+
+  const showProfile = async (authorId) => {
+    const area = $('#boardProfileArea');
+    if(!authorId){ toast('プロフィールがありません'); return; }
+    area.innerHTML = '<div class="feedback">プロフィールを読み込み中…</div>';
+    area.scrollIntoView({behavior:'smooth', block:'nearest'});
+    try{
+      const r = await fetch(`/api/board/profile?authorId=${encodeURIComponent(authorId)}&clientId=${encodeURIComponent(boardClientId())}`);
+      const data = await r.json();
+      if(!r.ok) throw new Error(data.message || 'プロフィールが見つかりませんでした');
+      const p = data.profile;
+      const isMe = authorId === boardClientId();
+      area.innerHTML = `<section class="card board-profile">
+        <div class="board-profile-head">
+          ${boardAvatarHtml(p.icon, p.name, 'board-avatar board-avatar-lg')}
+          <div class="board-head-main">
+            <strong style="font-size:20px">${esc(p.name)}</strong>
+            ${p.groupName ? `<span class="board-badge">${esc(p.groupName)}推し</span>` : ''}
+            ${p.oshiName ? `<div class="muted small">設定した推し：${esc(p.oshiName)}${p.groupName ? `（${esc(p.groupName)}）` : ''}</div>` : '<div class="muted small">推し未登録</div>'}
+          </div>
+          ${p.mini ? `<img class="board-profile-mini" src="${esc(p.mini)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+        </div>
+        <div class="board-profile-stats">
+          <div><b>Lv.${p.level || 1}</b><span>レベル</span></div>
+          <div><b>${p.xp || 0}</b><span>獲得XP</span></div>
+          <div><b>${p.streak || 0}日</b><span>連続学習</span></div>
+          <div><b>${p.postCount || 0}</b><span>投稿数</span></div>
+        </div>
+        ${isMe ? '<p><button class="btn secondary" id="boardProfileEdit2">プロフィールを編集</button></p>' : ''}
+        <h3 style="margin-top:14px">最近の投稿</h3>
+        <div class="board-list">${(p.recentPosts || []).map(x => postHtml(x, false)).join('') || '<p class="muted small">まだ投稿がありません。</p>'}</div>
+        <p><button class="btn secondary" id="boardProfileClose">プロフィールを閉じる</button></p>
+      </section>`;
+      $('#boardProfileClose').addEventListener('click', () => { area.innerHTML = ''; });
+      $('#boardProfileEdit2')?.addEventListener('click', () => viewBoardSetup(true));
+      bindList(area);
+      fillTranslations(p.recentPosts || []);
+    }catch(e){
+      area.innerHTML = `<div class="feedback bad">${esc(e.message)}</div>`;
+    }
+  };
+
+  const renderList = () => {
+    const list = $('#boardList');
+    if(!list) return;
+    list.innerHTML = posts.length ? posts.map(p => postHtml(p, false)).join('')
+      : '<div class="feedback">まだ投稿がありません。最初の投稿をしてみましょう。</div>';
+    bindList(list);
+    fillTranslations(posts);
+  };
+
+  const bindList = (root) => {
+    $$('[data-board-author]', root).forEach(b => b.addEventListener('click', () => showProfile(b.dataset.boardAuthor)));
+    $$('[data-board-like]', root).forEach(b => b.addEventListener('click', async () => {
+      try{
+        const r = await fetch(`/api/board/${encodeURIComponent(b.dataset.boardLike)}/like`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({clientId:boardClientId()})});
+        const data = await r.json();
+        if(!r.ok) throw new Error(data.message || 'いいねできませんでした');
+        const p = posts.find(x => x.id === b.dataset.boardLike);
+        if(p){ p.likes = data.likes; p.liked = data.liked; }
+        renderList();
+      }catch(e){ toast(e.message); }
+    }));
+    $$('[data-board-reply-toggle]', root).forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.boardReplyToggle;
+      if(openReplies.has(id)) openReplies.delete(id); else openReplies.add(id);
+      renderList();
+    }));
+    $$('[data-board-reply-send]', root).forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.boardReplySend;
+      const input = document.querySelector(`[data-reply-input="${CSS.escape(id)}"]`);
+      const text = input.value.trim();
+      if(!text){ toast('返信を入力してください'); return; }
+      b.disabled = true;
+      try{
+        const r = await fetch(`/api/board/${encodeURIComponent(id)}/reply`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...boardMyMeta(), text})});
+        const data = await r.json();
+        if(!r.ok) throw new Error(data.message || '返信できませんでした');
+        const idx = posts.findIndex(x => x.id === id);
+        if(idx >= 0) posts[idx] = data.post;
+        addXp(5, '掲示板で返信');
+        renderList();
+      }catch(e){ toast(e.message); b.disabled = false; }
+    }));
+    $$('[data-board-speak]', root).forEach(b => b.addEventListener('click', () => speak(b.dataset.boardSpeak, 0.9)));
+    $$('[data-board-retrans]', root).forEach(b => b.addEventListener('click', () => {
+      const p = posts.flatMap(x => [x, ...(x.replies || [])]).find(x => x.id === b.dataset.boardRetrans);
+      if(p){ boardTranslateCache.delete(boardLang(p.text) + '|' + p.text); fillTranslations(posts); }
+    }));
+    $$('[data-board-word]', root).forEach(b => b.addEventListener('click', async () => {
+      const word = b.dataset.boardWord;
+      const tip = $('#boardWordTip');
+      const meaning = boardWordMeaning(word);
+      tip.innerHTML = `<div class="feedback"><strong>${esc(word)}</strong> ${meaning ? esc(meaning.replace(word, '').trim()) : '意味を調べています…'} <button type="button" class="speak-btn" data-speak="${esc(word)}">聞く</button></div>`;
+      tip.scrollIntoView({behavior:'smooth', block:'nearest'});
+      if(!meaning){
+        try{
+          const translated = await boardTranslate(word);
+          tip.innerHTML = `<div class="feedback"><strong>${esc(word)}</strong> ＝ ${esc(translated)} <button type="button" class="speak-btn" data-speak="${esc(word)}">聞く</button></div>`;
+        }catch{
+          tip.innerHTML = `<div class="feedback"><strong>${esc(word)}</strong> の意味を調べられませんでした。</div>`;
+        }
+      }
+    }));
+  };
+
+  const load = async () => {
+    const groupParam = filter === 'all' ? '' : filter === 'mine' ? myGroup.groupId : filter;
+    try{
+      const r = await fetch(`/api/board?group=${encodeURIComponent(groupParam)}&clientId=${encodeURIComponent(boardClientId())}`);
+      const data = await r.json();
+      if(!r.ok) throw new Error('読み込めませんでした');
+      posts = data.posts || [];
+      const status = $('#boardStatus');
+      if(status) status.textContent = `${posts.length}件の投稿`;
+      renderList();
+    }catch{
+      const status = $('#boardStatus');
+      if(status) status.textContent = '読み込みに失敗しました。更新を押してみてください。';
+    }
+  };
+
+  $('#boardMyProfile').addEventListener('click', () => showProfile(boardClientId()));
+  $('#boardEditProfile').addEventListener('click', () => viewBoardSetup(true));
+  $('#boardText').addEventListener('input', e => { $('#boardCount').textContent = `${[...e.target.value].length} / 280`; });
+  $('#boardTranslateToggle').addEventListener('change', e => {
+    showTranslation = e.target.checked;
+    state.boardTranslate = showTranslation; save();
+    renderList();
+  });
+  $('#boardPost').addEventListener('click', async () => {
+    const text = $('#boardText').value.trim();
+    if(!text){ toast('投稿内容を入力してください'); return; }
+    const btn = $('#boardPost'); btn.disabled = true;
+    try{
+      const r = await fetch('/api/board', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...boardMyMeta(), text})});
+      const data = await r.json();
+      if(!r.ok) throw new Error(data.message || '投稿できませんでした');
+      $('#boardText').value = ''; $('#boardCount').textContent = '0 / 280';
+      addXp(5, '掲示板に投稿');
+      if(filter !== 'all' && filter !== 'mine' && filter !== myGroup.groupId) filter = 'all';
+      renderFilters();
+      await load();
+    }catch(e){ toast(e.message); }
+    btn.disabled = false;
+  });
+  $('#boardRefresh').addEventListener('click', load);
+
+  boardSaveProfileRemote();
+  renderFilters();
+  load();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if(currentView === 'board' && !document.hidden) load(); else clearInterval(pollTimer); }, 30000);
+}
+
+function viewBoardSetup(isEdit){
+  const visual = resolveOshiVisual(state.oshi);
+  let iconType = state.boardIconType || (visual.preset ? 'oshi' : 'mascot');
+  let photo = state.boardIconPhoto || '';
+  const iconOptions = () => {
+    const opts = [];
+    if(visual.preset) opts.push(['oshi', `推し（${state.oshi.name}）`, visual.image || visual.mini]);
+    opts.push(['mascot', 'うさぎマスコット', '/oshi/mini-mascot.png']);
+    opts.push(['photo', '自分の写真', photo || '']);
+    opts.push(['initial', 'イニシャル', 'initial']);
+    return opts;
+  };
+  const render = () => {
+    $('#app').innerHTML = `
+      <div class="eyebrow">Board Profile</div>
+      <h1>${isEdit ? 'プロフィール編集' : '掲示板プロフィール設定'}</h1>
+      <p class="lead">${isEdit ? '名前とアイコンを変更できます。' : '掲示板で投稿・閲覧する前に、名前とアイコンを設定しましょう。設定はこの端末に保存され、投稿やプロフィールに表示されます。'}</p>
+      <section class="card">
+        <label class="field">ニックネーム
+          <input type="text" id="boardSetupName" maxlength="20" placeholder="例：りこ" value="${esc(state.boardName || '')}">
+        </label>
+        <p style="font-weight:700;margin:14px 0 8px">アイコンを選ぶ</p>
+        <div class="board-icon-options">
+          ${iconOptions().map(([type,label,src]) => `
+            <button type="button" class="board-icon-option ${iconType===type?'active':''}" data-board-icon-type="${type}">
+              ${src === 'initial'
+                ? `<span class="board-avatar board-avatar-lg board-initial">${esc((state.boardName || '한').trim().slice(0,1) || '한')}</span>`
+                : src
+                  ? `<img class="board-avatar board-avatar-lg" src="${esc(src)}" alt="">`
+                  : `<span class="board-avatar board-avatar-lg board-initial">＋</span>`}
+              <span>${esc(label)}</span>
+            </button>`).join('')}
+        </div>
+        <label class="field" id="boardPhotoField" style="${iconType==='photo' ? '' : 'display:none'}">写真を選ぶ（掲示板でみんなに表示されます）
+          <input type="file" id="boardSetupPhoto" accept="image/*">
+        </label>
+        <div class="feedback" style="margin-top:14px">
+          プレビュー：
+          <span id="boardSetupPreview"></span>
+          <strong id="boardSetupPreviewName">${esc(state.boardName || 'ニックネーム')}</strong>
+          <span class="board-badge soft">Lv.${boardLevel(state.xp)} ・ ${state.xp || 0} XP ・ ${state.streak || 0}日連続</span>
+          ${state.oshi ? `<span class="muted small">推し：${esc(state.oshi.name)}${state.oshi.group ? `（${esc(state.oshi.group)}）` : ''}</span>` : '<span class="muted small">推し未登録（推し会話タブで登録できます）</span>'}
+        </div>
+        <div class="row" style="margin-top:16px">
+          <button class="btn pink big-btn" id="boardSetupSave">${isEdit ? '保存する' : '設定して掲示板を見る'}</button>
+          ${isEdit ? '<button class="btn secondary big-btn" id="boardSetupCancel">キャンセル</button>' : ''}
+        </div>
+      </section>`;
+    const updatePreview = () => {
+      const name = $('#boardSetupName').value.trim();
+      $('#boardSetupPreviewName').textContent = name || 'ニックネーム';
+      const savedType = state.boardIconType, savedPhoto = state.boardIconPhoto;
+      state.boardIconType = iconType; state.boardIconPhoto = photo;
+      $('#boardSetupPreview').innerHTML = boardAvatarHtml(boardIconChoice(), name);
+      state.boardIconType = savedType; state.boardIconPhoto = savedPhoto;
+    };
+    updatePreview();
+    $('#boardSetupName').addEventListener('input', updatePreview);
+    $$('#app [data-board-icon-type]').forEach(b => b.addEventListener('click', () => { iconType = b.dataset.boardIconType; render(); }));
+    $('#boardSetupPhoto')?.addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if(!file) return;
+      try{
+        photo = await shrinkImageToDataUrl(file, 256);
+        render();
+      }catch{ toast('写真を読み込めませんでした'); }
+    });
+    $('#boardSetupCancel')?.addEventListener('click', () => viewBoard());
+    $('#boardSetupSave').addEventListener('click', async () => {
+      const name = $('#boardSetupName').value.trim();
+      if(!name){ toast('ニックネームを入力してください'); return; }
+      if(iconType === 'photo' && !photo){ toast('写真を選んでください'); return; }
+      state.boardName = name.slice(0, 20);
+      state.boardIconType = iconType;
+      state.boardIconPhoto = photo;
+      state.boardSetupDone = true;
+      try{ save(); }catch{ toast('保存できませんでした。写真を小さくしてみてください'); return; }
+      await boardSaveProfileRemote();
+      toast(isEdit ? 'プロフィールを保存しました' : 'プロフィール設定完了');
+      viewBoard();
+    });
+  };
+  render();
+}
 
 renderTop();
 nav('home');
