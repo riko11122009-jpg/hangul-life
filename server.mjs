@@ -455,6 +455,22 @@ async function handleTranslate(req, res){
       return translated;
     },
     async () => {
+      const api = 'https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=' + from + '&tl=' + to + '&q=' + encodeURIComponent(text);
+      const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+      const data = await r.json();
+      const translated = Array.isArray(data) ? String(data[0] || '').trim() : '';
+      if(!translated) throw new Error('empty');
+      return translated;
+    },
+    async () => {
+      const api = 'https://lingva.ml/api/v1/' + from + '/' + to + '/' + encodeURIComponent(text);
+      const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+      const data = await r.json();
+      const translated = String(data?.translation || '').trim();
+      if(!translated) throw new Error('empty');
+      return translated;
+    },
+    async () => {
       const api = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=' + from + '|' + to;
       const r = await fetch(api, {signal: AbortSignal.timeout(8000)});
       const data = await r.json();
