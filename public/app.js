@@ -1,4 +1,31 @@
 const D = window.HL_DATA;
+// Images live on the jsDelivr CDN in production so the free-tier server
+// does not stream ~41MB of member photos/sheets. Stored paths stay
+// "/oshi/..." (board icons are validated server-side); only the
+// rendered src/background is rewritten.
+const HL_ASSET_BASE = window.__HL_ASSET_BASE || '';
+if(HL_ASSET_BASE && window.MutationObserver){
+  const rewriteImg = img => {
+    const src = img.getAttribute('src') || '';
+    if(src.startsWith('/oshi/')) img.setAttribute('src', HL_ASSET_BASE + src);
+  };
+  const rewriteBg = el => {
+    const bg = el.style && el.style.backgroundImage;
+    if(bg && bg.includes('"/oshi/')) el.style.backgroundImage = bg.replace('"/oshi/', '"' + HL_ASSET_BASE + '/oshi/');
+  };
+  const scan = node => {
+    if(node.nodeType !== 1) return;
+    if(node.tagName === 'IMG') rewriteImg(node);
+    rewriteBg(node);
+    node.querySelectorAll && node.querySelectorAll('img').forEach(rewriteImg);
+  };
+  new MutationObserver(muts => {
+    for(const m of muts){
+      if(m.type === 'attributes'){ scan(m.target); }
+      else m.addedNodes.forEach(scan);
+    }
+  }).observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['src','style']});
+}
 const $ = (s, el=document) => el.querySelector(s);
 const $$ = (s, el=document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -513,7 +540,7 @@ function viewHome(){
     state.boardPromoSeen = true; save();
     $('#boardIntro')?.remove();
   });
-  fetch('/api/board').then(r => r.json()).then(data => {
+  setTimeout(() => fetch('/api/board').then(r => r.json()).then(data => {
     const el = $('#boardBannerPreview');
     if(!el || currentView !== 'home') return;
     const posts = (data.posts || []).slice(0, 2);
@@ -526,7 +553,7 @@ function viewHome(){
   }).catch(() => {
     const el = $('#boardBannerPreview');
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
-  });
+  }), 2500);
   bindNotifyCard();
   $('#missionDone')?.addEventListener('click', () => {
     state.missionDay = todayKey(); state.missionDone = true; addXp(20,'ミッション完了'); viewHome();
@@ -4567,6 +4594,11 @@ function viewBoard(){
         if(!r.ok) throw new Error(data.message || 'いいねできませんでした');
         const p = posts.find(x => x.id === b.dataset.boardLike);
         if(p){ p.likes = data.likes; p.liked = data.liked; }
+        try{
+          const likedIds = new Set(JSON.parse(localStorage.getItem('hangul-life-liked') || '[]'));
+          if(data.liked) likedIds.add(b.dataset.boardLike); else likedIds.delete(b.dataset.boardLike);
+          localStorage.setItem('hangul-life-liked', JSON.stringify([...likedIds].slice(-500)));
+        }catch{}
         renderList();
       }catch(e){ toast(e.message); }
     }));
@@ -4639,6 +4671,11 @@ function viewBoard(){
       const data = await r.json();
       if(!r.ok) throw new Error('読み込めませんでした');
       posts = data.posts || [];
+      try{
+        const likedIds = new Set(JSON.parse(localStorage.getItem('hangul-life-liked') || '[]'));
+        const mark = list => list.forEach(p => { if(likedIds.has(p.id)) p.liked = true; mark(p.replies || []); });
+        mark(posts);
+      }catch{}
       const status = $('#boardStatus');
       if(status) status.textContent = `${posts.length}件の投稿`;
       renderList();
@@ -4678,7 +4715,7 @@ function viewBoard(){
   renderFilters();
   load();
   clearInterval(pollTimer);
-  pollTimer = setInterval(() => { if(currentView === 'board' && !document.hidden) load(); else clearInterval(pollTimer); }, 30000);
+  pollTimer = setInterval(() => { if(currentView === 'board' && !document.hidden) load(); else clearInterval(pollTimer); }, 120000);
 }
 
 function viewBoardSetup(isEdit){
@@ -4792,8 +4829,8 @@ try{
       visitorId = (crypto.randomUUID ? crypto.randomUUID() : 'v' + Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2));
       localStorage.setItem('hangul-life-visitor-id', visitorId);
     }
-    fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({visitorId}), keepalive:true})
+    setTimeout(() => fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({visitorId}), keepalive:true})
       .then(r => { if(r.ok) localStorage.setItem('hangul-life-visit-day', day); })
-      .catch(() => {});
+      .catch(() => {}), 3000 + Math.random() * 5000);
   }catch{}
 })();

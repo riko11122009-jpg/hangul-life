@@ -8,7 +8,17 @@
 <title>HANGUL LIFE | 韓国語学習</title>
 <!-- 更新時はここのバージョン番号を上げる（キャッシュ対策） -->
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/oshi/mini-mascot.png">
+<link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public/oshi/mini-mascot.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<script>
+// Static assets are served from the jsDelivr CDN (GitHub mirror) so the
+// free-tier Render instance only handles HTML + APIs. The ?v= query
+// busts the CDN branch cache on every release. Localhost (smoke tests)
+// and CDN failures fall back to same-origin files.
+window.__HL_VERSION = "20261222-1";
+window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+  ? "" : "https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public";
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HANGUL LIFE">
 <style>
@@ -23,7 +33,15 @@
 @keyframes hl-boot-spin{to{transform:rotate(360deg)}}
 .hl-boot-retry{border:0;border-radius:999px;padding:13px 30px;background:linear-gradient(135deg,#ff7eb6,#e83a4f);color:#fff;font-weight:800;font-size:15px;cursor:pointer}
 </style>
-<link rel="stylesheet" href="/styles.css?v=20261221-37">
+<script>
+(function(){
+  var link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = window.__HL_ASSET_BASE + '/styles.css?v=' + window.__HL_VERSION;
+  link.onerror = function(){ link.onerror = null; link.href = '/styles.css?v=' + window.__HL_VERSION; };
+  document.head.appendChild(link);
+})();
+</script>
 </head>
 <body>
 <header class="topbar">
@@ -155,9 +173,50 @@
   setTimeout(fail, 15000);
 })();
 </script>
-<script src="/data.js?v=20261221-37" onerror="window.__hlBootFail&&window.__hlBootFail()"></script>
-<script src="/app.js?v=20261221-37" onerror="window.__hlBootFail&&window.__hlBootFail()"></script>
-<script src="/i18n-data.js?v=20261221-37"></script>
-<script src="/i18n.js?v=20261221-37"></script>
+<script>
+(function(){
+  var base = window.__HL_ASSET_BASE, v = window.__HL_VERSION;
+  function load(src, fallback){
+    return new Promise(function(resolve, reject){
+      var el = document.createElement('script');
+      var done = false;
+      var timer = setTimeout(function(){ if(!done){ done = true; el.remove(); reject(new Error('timeout')); } }, 12000);
+      el.src = src;
+      el.onload = function(){ if(!done){ done = true; clearTimeout(timer); resolve(); } };
+      el.onerror = function(){ if(!done){ done = true; clearTimeout(timer); reject(new Error('load')); } };
+      document.body.appendChild(el);
+    }).catch(function(){
+      if(!fallback) throw new Error('load failed: ' + src);
+      return load(fallback, null);
+    });
+  }
+  function asset(name){ return load(base + '/' + name + '?v=' + v, base ? '/' + name + '?v=' + v : null); }
+  // Language: Japanese (the default) needs no dictionary at all, so the
+  // ~600KB i18n-data.js is only fetched for English/Chinese UI.
+  var lang = '';
+  try{ lang = localStorage.getItem('hangul-life-lang') || ''; }catch(e){}
+  if(['ja','en','zh'].indexOf(lang) < 0){
+    var nav = (navigator.language || 'ja').toLowerCase();
+    lang = nav.indexOf('zh') === 0 ? 'zh' : nav.indexOf('en') === 0 ? 'en' : 'ja';
+  }
+  window.__HL_LANG = lang;
+  var select = document.getElementById('langSelect');
+  if(select){
+    select.value = lang;
+    if(lang === 'ja'){
+      select.addEventListener('change', function(){
+        try{ localStorage.setItem('hangul-life-lang', select.value); }catch(e){}
+        location.reload();
+      });
+    }
+  }
+  asset('data.js').then(function(){ return asset('app.js'); }).then(function(){
+    if(lang !== 'ja'){
+      // Non-blocking: translate after first render.
+      asset('i18n-data.js').then(function(){ return asset('i18n.js'); }).catch(function(){});
+    }
+  }).catch(function(){ if(window.__hlBootFail) window.__hlBootFail(); });
+})();
+</script>
 </body>
 </html>
