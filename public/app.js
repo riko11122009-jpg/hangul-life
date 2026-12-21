@@ -31,14 +31,112 @@ function toast(msg){
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove('show'), 2400);
 }
+// ---- iOS silent-switch (マナーモード)対策 ----
+// iOS Safari routes WebAudio / speechSynthesis through the "ambient"
+// audio session by default, which the Ring/Silent switch mutes.
+// Setting navigator.audioSession.type='playback' (Safari 16.4+) moves
+// the page to the media-playback session that ignores the switch.
+// For older iOS, a looping silent <audio> element (media elements are
+// never muted by the switch) lifts the page session while TTS plays.
+// 'playback' is output-only and makes getUserMedia / speech
+// recognition fail, so microphone use switches the session to
+// 'play-and-record' first and restores 'playback' afterwards.
+let micActive = false;
+let sharedAudioCtx = null;
+let silentLoopEl = null;
+let silentLoopStopTimer = null;
+let speakToken = 0;
+function setAudioSessionType(type){
+  try{
+    if(navigator.audioSession && navigator.audioSession.type !== type){
+      navigator.audioSession.type = type;
+    }
+  }catch{ /* unsupported environment: no-op */ }
+}
+function silentWavUrl(){
+  // 1 second of 8kHz mono silence as a WAV blob (no external file).
+  const sampleRate = 8000, samples = sampleRate;
+  const buffer = new ArrayBuffer(44 + samples * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, s) => { for(let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples * 2, true);
+  writeStr(8, 'WAVE'); writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  writeStr(36, 'data'); view.setUint32(40, samples * 2, true);
+  return URL.createObjectURL(new Blob([buffer], {type: 'audio/wav'}));
+}
+function startSilentLoop(){
+  if(micActive) return;
+  setAudioSessionType('playback');
+  try{
+    if(!silentLoopEl){
+      silentLoopEl = new Audio(silentWavUrl());
+      silentLoopEl.loop = true;
+      silentLoopEl.preload = 'auto';
+      silentLoopEl.setAttribute('playsinline', '');
+    }
+    clearTimeout(silentLoopStopTimer);
+    if(silentLoopEl.paused) silentLoopEl.play().catch(() => {});
+  }catch{ /* loop is a fallback; audioSession type is the main fix */ }
+}
+function stopSilentLoopSoon(delay = 300){
+  clearTimeout(silentLoopStopTimer);
+  silentLoopStopTimer = setTimeout(() => {
+    try{ silentLoopEl?.pause(); if(silentLoopEl) silentLoopEl.currentTime = 0; }catch{}
+  }, delay);
+}
+function unlockAudioForPlayback(){
+  if(micActive) return;
+  setAudioSessionType('playback');
+  try{
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if(AudioCtx){
+      if(!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if(sharedAudioCtx.state !== 'running') sharedAudioCtx.resume().catch(() => {});
+      // One silent buffer inside the gesture fully unlocks WebAudio.
+      const src = sharedAudioCtx.createBufferSource();
+      src.buffer = sharedAudioCtx.createBuffer(1, 1, sharedAudioCtx.sampleRate);
+      src.connect(sharedAudioCtx.destination);
+      src.start(0);
+    }
+  }catch{ /* ignore: TTS path still attempts playback session */ }
+}
+function prepareForMicrophone(){
+  micActive = true;
+  clearTimeout(silentLoopStopTimer);
+  try{ silentLoopEl?.pause(); }catch{}
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+  setAudioSessionType('play-and-record');
+}
+function restorePlaybackAfterMicrophone(){
+  micActive = false;
+  setAudioSessionType('playback');
+}
+// Every tap re-asserts the playback session (iOS can drop it after
+// backgrounding / interruptions). Skipped while the mic is live so a
+// tap on "stop" never kills the recording track.
+document.addEventListener('pointerdown', unlockAudioForPlayback, {capture: true, passive: true});
 function speak(text, rate=0.92){
   if(!('speechSynthesis' in window)){ toast('このブラウザでは音声読み上げが使えません'); return; }
+  // Must run inside the tap handler: raise the session to playback
+  // and keep the silent media loop running for the whole utterance.
+  unlockAudioForPlayback();
+  startSilentLoop();
+  const token = ++speakToken;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ko-KR'; u.rate = rate;
   const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
   if(voice) u.voice = voice;
+  const done = () => { if(token === speakToken) stopSilentLoopSoon(); };
+  u.onend = done;
+  u.onerror = done;
   speechSynthesis.speak(u);
+  // onend is unreliable on some iOS versions; never leave the loop on.
+  const estMs = Math.min(30000, Math.max(2500, 1200 + String(text).length * 240 / Math.max(rate, 0.3)));
+  setTimeout(done, estMs);
 }
 if('speechSynthesis' in window) speechSynthesis.getVoices();
 
@@ -722,6 +820,7 @@ function viewSpeak(){
     const timer = setTimeout(()=>{ try{ rec.stop(); }catch{} }, 12000);
     const finish = () => {
       if(finished) return; finished = true;
+      restorePlaybackAfterMicrophone();
       clearTimeout(timer); btn.disabled = false;
       const heard = bestHeard || interimHeard;
       if(heard){ showScore(heard, $('#speakResult'), '聞き取り結果'); return; }
@@ -762,6 +861,7 @@ function viewSpeak(){
       bindAiGuide($('#speakResult'));
     };
     rec.onend = finish;
+    prepareForMicrophone();
     try{ rec.start(); }catch{
       errored = true;
       $('#speakResult').innerHTML=`<div class="feedback bad">音声認識を開始できませんでした。AI採点を使ってください。${aiGuideButton}</div>`;
@@ -969,6 +1069,8 @@ function mountAiPronunciation(area, opts = {}){
       opts.onError?.();
       return;
     }
+    // 'playback' session rejects mic capture on iOS: switch first.
+    prepareForMicrophone();
     try{
       const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
       chunks = [];
@@ -979,6 +1081,7 @@ function mountAiPronunciation(area, opts = {}){
         clearInterval(recordTimer);
         stopMeter();
         stream.getTracks().forEach(t=>t.stop());
+        restorePlaybackAfterMicrophone();
         setButtons(false);
         const blob = new Blob(chunks, {type:recorder.mimeType || mime || 'audio/webm'});
         if(!blob.size){
@@ -1004,6 +1107,7 @@ function mountAiPronunciation(area, opts = {}){
       }, 500);
     }catch{
       stopMeter();
+      restorePlaybackAfterMicrophone();
       result.innerHTML = '<div class="feedback bad">マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。</div>';
       opts.onError?.();
     }
@@ -2428,7 +2532,10 @@ function miniPickTarget(st, now){
   // Wander: mostly sideways, sometimes drifting front/back for depth.
   const homeBias = st.context === 'home' ? 0.5 : 0.62;
   st.tx = miniClamp(0.12 + Math.random() * 0.76, 0.12, 0.88);
-  st.tz = miniClamp(homeBias + (Math.random() - 0.5) * 0.72, 0.14, 0.9);
+  // Lesson stage is compact: keep the character toward the front so
+  // depth scaling never shrinks it into a tiny squished figure.
+  const zMin = st.context === 'lesson' ? 0.38 : 0.14;
+  st.tz = miniClamp(homeBias + (Math.random() - 0.5) * 0.72, zMin, 0.9);
   st.pauseUntil = 0;
 }
 function miniRenderActor(st, now){
@@ -2436,7 +2543,9 @@ function miniRenderActor(st, now){
   if(!stage) return;
   const rect = world.getBoundingClientRect();
   if(!rect.width || !rect.height) return;
-  const scale = 0.68 + st.z * 0.52;
+  // Lesson: shallower depth range so the mini stays near home size
+  // instead of shrinking when it wanders to the back of the lane.
+  const scale = st.context === 'lesson' ? 0.9 + st.z * 0.18 : 0.68 + st.z * 0.52;
   let hopY = 0, spinDeg = 0;
   if(now < st.hopUntil){
     const p = miniClamp((now - st.hopStart) / Math.max(1, st.hopUntil - st.hopStart), 0, 1);
@@ -2546,7 +2655,7 @@ function miniTick(now){
         st.speedPx = st.vel;
         // Full 8-frame gait cycle per 118px travelled (preview lock),
         // scaled by depth so stride and speed stay in sync.
-        const cyclePx = 118 * (0.68 + st.z * 0.52);
+        const cyclePx = 118 * (st.context === 'lesson' ? 0.9 + st.z * 0.18 : 0.68 + st.z * 0.52);
         st.gaitPhase += (step / cyclePx) * Math.PI * 2;
         const stepIndex = Math.floor(st.gaitPhase / Math.PI);
         if(stepIndex !== st.lastStep){

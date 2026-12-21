@@ -503,3 +503,14 @@ input[type=file]{width:100%;padding:10px 0}
 .test-field-bar{display:block}
 .test-field-rate{color:var(--muted);font-size:13px;text-align:right}
 @media (max-width:480px){.test-field{grid-template-columns:72px minmax(0,1fr) 84px}}
+
+/* v25: lesson mini at near-home size (was 60x90 on phones, and depth
+   scaling shrank it further until it looked squished). Stage keeps
+   the sprite cell ratio (235x350 = 2:3); the lane is tall enough
+   that the character + hop never clips or covers the question. */
+.mini-world.is-lesson{height:198px}
+.mini-world.is-lesson .mini-stage{width:102px;height:153px}
+@media(max-width:760px){
+  .mini-world.is-lesson{height:186px}
+  .mini-world.is-lesson .mini-stage{width:94px;height:141px}
+}
