@@ -11,11 +11,14 @@
 <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public/oshi/mini-mascot.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <script>
-// Static assets are served from the jsDelivr CDN (GitHub mirror) so the
-// free-tier Render instance only handles HTML + APIs. The ?v= query
-// busts the CDN branch cache on every release. Localhost (smoke tests)
-// and CDN failures fall back to same-origin files.
-window.__HL_VERSION = "20261222-3";
+// Member images are served from the jsDelivr CDN (GitHub mirror) so the
+// free-tier Render instance does not stream ~41MB of photos/sheets.
+// JS/CSS are served same-origin with a versioned immutable cache:
+// jsDelivr caches branch (@main) URLs for up to 12 hours and the ?v=
+// query does not reliably bust that, which once shipped a new index
+// (with a 推しニュース tab) together with a stale app.js that had no
+// news view, so tapping the tab fell back to home.
+window.__HL_VERSION = "20261222-4";
 window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   ? "" : "https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public";
 </script>
@@ -37,8 +40,7 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
 (function(){
   var link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = window.__HL_ASSET_BASE + '/styles.css?v=' + window.__HL_VERSION;
-  link.onerror = function(){ link.onerror = null; link.href = '/styles.css?v=' + window.__HL_VERSION; };
+  link.href = '/styles.css?v=' + window.__HL_VERSION;
   document.head.appendChild(link);
 })();
 </script>
@@ -176,7 +178,7 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
 </script>
 <script>
 (function(){
-  var base = window.__HL_ASSET_BASE, v = window.__HL_VERSION;
+  var v = window.__HL_VERSION;
   function load(src, fallback){
     return new Promise(function(resolve, reject){
       var el = document.createElement('script');
@@ -191,7 +193,9 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
       return load(fallback, null);
     });
   }
-  function asset(name){ return load(base + '/' + name + '?v=' + v, base ? '/' + name + '?v=' + v : null); }
+  // Code files always come from this origin (see the version note in
+  // <head>): a stale CDN copy mixed with a fresh index breaks tabs.
+  function asset(name){ return load('/' + name + '?v=' + v, null); }
   // Language: Japanese (the default) needs no dictionary at all, so the
   // ~600KB i18n-data.js is only fetched for English/Chinese UI.
   var lang = '';
