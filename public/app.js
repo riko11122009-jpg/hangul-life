@@ -37,8 +37,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -260,7 +260,7 @@ let currentView = 'home';
 function nav(view){
   currentView = view;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,test:viewTest,letter:viewLetter,search:viewSearch};
+  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,news:viewNews,test:viewTest,letter:viewLetter,search:viewSearch};
   (views[view] || viewHome)();
   mountCompanionsIn($('#app'));
   window.scrollTo({top:0,behavior:'smooth'});
@@ -498,6 +498,8 @@ function viewHome(){
 
   ${oshiHomeCardHtml()}
 
+  ${newsHomeCardHtml()}
+
   ${notifyCardHtml()}
 
 
@@ -533,7 +535,7 @@ function viewHome(){
 
   <h2>練習メニュー</h2>
   <div class="grid">
-    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習'],['board','게시판','掲示板','同じグループ推しと韓国語・日本語でトーク、自動翻訳付き']].map(x=>`
+    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習'],['board','게시판','掲示板','同じグループ推しと韓国語・日本語でトーク、自動翻訳付き'],['news','뉴스','推しニュース','登録した推しのグループの韓国語ニュース見出しを、訳と切り替えて読む']].map(x=>`
       <article class="card"><div class="scene-head"><div class="scene-icon">${x[1]}</div><div><h3>${x[2]}</h3><p class="muted small" style="margin:0">${x[3]}</p></div></div><p><button class="btn secondary" data-nav="${x[0]}">開く</button></p></article>`).join('')}
   </div>`;
   $('#boardIntroClose')?.addEventListener('click', () => {
@@ -555,6 +557,7 @@ function viewHome(){
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   }), 2500);
   bindNotifyCard();
+  loadHomeNews();
   $('#missionDone')?.addEventListener('click', () => {
     state.missionDay = todayKey(); state.missionDone = true; addXp(20,'ミッション完了'); viewHome();
   });
@@ -1211,8 +1214,13 @@ function viewSpeak(){
     $$('#speakLevels .chip').forEach(x=>x.classList.remove('active')); ch.classList.add('active'); fill(ch.dataset.level);
   }));
   fill('すべて');
-  $('#playSlow').addEventListener('click',()=>{rate=.68;speak($('#practiceKo').textContent,rate);});
-  $('#playNormal').addEventListener('click',()=>{rate=.95;speak($('#practiceKo').textContent,rate);});
+  // 上級文はネイティブ速度寄りで聞く（ゆっくりでも他レベルより速い）
+  const practiceRate = normal => {
+    const p = D.practice[+$('#practiceSelect').value || 0];
+    return p && p.level === '上級' ? (normal ? 1.12 : .8) : (normal ? .95 : .68);
+  };
+  $('#playSlow').addEventListener('click',()=>{rate=practiceRate(false);speak($('#practiceKo').textContent,rate);});
+  $('#playNormal').addEventListener('click',()=>{rate=practiceRate(true);speak($('#practiceKo').textContent,rate);});
   $('#startRecog')?.addEventListener('click',()=>{
     const target = $('#practiceKo').textContent;
     const rec = new Recognition();
@@ -2552,7 +2560,8 @@ function buildLesson(level, opts = {}){
     '入門': {cats:['挨拶・基本','推し活・K-POP'], grammar:['入門'], native:[0,16], practice:['入門']},
     '初級': {cats:['日常','食べ物','旅行','推し活・K-POP','挨拶・基本'], grammar:['初級（TOPIK1-2）','入門'], native:[0,36], practice:['初級','入門']},
     '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','推し活・K-POP','挨拶・基本'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,60], practice:['中級','初級']},
-    '上級': {cats:['上級表現','学校・仕事','感情','日常'], grammar:['上級（TOPIK5-6）','中級（TOPIK3-4）'], native:[36,60], practice:['上級','中級'], hardFirst:true},
+    // 上級は中級以下を混ぜない: 語彙・文法・発音文ともTOPIK5-6帯のみ
+    '上級': {cats:['上級表現','学校・仕事'], grammar:['上級（TOPIK5-6）'], native:[36,60], practice:['上級'], hardFirst:true},
     'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,60], practice:null}
   }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,60], practice:null};
   // 学習順序を意識した並び（カテゴリ順→データ順）。新出はこの順に前から取る。
@@ -2590,7 +2599,16 @@ function buildLesson(level, opts = {}){
   // 足りないときだけ fallback（同じレベルのプール全体）で補う。
   const choices = (correct, preferred, fallback) => {
     const seenSet = new Set([correct]), out = [{text:correct, ok:true}];
-    for(const d of [...shuffle(preferred || []), ...shuffle(fallback || [])]){
+    // 上級はダミーを紛らわしく: 正解と文字数・共通文字が近い候補を優先する
+    const confusable = list => [...(list || [])].sort((a,b) => {
+      const sim = t => [...String(t)].filter(c => String(correct).includes(c)).length
+        - Math.abs(String(t).length - String(correct).length);
+      return sim(b) - sim(a);
+    });
+    const orderedDummies = level === '上級'
+      ? [...confusable(preferred), ...confusable(fallback)]
+      : [...shuffle(preferred || []), ...shuffle(fallback || [])];
+    for(const d of orderedDummies){
       if(seenSet.has(d)) continue;
       seenSet.add(d); out.push({text:d, ok:false});
       if(out.length >= 4) break;
@@ -3642,8 +3660,9 @@ function viewListen(){
     <div class="row"><button class="btn pink" id="dictCheck">採点する</button><button class="btn secondary" id="dictNext">次の文</button></div>
     <div id="dictResult"></div>
   </section>`;
-  $('#dictSlow').addEventListener('click',()=>speak(current.ko,.68));
-  $('#dictNormal').addEventListener('click',()=>speak(current.ko,.95));
+  // 上級の書き取りは速い聞き取りにする
+  $('#dictSlow').addEventListener('click',()=>speak(current.ko,current.level==='上級'?.8:.68));
+  $('#dictNormal').addEventListener('click',()=>speak(current.ko,current.level==='上級'?1.12:.95));
   $('#dictCheck').addEventListener('click',()=>{
     const input=$('#dictInput').value;
     const {score,marks}=scoreSpeech(current.ko,input);
@@ -3745,8 +3764,10 @@ function viewTest(){
     <div id="testFeedback"></div>
     <div class="row" style="margin-top:16px"><button class="btn secondary" id="testQuit">ここで終了して${totalAnswered ? '途中結果' : '結果'}を見る</button></div>`;
     if(q.field === 'リスニング'){
-      $('#testPlay').addEventListener('click', () => speak(q.extra, 0.92));
-      $('#testPlaySlow').addEventListener('click', () => speak(q.extra, 0.68));
+      // 上級ステージのリスニングはネイティブ速度寄り
+      const hard = st.id === 'advanced';
+      $('#testPlay').addEventListener('click', () => speak(q.extra, hard ? 1.12 : 0.92));
+      $('#testPlaySlow').addEventListener('click', () => speak(q.extra, hard ? 0.8 : 0.68));
     }
     $('#testQuit').addEventListener('click', () => showResult(true));
     $$('#testArea .option').forEach(btn => btn.addEventListener('click', () => {
@@ -4336,6 +4357,294 @@ function viewTyping(){
   render();
 }
 
+
+/* ---- Oshi group news (推しグループのニュース) ---- */
+// Korean headlines for the registered oshi's group (or a chosen popular
+// group). Headlines come from /api/news (server-cached Google/Bing News
+// RSS; headline + source + link only, never article bodies). The list
+// toggles between the Korean original and a translation into the
+// selected UI language; Korean words are tappable for meanings and
+// each headline can be listened to.
+function newsUiLang(){
+  const lang = window.__HL_LANG || window.HL_LANG || 'ja';
+  return ['ja','en','zh'].includes(lang) ? lang : 'ja';
+}
+function newsUiLangLabel(){
+  return {ja:'日本語', en:'English', zh:'中文'}[newsUiLang()];
+}
+function newsDefaultGroupId(){
+  const mine = boardMyGroup().groupId;
+  if(mine) return mine;
+  if(state.newsGroup && OSHI_GROUPS.some(g => g.id === state.newsGroup)) return state.newsGroup;
+  return 'bts';
+}
+async function fetchNews(groupId){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try{
+    let r;
+    try{
+      r = await fetch('/api/news?group=' + encodeURIComponent(groupId), {signal: ctrl.signal});
+    }catch(e){
+      if(e && e.name === 'AbortError') throw e;
+      // Some embedded browsers reject AbortSignal; retry without it.
+      r = await fetch('/api/news?group=' + encodeURIComponent(groupId));
+    }
+    const data = await r.json().catch(() => null);
+    if(!r.ok || !data || !Array.isArray(data.items)) throw new Error(data?.message || 'news_failed');
+    return data;
+  }finally{ clearTimeout(timer); }
+}
+const newsTranslateCache = new Map();
+async function newsTranslate(text, to){
+  const key = to + '|' + text;
+  if(newsTranslateCache.has(key)) return newsTranslateCache.get(key);
+  const q = encodeURIComponent(text);
+  const fetchJson = async (url, opts = {}) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try{
+      let r;
+      try{ r = await fetch(url, {...opts, signal: ctrl.signal}); }
+      catch(e){
+        if(e && e.name === 'AbortError') throw e;
+        r = await fetch(url, opts); // embedded browsers may reject AbortSignal
+      }
+      if(!r.ok) throw new Error('http ' + r.status);
+      return await r.json();
+    }finally{ clearTimeout(timer); }
+  };
+  // Device-direct first (the free server's shared IP gets quota-limited
+  // by translation providers), our server last — same policy as board.
+  const routes = [
+    async () => {
+      const data = await fetchJson('https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=' + to + '&dt=t&q=' + q);
+      return Array.isArray(data?.[0]) ? data[0].map(seg => seg?.[0] || '').join('').trim() : '';
+    },
+    async () => {
+      const data = await fetchJson('https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=ko&tl=' + to + '&q=' + q);
+      return Array.isArray(data) ? String(data[0] || '').trim() : '';
+    },
+    async () => {
+      const data = await fetchJson('https://api.mymemory.translated.net/get?q=' + q + '&langpair=ko|' + to);
+      const t = String(data?.responseData?.translatedText || '').trim();
+      return /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(t) ? '' : t;
+    },
+    async () => {
+      const data = await fetchJson('https://lingva.ml/api/v1/ko/' + to + '/' + q);
+      return String(data?.translation || '').trim();
+    },
+    async () => {
+      const data = await fetchJson('/api/translate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, from:'ko', to})});
+      return String(data?.translated || '').trim();
+    }
+  ];
+  let translated = '';
+  for(const route of routes){
+    try{ translated = await route(); }catch{ translated = ''; }
+    if(translated) break;
+  }
+  if(!translated) throw new Error('翻訳に失敗しました');
+  if(newsTranslateCache.size > 300) newsTranslateCache.clear();
+  newsTranslateCache.set(key, translated);
+  return translated;
+}
+function newsHeadlineHtml(title){
+  return String(title).split(/(\s+)/).map(part => {
+    if(!part.trim()) return part;
+    const core = part.replace(/[.,!?~…"'()[\]「」『』・:;]/g, '');
+    if(!/[가-힣]/.test(core)) return esc(part);
+    return `<button type="button" class="board-word news-word" data-news-word="${esc(core)}">${esc(part)}</button>`;
+  }).join('');
+}
+function newsItemHtml(item, idx, mode){
+  const when = item.publishedAt ? boardTime(item.publishedAt) : '';
+  return `<article class="card news-item" data-news-idx="${idx}">
+    <div class="news-meta">
+      ${item.source ? `<span class="board-badge">${esc(item.source)}</span>` : ''}
+      ${when ? `<span class="muted small">${esc(when)}</span>` : ''}
+    </div>
+    <p class="news-title" data-no-i18n>${mode === 'ui'
+      ? `<span class="news-title-ui muted">翻訳中…</span><span class="news-title-ko">${newsHeadlineHtml(item.title)}</span>`
+      : newsHeadlineHtml(item.title)}</p>
+    <div class="board-word-tip news-word-tip" hidden></div>
+    <div class="row news-actions">
+      <button type="button" class="speak-btn" data-speak="${esc(item.title)}">聞く</button>
+      <a class="btn secondary news-link" href="${esc(item.link)}" target="_blank" rel="noopener noreferrer">元記事を読む</a>
+    </div>
+  </article>`;
+}
+function newsHomeCardHtml(){
+  const groupId = newsDefaultGroupId();
+  const group = OSHI_GROUPS.find(g => g.id === groupId) || OSHI_GROUPS[0];
+  const mine = boardMyGroup().groupId === groupId;
+  return `<section class="card news-home-card" id="newsHomeCard">
+    <div class="eyebrow">News ・ 뉴스</div>
+    <h2 class="news-home-title">${esc(group.name)}のニュース${mine ? '<span class="board-badge">推し</span>' : ''}</h2>
+    <p class="muted" style="margin:0">韓国語の見出しを、訳と切り替えて読めます。単語をタップすると意味が見られます。</p>
+    <div class="news-home-list" id="newsHomeList"><p class="muted small" style="margin:10px 0 0">最新の見出しを読み込み中…</p></div>
+    <div class="row" style="margin-top:12px"><button class="btn pink" data-nav="news">ニュースを開く</button></div>
+  </section>`;
+}
+function loadHomeNews(){
+  // Delayed + server-cached, so the home screen adds almost no load.
+  setTimeout(() => {
+    if(currentView !== 'home') return;
+    fetchNews(newsDefaultGroupId()).then(data => {
+      const el = $('#newsHomeList');
+      if(!el || currentView !== 'home') return;
+      const items = (data.items || []).slice(0, 3);
+      el.innerHTML = items.length ? items.map(item => `
+        <button type="button" class="board-preview-post news-home-item" data-nav="news" data-no-i18n>
+          <span class="board-preview-head">${item.source ? `<span class="board-badge">${esc(item.source)}</span>` : ''}${item.publishedAt ? `<span class="muted small">${esc(boardTime(item.publishedAt))}</span>` : ''}</span>
+          <span class="board-preview-text">${esc(item.title)}</span>
+        </button>`).join('')
+        : '<p class="muted small" style="margin:10px 0 0">今は見出しがありません。</p>';
+    }).catch(() => {
+      const el = $('#newsHomeList');
+      if(el) el.innerHTML = '<p class="muted small" style="margin:10px 0 0">ニュースを取得できませんでした。ニュース画面で再試行できます。</p>';
+    });
+  }, 1800);
+}
+function viewNews(){
+  const mine = boardMyGroup();
+  let groupId = newsDefaultGroupId();
+  let mode = state.newsLang === 'ui' ? 'ui' : 'ko';
+  let items = [];
+  let loadSeq = 0;
+
+  $('#app').innerHTML = `
+    <div class="eyebrow">News ・ 뉴스</div><h1>推しニュース</h1>
+    <p class="lead">${mine.groupId
+      ? `登録した推しのグループ（${esc(mine.groupName)}）の韓国語ニュース見出しです。`
+      : '推しを登録すると、そのグループのニュースが最初に表示されます。今は人気グループから選んで読めます。'}
+      見出しは韓国語と${esc(newsUiLangLabel())}訳を切り替えられます。韓国語の単語をタップすると意味が、「聞く」で読み上げが聞けます。</p>
+    <div class="chips board-filters" id="newsGroups"></div>
+    <div class="row news-toolbar">
+      <div class="news-lang-toggle" role="group" aria-label="見出しの言語">
+        <button type="button" class="chip ${mode === 'ko' ? 'active' : ''}" data-news-lang="ko">한국어</button>
+        <button type="button" class="chip ${mode === 'ui' ? 'active' : ''}" data-news-lang="ui">${esc(newsUiLangLabel())}</button>
+      </div>
+      <span class="muted small" id="newsStatus">読み込み中…</span>
+      <button type="button" class="btn secondary" id="newsRefresh">更新</button>
+    </div>
+    <div id="newsList" class="news-list"></div>
+    <p class="muted small news-credit">見出し・出典・リンクはGoogleニュースなどから取得しています。本文は転載していないので、続きは元記事で読んでください。翻訳は自動翻訳です。</p>`;
+
+  const renderGroups = () => {
+    $('#newsGroups').innerHTML = OSHI_GROUPS.map(g =>
+      `<button type="button" class="chip ${g.id === groupId ? 'active' : ''}" data-news-group="${esc(g.id)}">${esc(g.name)}${g.id === mine.groupId ? ' ・推し' : ''}</button>`).join('');
+    $$('#newsGroups [data-news-group]').forEach(b => b.addEventListener('click', () => {
+      groupId = b.dataset.newsGroup;
+      state.newsGroup = groupId; save();
+      renderGroups(); load();
+    }));
+  };
+  const renderList = () => {
+    const list = $('#newsList');
+    if(!list) return;
+    list.innerHTML = items.length
+      ? items.map((item, idx) => newsItemHtml(item, idx, mode)).join('')
+      : '<section class="card"><p class="muted" style="margin:0">今は見出しがありません。少し待ってから更新してみてください。</p></section>';
+    bindNewsWords(list);
+    if(mode === 'ui') translateHeadlines(loadSeq);
+  };
+  const translateHeadlines = async seq => {
+    const to = newsUiLang();
+    const queue = items.map((item, idx) => ({item, idx}));
+    const worker = async () => {
+      while(queue.length){
+        const {item, idx} = queue.shift();
+        const el = $(`#newsList [data-news-idx="${idx}"] .news-title-ui`);
+        if(!el) continue;
+        try{
+          const translated = await newsTranslate(item.title, to);
+          if(seq !== loadSeq || currentView !== 'news') return;
+          const target = $(`#newsList [data-news-idx="${idx}"] .news-title-ui`);
+          if(target){ target.textContent = translated; target.classList.remove('muted'); }
+        }catch{
+          if(seq !== loadSeq || currentView !== 'news') return;
+          const target = $(`#newsList [data-news-idx="${idx}"] .news-title-ui`);
+          if(target) target.textContent = '翻訳に失敗しました（韓国語の見出しで読んでください）';
+        }
+      }
+    };
+    // Three at a time: fast enough, gentle on free translation routes.
+    await Promise.all([worker(), worker(), worker()]);
+  };
+  const bindNewsWords = list => {
+    $$('.news-word', list).forEach(btn => btn.addEventListener('click', async () => {
+      const article = btn.closest('.news-item');
+      const tip = article ? $('.news-word-tip', article) : null;
+      if(!tip) return;
+      const word = btn.dataset.newsWord;
+      const wasActive = btn.classList.contains('active');
+      $$('.news-word.active', list).forEach(b => b.classList.remove('active'));
+      if(wasActive){ tip.hidden = true; tip.innerHTML = ''; return; }
+      btn.classList.add('active');
+      const dictHit = newsUiLang() === 'ja' ? boardWordMeaning(word) : '';
+      tip.hidden = false;
+      tip.innerHTML = `<span data-no-i18n>${esc(dictHit || (word + ' …'))}</span>
+        <button type="button" class="speak-btn" data-speak="${esc(word)}">聞く</button>
+        <button type="button" class="board-word-tip-close" aria-label="閉じる">×</button>`;
+      $('.board-word-tip-close', tip)?.addEventListener('click', () => {
+        tip.hidden = true; tip.innerHTML = ''; btn.classList.remove('active');
+      });
+      if(!dictHit){
+        try{
+          const translated = await newsTranslate(word, newsUiLang());
+          if(!tip.hidden && btn.classList.contains('active')){
+            const span = tip.querySelector('span');
+            if(span) span.textContent = `${word} ＝ ${translated}`;
+          }
+        }catch{
+          if(!tip.hidden && btn.classList.contains('active')){
+            const span = tip.querySelector('span');
+            if(span) span.textContent = `${word}（意味を取得できませんでした）`;
+          }
+        }
+      }
+    }));
+  };
+  const load = async () => {
+    const seq = ++loadSeq;
+    const status = $('#newsStatus');
+    if(status) status.textContent = '読み込み中…';
+    try{
+      const data = await fetchNews(groupId);
+      if(seq !== loadSeq || currentView !== 'news') return;
+      items = data.items || [];
+      renderList();
+      const group = OSHI_GROUPS.find(g => g.id === groupId);
+      if(status){
+        status.textContent = `${group ? group.name : data.name}の見出し：${items.length}`
+          + (data.stale ? '（最新を取得できなかったため、少し前の見出しです）' : '');
+      }
+      if(items.length && state.newsXpDay !== todayKey()){
+        state.newsXpDay = todayKey(); save();
+        addXp(5, '推しニュースを読んだ');
+      }
+    }catch(e){
+      if(seq !== loadSeq || currentView !== 'news') return;
+      items = [];
+      if(status) status.textContent = '取得に失敗しました';
+      const list = $('#newsList');
+      if(list) list.innerHTML = `<section class="card">
+        <p style="margin:0 0 10px">ニュースを取得できませんでした。通信環境を確認して、もう一度試してください。</p>
+        <button type="button" class="btn pink" id="newsRetry">再試行</button></section>`;
+      $('#newsRetry')?.addEventListener('click', load);
+    }
+  };
+  $$('[data-news-lang]').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.newsLang === 'ui' ? 'ui' : 'ko';
+    state.newsLang = mode; save();
+    $$('[data-news-lang]').forEach(x => x.classList.toggle('active', x.dataset.newsLang === mode));
+    renderList();
+  }));
+  $('#newsRefresh')?.addEventListener('click', load);
+  renderGroups();
+  load();
+}
 
 /* ---- Board (mini timeline) ---- */
 function boardClientId(){

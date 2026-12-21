@@ -15,7 +15,7 @@
 // free-tier Render instance only handles HTML + APIs. The ?v= query
 // busts the CDN branch cache on every release. Localhost (smoke tests)
 // and CDN failures fall back to same-origin files.
-window.__HL_VERSION = "20261222-2";
+window.__HL_VERSION = "20261222-3";
 window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   ? "" : "https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public";
 </script>
@@ -82,6 +82,7 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   <button data-nav="write">書き</button>
   <button data-nav="typing">キーボード</button>
   <button data-nav="board" class="board-tab">掲示板<span class="tab-new" id="boardTabNew">NEW</span></button>
+  <button data-nav="news">推しニュース</button>
   <button data-nav="test">レベル判定</button>
   <button data-nav="letter">手紙ヘルパー</button>
 </nav>
