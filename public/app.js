@@ -187,13 +187,333 @@ function renderHangulQuiz(){
 }
 
 function normalizeKo(s){ return String(s||'').replace(/[.,!?~…·'"“”‘’()]/g,'').replace(/\s+/g,' ').trim(); }
-function scoreSpeech(target, heard){
-  const t = normalizeKo(target).split(' ').filter(Boolean);
-  const h = normalizeKo(heard).split(' ').filter(Boolean);
-  const marks = t.map((w,i)=>({word:w, ok:h[i]===w || h.includes(w)}));
-  const score = t.length ? Math.round(marks.filter(m=>m.ok).length / t.length * 100) : 0;
-  return {score, marks};
+// ---- Pronunciation feedback (pure logic) ----
+// Compares the target sentence with what was heard, syllable by syllable,
+// decomposes Hangul into initial/medial/final jamo, and turns the diffs
+// into gentle, specific advice in Japanese.
+const CHO_JAMO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const JUNG_JAMO = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+const JONG_JAMO = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+function decomposeHangul(ch){
+  const code = String(ch || '').codePointAt(0);
+  if(!code || code < 0xAC00 || code > 0xD7A3) return null;
+  const idx = code - 0xAC00;
+  return {
+    cho: CHO_JAMO[Math.floor(idx / 588)],
+    jung: JUNG_JAMO[Math.floor((idx % 588) / 28)],
+    jong: JONG_JAMO[idx % 28]
+  };
 }
+const VOWEL_TIPS = {
+  'ㅏ':'口を大きく開けて明るい「ア」です',
+  'ㅐ':'口を横に開けて「エ」に近い音です（ㅔとほぼ同じに聞こえます）',
+  'ㅑ':'「ヤ」のように、最初に小さくイを入れてから大きく開けます',
+  'ㅒ':'「イェ」に近い音です',
+  'ㅓ':'口をあまり開けず、「オ」と「ア」の間くらいの音です。唇は丸めません',
+  'ㅔ':'口を横に開けて「エ」です（ㅐとほぼ同じに聞こえます）',
+  'ㅕ':'「ヨ」のように、イを入れてからㅓの口の形にします',
+  'ㅖ':'「イェ」に近い音です',
+  'ㅗ':'唇を丸めて前に出し、はっきりした「オ」です',
+  'ㅘ':'「ワ」のように、唇を丸めたところから大きく開けます',
+  'ㅙ':'「ウェ」に近い音です',
+  'ㅚ':'「ウェ」に近い音です（ㅙ・ㅞとほぼ同じに聞こえます）',
+  'ㅛ':'「ヨ」のように、イを入れてから唇を丸めます',
+  'ㅜ':'唇を丸めて前に突き出し、「ウ」と言います',
+  'ㅝ':'「ウォ」のように、唇を丸めたところからㅓの形にします',
+  'ㅞ':'「ウェ」に近い音です',
+  'ㅟ':'「ウィ」に近い音です',
+  'ㅠ':'「ユ」のように、イを入れてから唇を丸めます',
+  'ㅡ':'唇を横に引いて平らにし、喉の奥で「ウ」と言います。唇は丸めません',
+  'ㅢ':'「ウィ」のように、ㅡからㅣへすばやく移ります',
+  'ㅣ':'口を横に引いて明るい「イ」です'
+};
+function batchimTip(jong){
+  if(['ㄱ','ㄲ','ㅋ','ㄳ'].includes(jong)) return '舌の奥を上あごにつけて、音を止める感じで終わらせてみてください';
+  if(['ㅂ','ㅍ','ㄼ','ㄿ','ㅄ'].includes(jong)) return '唇を閉じて音を止める感じで終わらせてみてください（鼻に抜かないのがコツです）';
+  if(['ㄷ','ㅅ','ㅆ','ㅈ','ㅊ','ㅌ','ㅎ'].includes(jong)) return '舌先を上の歯茎につけて、音を止める感じで終わらせてみてください';
+  if(['ㄴ','ㄵ','ㄶ'].includes(jong)) return '舌先を上の歯茎につけたまま、鼻に音を抜いてみてください';
+  if(jong === 'ㅁ') return '唇を閉じたまま、鼻に音を抜いてみてください';
+  if(jong === 'ㅇ') return '舌の奥を持ち上げて、鼻の奥に響かせる感じです';
+  if(['ㄹ','ㄺ','ㄻ','ㄽ','ㄾ','ㅀ'].includes(jong)) return '舌先を上の歯茎に軽くつけて終わらせてみてください';
+  return '最後の音を短く止める感じで終わらせてみてください';
+}
+const TENSE_GROUPS = [['ㄱ','ㅋ','ㄲ'],['ㄷ','ㅌ','ㄸ'],['ㅂ','ㅍ','ㅃ'],['ㅅ','ㅆ'],['ㅈ','ㅊ','ㅉ']];
+function choAdvice(tSyl, tCho, hCho){
+  const group = TENSE_GROUPS.find(g => g.includes(tCho) && g.includes(hCho));
+  if(group){
+    const aspirated = ['ㅋ','ㅌ','ㅍ','ㅊ'];
+    const tense = ['ㄲ','ㄸ','ㅃ','ㅆ','ㅉ'];
+    if(aspirated.includes(tCho)) return `「${tSyl}」の${tCho}は息を強く出す音です。${hCho}のように柔らかく聞こえているので、息を多めに出してみてください`;
+    if(tense.includes(tCho)) return `「${tSyl}」の${tCho}は喉に力を入れて詰まったように強く出す音です。${hCho}のように聞こえているので、少し力を入れてみてください`;
+    return `「${tSyl}」の${tCho}は息や力をあまり入れない柔らかい音です。${hCho}のように強く聞こえているので、少し力を抜いてみてください`;
+  }
+  if(tCho === 'ㅎ') return `「${tSyl}」のㅎは弱くなりやすい音です。軽く息を出す感じで読んでみてください`;
+  if(hCho === 'ㅎ') return `「${tSyl}」にㅎの息の音が入って聞こえています。息を少し弱めてみてください`;
+  if(tCho === 'ㄹ') return `「${tSyl}」のㄹは舌先を上の歯茎に軽く弾く音です。「ラ」行より軽く触れる感じで`;
+  if(tCho === 'ㅇ') return `「${tSyl}」は母音から始まる音です。子音を付けずにそのまま言い始めてみてください`;
+  return `「${tSyl}」の最初の${tCho}が${hCho}のように聞こえています。お手本をゆっくり聞いて、口の形をまねしてみてください`;
+}
+function syllableSubCost(tCh, hCh){
+  if(tCh === hCh) return 0;
+  const t = decomposeHangul(tCh), h = decomposeHangul(hCh);
+  if(!t || !h) return 1;
+  return (t.cho !== h.cho ? .35 : 0) + (t.jung !== h.jung ? .35 : 0) + (t.jong !== h.jong ? .3 : 0);
+}
+function buildPronunciationFeedback(target, heard){
+  const targetWords = normalizeKo(target).split(' ').filter(Boolean);
+  const heardWords = normalizeKo(heard).split(' ').filter(Boolean);
+  const tFlat = [];
+  targetWords.forEach((w, wi) => { for(const ch of w) tFlat.push({ch, wordIndex: wi}); });
+  const hFlat = [];
+  heardWords.forEach(w => { for(const ch of w) hFlat.push({ch}); });
+  // Align syllable streams (handles spacing differences, missing words).
+  const n = tFlat.length, m = hFlat.length;
+  const dp = Array.from({length: n + 1}, () => new Array(m + 1).fill(0));
+  for(let i = 1; i <= n; i++) dp[i][0] = i;
+  for(let j = 1; j <= m; j++) dp[0][j] = j;
+  for(let i = 1; i <= n; i++){
+    for(let j = 1; j <= m; j++){
+      dp[i][j] = Math.min(
+        dp[i-1][j-1] + syllableSubCost(tFlat[i-1].ch, hFlat[j-1].ch),
+        dp[i-1][j] + 1,
+        dp[i][j-1] + 1
+      );
+    }
+  }
+  const ops = [];
+  let i = n, j = m;
+  while(i > 0 || j > 0){
+    if(i > 0 && j > 0 && Math.abs(dp[i][j] - (dp[i-1][j-1] + syllableSubCost(tFlat[i-1].ch, hFlat[j-1].ch))) < 1e-9){
+      ops.push({type: tFlat[i-1].ch === hFlat[j-1].ch ? 'ok' : 'diff', t: tFlat[i-1], h: hFlat[j-1]});
+      i--; j--;
+    } else if(i > 0 && Math.abs(dp[i][j] - (dp[i-1][j] + 1)) < 1e-9){
+      ops.push({type: 'missing', t: tFlat[i-1], h: null});
+      i--;
+    } else {
+      ops.push({type: 'extra', t: null, h: hFlat[j-1]});
+      j--;
+    }
+  }
+  ops.reverse();
+  const wordRows = targetWords.map((w, wi) => ({target: w, wordIndex: wi, syllables: [], extra: [], status: 'ok'}));
+  const extraRows = [];
+  let lastWordIndex = 0;
+  for(const op of ops){
+    if(op.type === 'extra'){
+      const row = wordRows[lastWordIndex];
+      if(row) row.extra.push(op.h.ch);
+      else extraRows.push(op.h.ch);
+      continue;
+    }
+    lastWordIndex = op.t.wordIndex;
+    wordRows[op.t.wordIndex].syllables.push({
+      target: op.t.ch,
+      heard: op.h ? op.h.ch : '',
+      status: op.type
+    });
+  }
+  for(const row of wordRows){
+    const statuses = row.syllables.map(s => s.status);
+    if(statuses.length && statuses.every(s => s === 'missing') && !row.extra.length) row.status = 'missing';
+    else if(statuses.every(s => s === 'ok') && !row.extra.length) row.status = 'ok';
+    else row.status = 'diff';
+    row.heard = row.syllables.map(s => s.heard).join('') + row.extra.join('');
+  }
+  const exactSyllables = ops.filter(o => o.type === 'ok').length;
+  const score = n ? Math.round(exactSyllables / Math.max(n, m) * 100) : 0;
+  const okWords = wordRows.filter(r => r.status === 'ok').map(r => r.target);
+  // Advice from diffs, deduped by pattern, gentle wording.
+  const advice = [];
+  const seenAdvice = new Set();
+  const addAdvice = (key, text) => {
+    if(seenAdvice.has(key) || advice.length >= 5) return;
+    seenAdvice.add(key);
+    advice.push(text);
+  };
+  if(!m){
+    addAdvice('empty', 'AIが言葉として聞き取れませんでした。録音を再生して、自分の声が入っているか確認してみてください');
+    addAdvice('empty2', '単語ごとに少し区切って、ゆっくり・口を大きく開けて読むと聞き取られやすくなります');
+    addAdvice('empty3', 'マイクに近づいて、お手本をもう一度聞いてから再挑戦してみてください');
+  } else {
+    // Liaison (연음): batchim moves to a following ㅇ-initial syllable.
+    // If it was heard that way, the reading itself is actually correct,
+    // so do not also scold the batchim/initial diffs for those syllables.
+    const liaisonOps = new Set();
+    for(let k = 0; k + 1 < ops.length; k++){
+      const a = ops[k], b = ops[k + 1];
+      if(a.type !== 'diff' || b.type !== 'diff' || !a.h || !b.h) continue;
+      const tA = decomposeHangul(a.t.ch), tB = decomposeHangul(b.t.ch);
+      const hA = decomposeHangul(a.h.ch), hB = decomposeHangul(b.h.ch);
+      if(tA && tB && hA && hB && tA.jong && tB.cho === 'ㅇ' && !hA.jong && hB.cho === tA.jong){
+        liaisonOps.add(k); liaisonOps.add(k + 1);
+        addAdvice('liaison', `「${a.t.ch}${b.t.ch}」は連音化して「${a.h.ch}${b.h.ch}」のように聞こえる場所です。その読み方で合っているので安心してください`);
+      }
+    }
+    for(const row of wordRows){
+      if(row.status === 'missing'){
+        addAdvice(`missing-word-${row.target}`, `「${row.target}」が抜けて聞こえています。単語ごとに区切って、ゆっくり読んでみてください`);
+      }
+    }
+    ops.forEach((op, opIndex) => {
+      if(op.type === 'missing'){
+        if(wordRows[op.t.wordIndex].status !== 'missing'){
+          addAdvice(`missing-syl-${op.t.ch}`, `「${op.t.ch}」の音が抜けて聞こえています。一音節ずつはっきり読んでみてください`);
+        }
+        return;
+      }
+      if(op.type === 'extra'){
+        addAdvice(`extra-${op.h.ch}`, `「${op.h.ch}」という音が余分に入って聞こえています。お手本のリズムに合わせてみてください`);
+        return;
+      }
+      if(op.type !== 'diff') return;
+      const t = decomposeHangul(op.t.ch), h = decomposeHangul(op.h.ch);
+      if(!t || !h){
+        addAdvice(`diff-${op.t.ch}-${op.h.ch}`, `「${op.t.ch}」が「${op.h.ch}」のように聞こえています`);
+        return;
+      }
+      if(t.jong !== h.jong && !liaisonOps.has(opIndex)){
+        if(t.jong && !h.jong){
+          addAdvice(`jong-drop-${t.jong}`, `「${op.t.ch}」の最後の${t.jong}（パッチム）が聞こえにくくなっています。${batchimTip(t.jong)}`);
+        } else if(!t.jong && h.jong){
+          addAdvice(`jong-add-${h.jong}`, `「${op.t.ch}」に${h.jong}のパッチムが付いたように聞こえています。最後を軽く開いて、次の音へつなげてみてください`);
+        } else {
+          addAdvice(`jong-${t.jong}-${h.jong}`, `「${op.t.ch}」の最後の${t.jong}が${h.jong}のように聞こえています。${batchimTip(t.jong)}`);
+        }
+      }
+      if(t.jung !== h.jung){
+        if((t.jung === 'ㅐ' && h.jung === 'ㅔ') || (t.jung === 'ㅔ' && h.jung === 'ㅐ')){
+          addAdvice('vowel-ae-e', `「${op.t.ch}」の${t.jung}が${h.jung}のように聞こえていますが、今の韓国語ではこの2つはほぼ同じ音なので、あまり気にしなくて大丈夫です`);
+        } else {
+          addAdvice(`vowel-${t.jung}-${h.jung}`, `「${op.t.ch}」の母音${t.jung}が${h.jung}のように聞こえています。${t.jung}は${VOWEL_TIPS[t.jung] || ''}`);
+        }
+      }
+      if(t.cho !== h.cho && !liaisonOps.has(opIndex)){
+        addAdvice(`cho-${t.cho}-${h.cho}`, choAdvice(op.t.ch, t.cho, h.cho));
+      }
+    });
+  }
+  let praise;
+  if(score === 100 && n) praise = '全部そのまま聞き取れました。すごいです。';
+  else if(okWords.length) praise = `「${okWords.join('」「')}」はばっちり聞き取れています（${wordRows.length}単語中${okWords.length}単語）。`;
+  else if(exactSyllables) praise = `${n}音節中${exactSyllables}音節は合っています。その調子です。`;
+  else praise = '声に出して挑戦できたのが大事です。お手本を聞いて、もう一度ゆっくり読んでみましょう。';
+  return {
+    score,
+    marks: wordRows.map(r => ({word: r.target, ok: r.status === 'ok'})),
+    wordRows,
+    extraSyllables: extraRows,
+    advice,
+    praise,
+    exactSyllables,
+    totalSyllables: n,
+    heardText: normalizeKo(heard)
+  };
+}
+function scoreSpeech(target, heard){
+  const fb = buildPronunciationFeedback(target, heard);
+  return {score: fb.score, marks: fb.marks};
+}
+function renderPronunciationFeedback(target, heard, opts = {}){
+  const fb = buildPronunciationFeedback(target, heard);
+  const passScore = opts.passScore ?? 70;
+  const statusLabel = {ok: '合ってる', diff: '違う', missing: '抜けてる'};
+  const rows = fb.wordRows.map(row => `
+    <div class="pron-word ${row.status}">
+      <div class="pron-syls">
+        ${row.syllables.map(s => `<span class="pron-syl ${s.status}"><b>${esc(s.target)}</b><small>${s.status === 'ok' ? '○' : s.heard ? `→${esc(s.heard)}` : '→（なし）'}</small></span>`).join('')}
+        ${row.extra.map(ch => `<span class="pron-syl extra"><b>＋</b><small>${esc(ch)}</small></span>`).join('')}
+      </div>
+      <div class="pron-word-label">${esc(row.target)}：${statusLabel[row.status]}${row.status !== 'ok' && row.heard ? `（聞き取り「${esc(row.heard)}」）` : ''}</div>
+    </div>`).join('');
+  return `<div class="feedback ${fb.score >= passScore ? 'good' : ''}">
+    <div class="score">${fb.score}<span class="small">点</span></div>
+    <p><strong>${esc(opts.sourceLabel || '聞き取り結果')}：</strong>${esc(fb.heardText || '（言葉として聞き取れませんでした）')}</p>
+    <p class="small muted" style="margin-bottom:4px">お手本と聞き取りを音節ごとに比べています（→の右が聞こえた音です）。</p>
+    <div class="pron-words">${rows}</div>
+    <p>${esc(fb.praise)}</p>
+    ${fb.advice.length ? `<p style="margin-bottom:4px"><strong>ここを意識すると伝わりやすくなります</strong></p><ul class="pron-advice">${fb.advice.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    ${opts.volumeNote ? `<p class="small muted">${esc(opts.volumeNote)}</p>` : ''}
+    <p class="small muted">${fb.score >= passScore ? `${passScore}点以上で合格です。` : `合格ラインは${passScore}点です。お手本をもう一度聞いて再挑戦できます。`}AIの聞き取りをもとにした目安で、発音の絶対評価ではありません。</p>
+  </div>`;
+}
+// ---- end pronunciation feedback ----
+// ---- Audio level helpers (pure logic) ----
+const SILENCE_RMS = 0.0005;
+function analyzeSamples(samples){
+  const len = samples ? samples.length : 0;
+  if(!len) return {rms: 0, peak: 0, activeRms: 0, silent: true};
+  let sumSq = 0, peak = 0;
+  for(let i = 0; i < len; i++){
+    const v = samples[i];
+    sumSq += v * v;
+    const a = Math.abs(v);
+    if(a > peak) peak = a;
+  }
+  const rms = Math.sqrt(sumSq / len);
+  // Active RMS: mean of the loudest 10% of 20ms frames, so pauses before
+  // and after speaking do not dilute the level of the voice itself.
+  const frame = 320;
+  const frameRms = [];
+  for(let start = 0; start < len; start += frame){
+    const end = Math.min(len, start + frame);
+    let s = 0;
+    for(let i = start; i < end; i++) s += samples[i] * samples[i];
+    frameRms.push(Math.sqrt(s / (end - start)));
+  }
+  frameRms.sort((a, b) => b - a);
+  const topCount = Math.max(1, Math.ceil(frameRms.length * 0.1));
+  let activeSum = 0;
+  for(let i = 0; i < topCount; i++) activeSum += frameRms[i];
+  const activeRms = activeSum / topCount;
+  return {rms, peak, activeRms, silent: activeRms < SILENCE_RMS && peak < 0.005};
+}
+function volumeLevelLabel(analysis){
+  if(!analysis || analysis.silent) return 'ほとんど聞こえません';
+  if(analysis.peak > 0.98 && analysis.activeRms > 0.25) return '大きめ（音が割れるかも）';
+  if(analysis.activeRms < 0.01) return '小さめ';
+  if(analysis.activeRms < 0.12) return 'ちょうどいい';
+  return '大きめ';
+}
+function trimSilenceSamples(samples, sampleRate = 16000){
+  const len = samples ? samples.length : 0;
+  if(!len) return samples;
+  const frame = Math.floor(sampleRate * 0.02);
+  const threshold = 0.0015;
+  let first = -1, last = -1;
+  for(let start = 0; start < len; start += frame){
+    const end = Math.min(len, start + frame);
+    let s = 0;
+    for(let i = start; i < end; i++) s += samples[i] * samples[i];
+    if(Math.sqrt(s / (end - start)) >= threshold){
+      if(first < 0) first = start;
+      last = end;
+    }
+  }
+  if(first < 0) return samples;
+  const pad = Math.floor(sampleRate * 0.3);
+  return samples.slice(Math.max(0, first - pad), Math.min(len, last + pad));
+}
+function normalizeSamples(samples, opts = {}){
+  const targetPeak = opts.targetPeak ?? 0.9;
+  const maxGain = opts.maxGain ?? 30;
+  const analysis = analyzeSamples(samples);
+  if(!samples || !samples.length || analysis.peak <= 0){
+    return {samples, gain: 1, analysis};
+  }
+  // Use a high percentile instead of the raw peak so one click does not
+  // stop the whole voice from being amplified.
+  const abs = Float32Array.from(samples, v => Math.abs(v)).sort();
+  const effectivePeak = abs[Math.min(abs.length - 1, Math.floor(abs.length * 0.999))] || analysis.peak;
+  let gain = targetPeak / Math.max(effectivePeak, 1e-6);
+  if(gain > 1) gain = Math.min(gain, maxGain);
+  if(Math.abs(gain - 1) < 0.05) return {samples, gain: 1, analysis};
+  const out = new Float32Array(samples.length);
+  for(let i = 0; i < samples.length; i++){
+    out[i] = Math.max(-1, Math.min(1, samples[i] * gain));
+  }
+  return {samples: out, gain, analysis};
+}
+// ---- end audio level helpers ----
 function encodeWav16k(samples){
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
@@ -333,11 +653,8 @@ function viewSpeak(){
   };
   const showScore = (heard, area, sourceLabel) => {
     const target = $('#practiceKo').textContent;
-    const {score,marks} = scoreSpeech(target,heard);
-    area.innerHTML=`<div class="feedback ${score>=70?'good':''}"><div class="score">${score}<span class="small">点</span></div>
-    <p><strong>${esc(sourceLabel)}：</strong>${esc(heard || '（聞き取れませんでした）')}</p>
-    <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
-    <p class="small muted">緑は一致した単語、赤は聞き取りと違う単語です。認識結果は環境で変わるため、発音の絶対評価ではありません。</p></div>`;
+    const {score} = scoreSpeech(target,heard);
+    area.innerHTML = renderPronunciationFeedback(target, heard, {passScore: 70, sourceLabel});
     addXp(score>=70?15:5,'発音チェック完了');
     return score;
   };
@@ -429,23 +746,39 @@ function mountAiPronunciation(area, opts = {}){
   const result = area.querySelector('.ai-result');
   const targetText = () => typeof opts.target === 'function' ? opts.target() : (opts.target || '');
   let recorder = null, chunks = [], recordTimer = null, recordStartedAt = 0;
+  let meterTimer = null, meterCtx = null, levelPeakHold = 0;
   const setButtons = recording => { recordBtn.disabled = recording; stopBtn.disabled = !recording; };
-  const showAiResult = (text, player, sourceLabel) => {
+  const volumeNote = (analysis, gain) => {
+    if(!analysis) return '';
+    const label = volumeLevelLabel(analysis);
+    const boosted = gain > 1.5 ? '小さめだったので、音量を自動で上げて採点しました。' : '';
+    return `録音の音量：${label}。${boosted}`;
+  };
+  const showAiResult = (text, player, sourceLabel, meta = {}) => {
     const target = targetText();
-    const {score, marks} = scoreSpeech(target, text);
-    result.innerHTML = `<div class="feedback ${score>=passScore?'good':''}"><div class="score">${score}<span class="small">点</span></div>
-    <p><strong>${esc(sourceLabel)}：</strong>${esc(text)}</p>
-    <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
-    <p class="small muted">${score>=passScore ? `${passScore}点以上で合格です。` : `合格ラインは${passScore}点です。お手本をもう一度聞いて再挑戦できます。`}緑は一致した単語、赤は聞き取りと違う単語です。</p></div>${player}`;
+    const {score} = scoreSpeech(target, text);
+    result.innerHTML = renderPronunciationFeedback(target, text, {
+      passScore,
+      sourceLabel,
+      volumeNote: volumeNote(meta.analysis, meta.gain || 1)
+    }) + player;
     opts.onScore?.(score, text);
+  };
+  const bindServerButton = (blob, player, meta) => {
+    result.querySelector('.ai-server-btn')?.addEventListener('click', () => serverScore(blob, player, meta));
   };
   // Final fallback only: send the recording to the server. Not used in the
   // normal flow because server-side inference is unstable on the free tier.
-  const serverScore = async (blob, player) => {
+  const serverScore = async (blob, player, meta = {}) => {
     result.innerHTML = `<div class="feedback ai-status">サーバー採点に送信しています…（録音は保存されず、採点後に破棄されます）</div>${player}`;
     let wav;
-    try{ wav = await blobToWav16k(blob); }
-    catch{
+    try{
+      // Send the same trimmed, volume-normalized audio the device AI gets.
+      const samples = await blobToSamples16k(blob);
+      const normalized = normalizeSamples(trimSilenceSamples(samples));
+      wav = encodeWav16k(normalized.samples);
+      meta = {analysis: meta.analysis || normalized.analysis, gain: normalized.gain};
+    }catch{
       result.innerHTML = `<div class="feedback bad">録音データを変換できませんでした。もう一度録音してください。</div>${player}`;
       opts.onError?.();
       return;
@@ -464,19 +797,24 @@ function mountAiPronunciation(area, opts = {}){
       clearTimeout(abortTimer);
       const data = await res.json().catch(()=>({}));
       clearInterval(ticker);
-      if(!res.ok || data.silent || !data.text){
+      if(res.ok && (data.silent || !data.text)){
+        // Empty transcription: still show the comparison and retry tips.
+        showAiResult('', player, 'サーバーの聞き取り結果', meta);
+        return;
+      }
+      if(!res.ok || !data.text){
         result.innerHTML = `<div class="feedback bad">${esc(data.message || 'サーバー採点に失敗しました。少し待ってからもう一度録音するか、ブラウザの音声認識を試してください。')}</div>${player}`;
         opts.onError?.();
         return;
       }
-      showAiResult(data.text, player, 'サーバーの聞き取り結果');
+      showAiResult(data.text, player, 'サーバーの聞き取り結果', meta);
     }catch{
       clearInterval(ticker);
       result.innerHTML = `<div class="feedback bad">サーバー採点に接続できませんでした。通信環境を確認して、もう一度録音してください。</div>${player}`;
       opts.onError?.();
     }
   };
-  const aiScore = async blob => {
+  const aiScore = async (blob, scoreOpts = {}) => {
     const url = URL.createObjectURL(blob);
     const player = `<audio controls src="${url}" style="width:100%;margin-top:10px"></audio><p class="small muted">自分の録音です。お手本と交互に再生して聞き比べもできます。</p>`;
     result.innerHTML = `<div class="feedback ai-status">音声を準備しています…</div>${player}`;
@@ -487,26 +825,32 @@ function mountAiPronunciation(area, opts = {}){
       opts.onError?.();
       return;
     }
-    let sumSq = 0;
-    for(let i=0;i<samples.length;i++) sumSq += samples[i] * samples[i];
-    const rms = Math.sqrt(sumSq / Math.max(1, samples.length));
-    if(rms < 0.003){
-      result.innerHTML = `<div class="feedback bad">声がほとんど聞こえませんでした。マイクに近づいて、もう少し大きな声で読んでください。</div>${player}`;
+    const analysis = analyzeSamples(samples);
+    if(analysis.silent && !scoreOpts.force){
+      result.innerHTML = `<div class="feedback bad">
+        <p style="margin-top:0">録音に声がほとんど入っていないようです（音量：${esc(volumeLevelLabel(analysis))}）。</p>
+        <p>録音を再生して自分の声が聞こえるか確認してみてください。マイクに近づいて、もう少し大きな声で読むと入りやすくなります。</p>
+        <p style="margin-top:10px"><button type="button" class="btn secondary ai-force-btn">それでもAI採点する</button></p>
+      </div>${player}`;
+      result.querySelector('.ai-force-btn')?.addEventListener('click', () => aiScore(blob, {force: true}));
       opts.onError?.();
       return;
     }
+    // Trim long pauses and normalize volume so a quiet voice is heard.
+    const normalized = normalizeSamples(trimSilenceSamples(samples));
+    const meta = {analysis, gain: normalized.gain};
     const startedAt = Date.now();
     let phase = localTranscriberReady
       ? '端末内のAIが聞き取って採点しています…'
       : 'AIモデルをダウンロードしています（初回のみ数十MB。Wi-Fi推奨です。次回から速くなります）…';
     const tick = () => {
       const el = result.querySelector('.ai-status'); if(!el) return;
-      el.textContent = `${phase}（${Math.round((Date.now()-startedAt)/1000)}秒）`;
+      el.textContent = `${phase}（${Math.round((Date.now()-startedAt)/1000)}秒）録音の音量：${volumeLevelLabel(analysis)}${normalized.gain > 1.5 ? '（自動で音量を上げました）' : ''}`;
     };
     tick();
     const ticker = setInterval(tick, 1000);
     try{
-      const text = await transcribeOnDevice(samples, p => {
+      const text = await transcribeOnDevice(normalized.samples, p => {
         if(p.percent !== null && p.percent !== undefined){
           const mb = p.total ? ` ${(p.loaded/1048576).toFixed(1)} / ${(p.total/1048576).toFixed(1)}MB` : '';
           phase = `AIモデルをダウンロードしています ${p.percent}%${mb}（初回のみ。Wi-Fi推奨、次回から速くなります）…`;
@@ -517,11 +861,17 @@ function mountAiPronunciation(area, opts = {}){
       });
       clearInterval(ticker);
       if(!text){
-        result.innerHTML = `<div class="feedback bad">声を聞き取れませんでした。マイクに近づいて、もう少し大きな声で読んでください。</div>${player}`;
-        opts.onError?.();
+        // Empty transcription: show the diff view (all missing) plus
+        // concrete retry tips, and offer the server as a second opinion.
+        showAiResult('', player, '端末内AIの聞き取り結果', meta);
+        const fb = result.querySelector('.feedback');
+        if(fb){
+          fb.insertAdjacentHTML('beforeend', '<p style="margin-top:10px"><button type="button" class="btn secondary ai-server-btn">サーバー採点でも試す（最終手段）</button></p>');
+          bindServerButton(blob, player, meta);
+        }
         return;
       }
-      showAiResult(text, player, '端末内AIの聞き取り結果');
+      showAiResult(text, player, '端末内AIの聞き取り結果', meta);
     }catch(err){
       clearInterval(ticker);
       const busy = err?.message === 'busy';
@@ -529,8 +879,46 @@ function mountAiPronunciation(area, opts = {}){
         ? 'ほかの発音採点が終わるのを待ってから、もう一度録音してください。'
         : '端末内AI採点に失敗しました。通信環境を確認してもう一度録音するか、ブラウザの音声認識を試してください。最終手段としてサーバー採点も選べます。'}
       ${busy ? '' : '<p style="margin-top:10px"><button type="button" class="btn secondary ai-server-btn">サーバー採点で試す（最終手段）</button></p>'}</div>${player}`;
-      result.querySelector('.ai-server-btn')?.addEventListener('click', () => serverScore(blob, player));
+      bindServerButton(blob, player, meta);
       opts.onError?.();
+    }
+  };
+  const stopMeter = () => {
+    if(meterTimer){ clearInterval(meterTimer); meterTimer = null; }
+    if(meterCtx){ meterCtx.close?.().catch?.(()=>{}); meterCtx = null; }
+  };
+  const startMeter = stream => {
+    levelPeakHold = 0;
+    try{
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if(!AudioCtx) return;
+      meterCtx = new AudioCtx();
+      meterCtx.resume?.();
+      const source = meterCtx.createMediaStreamSource(stream);
+      const analyser = meterCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      meterTimer = setInterval(() => {
+        analyser.getFloatTimeDomainData(buf);
+        let sumSq = 0;
+        for(let i = 0; i < buf.length; i++) sumSq += buf[i] * buf[i];
+        const rms = Math.sqrt(sumSq / buf.length);
+        levelPeakHold = Math.max(rms, levelPeakHold * 0.92);
+        const fill = result.querySelector('.ai-level-fill');
+        const label = result.querySelector('.ai-level-label');
+        if(!fill || !label) return;
+        const pct = Math.max(0, Math.min(100, (Math.log10(Math.max(levelPeakHold, 1e-5)) + 3.5) / 2.8 * 100));
+        fill.style.width = `${pct}%`;
+        label.textContent = levelPeakHold < 0.001
+          ? '声が入っていません'
+          : levelPeakHold < 0.01 ? '音量：小さめ'
+          : levelPeakHold < 0.12 ? '音量：ちょうどいい'
+          : '音量：大きめ';
+      }, 100);
+    }catch{
+      // Meter is a nicety; recording still works without it.
+      stopMeter();
     }
   };
   recordBtn.addEventListener('click', async () => {
@@ -540,13 +928,14 @@ function mountAiPronunciation(area, opts = {}){
       return;
     }
     try{
-      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
       chunks = [];
       const mime = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(m=>MediaRecorder.isTypeSupported?.(m));
       recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
       recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
       recorder.onstop = () => {
         clearInterval(recordTimer);
+        stopMeter();
         stream.getTracks().forEach(t=>t.stop());
         setButtons(false);
         const blob = new Blob(chunks, {type:recorder.mimeType || mime || 'audio/webm'});
@@ -560,23 +949,25 @@ function mountAiPronunciation(area, opts = {}){
       recorder.start(250);
       recordStartedAt = Date.now();
       setButtons(true);
-      const showTimer = () => {
-        const sec = Math.min(15, Math.round((Date.now()-recordStartedAt)/1000));
-        result.innerHTML = `<div class="feedback">録音中です… ${sec}秒 / 15秒。読み終わったら「停止して採点」を押してください。</div>`;
-      };
-      showTimer();
+      result.innerHTML = `<div class="feedback">
+        <div>録音中です… <span class="ai-rec-sec">0</span>秒 / 15秒。読み終わったら「停止して採点」を押してください。</div>
+        <div class="ai-level" aria-hidden="true"><i class="ai-level-fill"></i></div>
+        <div class="small muted ai-level-label">声が入っていません</div>
+      </div>`;
+      startMeter(stream);
       recordTimer = setInterval(()=>{
-        showTimer();
+        const secEl = result.querySelector('.ai-rec-sec');
+        if(secEl) secEl.textContent = String(Math.min(15, Math.round((Date.now()-recordStartedAt)/1000)));
         if(Date.now()-recordStartedAt >= 15000 && recorder?.state === 'recording') recorder.stop();
       }, 500);
     }catch{
+      stopMeter();
       result.innerHTML = '<div class="feedback bad">マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。</div>';
       opts.onError?.();
     }
   });
   stopBtn.addEventListener('click', ()=>{ if(recorder?.state==='recording') recorder.stop(); });
 }
-
 const LESSON_LEVELS = ['入門','初級','中級','上級','ミックス'];
 function buildLesson(level){
   const conf = {
