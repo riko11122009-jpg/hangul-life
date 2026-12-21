@@ -685,6 +685,41 @@ async function handleTranslate(req, res){
 }
 
 
+// ---- TTS proxy (マナーモードでも鳴る読み上げ) ----
+// Google translate_tts returns 404 when the request carries a
+// third-party Referer (verified: no Referer -> 200 audio/mpeg,
+// Referer https://hangul-life.onrender.com/ -> 404), so the browser
+// cannot stream it directly. The server fetches it without a Referer
+// and serves it same-origin; the client plays it through an <audio>
+// element, which the iOS silent switch does not mute.
+const ttsCache = new Map();
+const TTS_CACHE_MAX = 300;
+async function handleTts(req, res, url){
+  const q = String(url.searchParams.get('q') || '').trim().slice(0, 200);
+  if(!q){ res.writeHead(400, {'Content-Type':'text/plain; charset=utf-8'}); return res.end('missing q'); }
+  const cached = ttsCache.get(q);
+  if(cached){
+    res.writeHead(200, {'Content-Type':'audio/mpeg', 'Content-Length':cached.length, 'Cache-Control':'public, max-age=86400'});
+    return res.end(req.method === 'HEAD' ? undefined : cached);
+  }
+  try{
+    const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=' + encodeURIComponent(q);
+    const r = await fetch(api, {signal: AbortSignal.timeout(10000), headers:{'User-Agent':'Mozilla/5.0'}});
+    const type = r.headers.get('content-type') || '';
+    if(!r.ok || !type.includes('audio')) throw new Error('tts_upstream_' + r.status);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if(!buf.length) throw new Error('tts_empty');
+    if(ttsCache.size >= TTS_CACHE_MAX) ttsCache.clear();
+    ttsCache.set(q, buf);
+    res.writeHead(200, {'Content-Type':'audio/mpeg', 'Content-Length':buf.length, 'Cache-Control':'public, max-age=86400'});
+    return res.end(req.method === 'HEAD' ? undefined : buf);
+  }catch(e){
+    console.error('[tts] failed:', e?.message || e);
+    res.writeHead(502, {'Content-Type':'text/plain; charset=utf-8'});
+    return res.end('tts_failed');
+  }
+}
+
 const gzipCache = new Map();
 
 createServer(async (req, res) => {
@@ -695,6 +730,10 @@ createServer(async (req, res) => {
     }
     if (url.pathname === '/api/board' || url.pathname.startsWith('/api/board/')) {
       return await handleBoard(req, res, url);
+    }
+    if (url.pathname === '/api/tts') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'method_not_allowed' });
+      return await handleTts(req, res, url);
     }
     if (url.pathname === '/api/translate') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
