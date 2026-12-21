@@ -1224,6 +1224,13 @@ const OSHI_GROUPS = [
       ["itzy-chaeryeong", "CHAERYEONG", "채령", "/oshi/itzy-chaeryeong.jpg", "/oshi/mini-itzy-chaeryeong.png"],
       ["itzy-yuna", "YUNA", "유나", "/oshi/itzy-yuna.jpg", "/oshi/mini-itzy-yuna.png"]
   ]},
+  {id:"illit", name:"ILLIT", alias:"아일릿", color:"#ffb7d5", members:[
+      ["illit-yunah", "YUNAH", "윤아", "/oshi/illit-yunah.jpg", "/oshi/mini-illit-yunah.png"],
+      ["illit-minju", "MINJU", "민주", "/oshi/illit-minju.jpg", "/oshi/mini-illit-minju.png"],
+      ["illit-moka", "MOKA", "모카", "/oshi/illit-moka.jpg", ""],
+      ["illit-wonhee", "WONHEE", "원희", "/oshi/illit-wonhee.jpg", "/oshi/mini-illit-wonhee.png"],
+      ["illit-iroha", "IROHA", "이로하", "/oshi/illit-iroha.jpg", ""]
+  ]},
   {id:"seventeen", name:"SEVENTEEN", alias:"svt 세븐틴", color:"#f7cac9", members:[
       ["seventeen-s-coups", "S.COUPS", "에스쿱스", "/oshi/seventeen-s-coups.jpg", "/oshi/mini-seventeen-s-coups.png"],
       ["seventeen-jeonghan", "JEONGHAN", "정한", "/oshi/seventeen-jeonghan.jpg", "/oshi/mini-seventeen-jeonghan.png"],
@@ -1498,6 +1505,7 @@ const OSHI_TONE_GROUPS = {
   newjeans:{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
   'i-dle':{openers:[['자, ','さて、']], laugh:'', bang:1},
   itzy:{openers:[['와! ','わあ！']], laugh:'', bang:1},
+  illit:{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
   seventeen:{openers:[['자자, ','はいはい、']], laugh:' ㅋㅋㅋ', bang:1},
   'stray-kids':{openers:[['오! ','おっ！']], laugh:' ㅋㅋㅋ', bang:1},
   enhypen:{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
@@ -1523,6 +1531,11 @@ const OSHI_TONE_MEMBERS = {
   'itzy-yeji':{openers:[['자, ','さあ、']], laugh:' ㅎㅎ', bang:1},
   'itzy-ryujin':{openers:[['음, ','うん、']], laugh:'', bang:0},
   'itzy-yuna':{openers:[['와아~ ','わあ〜 ']], laugh:' ㅎㅎ', bang:1},
+  'illit-yunah':{openers:[['자자! ','はいはい！']], laugh:' ㅋㅋㅋ', bang:1},
+  'illit-minju':{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
+  'illit-moka':{openers:[['음~ ','うーん〜 ']], laugh:' ㅎㅎ', bang:0},
+  'illit-wonhee':{openers:[['와아~ ','わあ〜 ']], laugh:' ㅎㅎ', bang:1},
+  'illit-iroha':{openers:[['음, ','うん、']], laugh:'', bang:0},
   'twice-nayeon':{openers:[['와아~ ','わあ〜 ']], laugh:' ㅋㅋㅋ', bang:1},
   'twice-jihyo':{openers:[['자자! ','はいはい！']], laugh:'', bang:1},
   'twice-sana':{openers:[['헤헤, ','へへ、']], laugh:' ㅎㅎ', bang:0},
@@ -1564,6 +1577,8 @@ const OSHI_PRONOUNS = {
   'newjeans-hanni':'あたし',
   'i-dle-soyeon':'あたし', 'i-dle-yuqi':'あたし',
   'itzy-yeji':'あたし', 'itzy-ryujin':'あたし', 'itzy-yuna':'あたし',
+  'illit-yunah':'あたし', 'illit-minju':'私', 'illit-moka':'私',
+  'illit-wonhee':'あたし', 'illit-iroha':'私',
   // Male members: 俺 for a rougher / confident image, 僕 otherwise
   'seventeen-s-coups':'俺', 'seventeen-jeonghan':'僕', 'seventeen-joshua':'僕',
   'seventeen-jun':'僕', 'seventeen-hoshi':'俺', 'seventeen-wonwoo':'俺',
@@ -1587,7 +1602,7 @@ const OSHI_PRONOUNS = {
   'riize-shotaro':'僕', 'riize-eunseok':'俺', 'riize-sungchan':'俺',
   'riize-wonbin':'俺', 'riize-sohee':'僕', 'riize-anton':'僕'
 };
-const OSHI_FEMALE_GROUPS = new Set(['twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy']);
+const OSHI_FEMALE_GROUPS = new Set(['twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit']);
 function oshiPronoun(presetId){
   if(!presetId) return '';
   if(OSHI_PRONOUNS[presetId]) return OSHI_PRONOUNS[presetId];
@@ -3810,18 +3825,50 @@ async function boardTranslate(text){
   const key = from + '|' + text;
   if(boardTranslateCache.has(key)) return boardTranslateCache.get(key);
   let translated = '';
-  try{
-    const r = await fetch('/api/translate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, from})});
-    const data = await r.json().catch(() => ({}));
-    if(r.ok && data.translated) translated = data.translated;
-  }catch{ /* fall through to direct */ }
-  if(!translated){
-    // Direct from the user's device (different IP than the server, so it
-    // often works even when the server-side free quota is exhausted).
-    const api = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + from + '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
-    const r = await fetch(api);
-    const data = await r.json();
-    translated = Array.isArray(data?.[0]) ? data[0].map(seg => seg?.[0] || '').join('').trim() : '';
+  // Translate directly from the user's device first: the free server's
+  // shared IP gets blocked/quota-limited by Google and MyMemory, while
+  // the device IP usually works. Try several free routes in order,
+  // each with a short timeout, and only then fall back to our server.
+  const q = encodeURIComponent(text);
+  const fetchJson = async (url, opts = {}) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try{
+      const r = await fetch(url, {...opts, signal: ctrl.signal});
+      if(!r.ok) throw new Error('http ' + r.status);
+      return await r.json();
+    }finally{ clearTimeout(timer); }
+  };
+  const routes = [
+    async () => {
+      const data = await fetchJson('https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + from + '&tl=' + to + '&dt=t&q=' + q);
+      return Array.isArray(data?.[0]) ? data[0].map(seg => seg?.[0] || '').join('').trim() : '';
+    },
+    async () => {
+      const data = await fetchJson('https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=' + from + '&tl=' + to + '&q=' + q);
+      return Array.isArray(data) ? String(data[0] || '').trim() : '';
+    },
+    async () => {
+      const data = await fetchJson('https://api.mymemory.translated.net/get?q=' + q + '&langpair=' + from + '|' + to);
+      const t = String(data?.responseData?.translatedText || '').trim();
+      return /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(t) ? '' : t;
+    },
+    async () => {
+      const data = await fetchJson('https://lingva.ml/api/v1/' + from + '/' + to + '/' + q);
+      return String(data?.translation || '').trim();
+    },
+    async () => {
+      const data = await fetchJson('https://simplytranslate.org/api/translate/?engine=google&from=' + from + '&to=' + to + '&text=' + q);
+      return String(data?.translated_text || '').trim();
+    },
+    async () => {
+      const data = await fetchJson('/api/translate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, from})});
+      return String(data?.translated || '').trim();
+    }
+  ];
+  for(const route of routes){
+    try{ translated = await route(); }catch{ translated = ''; }
+    if(translated) break;
   }
   if(!translated) throw new Error('翻訳に失敗しました');
   boardTranslateCache.set(key, translated);
