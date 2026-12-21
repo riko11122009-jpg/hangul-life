@@ -37,8 +37,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -278,7 +278,7 @@ let currentView = 'home';
 function nav(view){
   currentView = view;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,news:viewNews,test:viewTest,letter:viewLetter,search:viewSearch};
+  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,ranking:viewRanking,news:viewNews,test:viewTest,letter:viewLetter,search:viewSearch};
   (views[view] || viewHome)();
   mountCompanionsIn($('#app'));
   window.scrollTo({top:0,behavior:'smooth'});
@@ -519,6 +519,8 @@ function viewHome(){
 
   ${newsHomeCardHtml()}
 
+  ${rankingHomeCardHtml()}
+
   ${notifyCardHtml()}
 
 
@@ -554,7 +556,7 @@ function viewHome(){
 
   <h2>練習メニュー</h2>
   <div class="grid">
-    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習'],['board','게시판','掲示板','同じグループ推しと韓国語・日本語でトーク、自動翻訳付き'],['news','뉴스','推しニュース','登録した推しのグループの韓国語ニュース見出しを、訳と切り替えて読む']].map(x=>`
+    ${[['lesson','수업','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],['oshi','최애','推しと模擬会話','推しを登録して、習得した単語で会話練習'], ['hangul','한','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],['speak','말','発音チェック','お手本を聞いて声に出し、認識結果と照合'],['words','단어','単語','300語のカード・検索・4択クイズ'],['grammar','문법','文法','60項目を例文と穴埋めクイズで'],['talk','대화','会話表現','コンサートからヨントン、旅行まで8シーン'],['native','찐','ネイティブ表現','スラングと推し活用語60表現'],['write','쓰기','書きレッスン','指でなぞってハングルを書く練習・書き順ガイド付き'],['typing','타자','キーボード打ち込み','韓国語2ボル式キーボードで単語・文を打つ練習'],['board','게시판','掲示板','同じグループ推しと韓国語・日本語でトーク、自動翻訳付き'],['news','뉴스','推しニュース','登録した推しのグループの韓国語ニュース見出しを、訳と切り替えて読む'],['ranking','랭킹','XPランキング','XPの多い順のランキング（全期間・今週）で自分の順位も確認']].map(x=>`
       <article class="card"><div class="scene-head"><div class="scene-icon">${x[1]}</div><div><h3>${x[2]}</h3><p class="muted small" style="margin:0">${x[3]}</p></div></div><p><button class="btn secondary" data-nav="${x[0]}">開く</button></p></article>`).join('')}
   </div>`;
   $('#boardIntroClose')?.addEventListener('click', () => {
@@ -577,6 +579,7 @@ function viewHome(){
   }), 2500);
   bindNotifyCard();
   loadHomeNews();
+  loadHomeRanking();
   $('#missionDone')?.addEventListener('click', () => {
     state.missionDay = todayKey(); state.missionDone = true; addXp(20,'ミッション完了'); viewHome();
   });
@@ -4808,6 +4811,147 @@ async function boardSaveProfileRemote(){
   try{
     await fetch('/api/board/profile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(boardMyMeta())});
   }catch{ /* profile also rides along with the next post */ }
+}
+
+/* ---- XP ranking (ランキング) ---- */
+// Built on the board profile (nickname / icon / oshi / XP already
+// public there). The profile is synced when XP changed (throttled),
+// so the ranking stays fresh without a write on every visit; the
+// server caches the sorted list for 60s.
+async function syncRankingProfile(){
+  if(!state.boardSetupDone) return;
+  if(state.xp === state.rankSyncXp && Date.now() - state.rankSyncAt < 6 * 3600000) return;
+  await boardSaveProfileRemote();
+  state.rankSyncXp = state.xp;
+  state.rankSyncAt = Date.now();
+  save();
+}
+async function fetchRanking(period){
+  const q = `period=${encodeURIComponent(period)}&clientId=${encodeURIComponent(state.boardSetupDone ? boardClientId() : '')}`;
+  const r = await fetch('/api/board/ranking?' + q);
+  const data = await r.json().catch(() => null);
+  if(!r.ok || !data || !Array.isArray(data.top)) throw new Error('ranking_failed');
+  return data;
+}
+function rankingRowHtml(r){
+  const medal = r.rank <= 3 ? ` rank-medal-${r.rank}` : '';
+  return `<article class="card ranking-row${r.me ? ' ranking-me' : ''}">
+    <span class="ranking-rank${medal}">${r.rank}</span>
+    ${boardAvatarHtml(r.icon, r.name)}
+    <div class="board-head-main">
+      <strong data-no-i18n>${esc(r.name)}</strong>
+      ${r.me ? '<span class="board-badge">あなた</span>' : ''}
+      ${r.groupName ? `<span class="board-badge" data-no-i18n>${esc(r.groupName)}<span>推し</span></span>` : ''}
+      <span class="board-badge soft">Lv.${r.level || 1}</span>
+      ${r.oshiName ? `<span class="muted small"><span>推し：</span><span data-no-i18n>${esc(r.oshiName)}</span></span>` : ''}
+    </div>
+    <div class="ranking-score"><b>${(r.score || 0).toLocaleString()}</b><span>XP</span></div>
+  </article>`;
+}
+function rankingHomeCardHtml(){
+  return `<section class="card ranking-home-card" id="rankingHomeCard">
+    <div class="eyebrow">Ranking ・ 랭킹</div>
+    <h2 class="news-home-title">XPランキング</h2>
+    <p class="muted" style="margin:0">XPの多い順に表示しています。名前・アイコン・推しは掲示板プロフィールの公開情報です。</p>
+    <div class="ranking-home-list" id="rankingHomeList"><p class="muted small" style="margin:10px 0 0">ランキングを読み込み中…</p></div>
+    <div class="row" style="margin-top:12px"><button class="btn pink" data-nav="ranking">ランキングを見る</button></div>
+  </section>`;
+}
+function loadHomeRanking(){
+  // Delayed + server-cached, so the home screen adds almost no load.
+  setTimeout(() => {
+    if(currentView !== 'home') return;
+    syncRankingProfile().catch(() => {});
+    fetchRanking('all').then(data => {
+      const el = $('#rankingHomeList');
+      if(!el || currentView !== 'home') return;
+      const top = (data.top || []).slice(0, 3);
+      const meLine = !state.boardSetupDone
+        ? '<p class="muted small" style="margin:10px 0 0">ランキングに参加するには、掲示板プロフィールの設定が必要です。</p>'
+        : data.me
+          ? `<p class="ranking-my-line"><span>あなたの順位</span> <b>${data.me.rank}<span>位</span></b> <span class="muted small">/ ${data.total}<span>人中</span> ・ ${(data.me.score || 0).toLocaleString()} XP</span></p>`
+          : '<p class="muted small" style="margin:10px 0 0">まだランクインしていません。レッスンでXPをためましょう。</p>';
+      el.innerHTML = (top.length ? top.map(rankingRowHtml).join('')
+        : '<p class="muted small" style="margin:10px 0 0">まだランキングに載っている人がいません。最初の1人になろう！</p>') + meLine;
+    }).catch(() => {
+      const el = $('#rankingHomeList');
+      if(el) el.innerHTML = '<p class="muted small" style="margin:10px 0 0">ランキングを取得できませんでした。</p>';
+    });
+  }, 3200);
+}
+function viewRanking(){
+  let period = state.rankPeriod === 'week' ? 'week' : 'all';
+  let loadSeq = 0;
+  $('#app').innerHTML = `
+    <div class="eyebrow">Ranking ・ 랭킹</div><h1>XPランキング</h1>
+    <p class="lead">XPの多い順に表示しています。名前・アイコン・推しは掲示板プロフィールの公開情報です。</p>
+    <div class="row news-toolbar">
+      <div class="news-lang-toggle" role="group" aria-label="ランキングの期間">
+        <button type="button" class="chip ${period === 'all' ? 'active' : ''}" data-rank-period="all">全期間</button>
+        <button type="button" class="chip ${period === 'week' ? 'active' : ''}" data-rank-period="week">今週</button>
+      </div>
+      <span class="muted small" id="rankingStatus">ランキングを読み込み中…</span>
+      <button type="button" class="btn secondary" id="rankingRefresh">更新</button>
+    </div>
+    <p class="muted small" id="rankingNote" style="margin:0 0 10px">${period === 'week' ? '今週（月曜から）に増えたXPのランキングです。' : ''}</p>
+    <div id="rankingMine"></div>
+    <div id="rankingList" class="ranking-list"></div>`;
+
+  const renderMine = data => {
+    const el = $('#rankingMine');
+    if(!el) return;
+    if(!state.boardSetupDone){
+      el.innerHTML = `<section class="card ranking-mine-card">
+        <p style="margin:0 0 10px">ランキングに参加するには、掲示板プロフィールの設定が必要です。</p>
+        <button class="btn pink" data-nav="board">プロフィールを設定する</button>
+      </section>`;
+    }else if(data.me){
+      el.innerHTML = `<section class="card ranking-mine-card">
+        <div class="ranking-my-line"><span>あなたの順位</span> <b>${data.me.rank}<span>位</span></b>
+        <span class="muted small">/ ${data.total}<span>人中</span> ・ ${(data.me.score || 0).toLocaleString()} XP</span></div>
+        ${data.me.rank > (data.top || []).length ? rankingRowHtml(data.me) : ''}
+      </section>`;
+    }else{
+      el.innerHTML = `<section class="card ranking-mine-card">
+        <p style="margin:0 0 10px">まだランクインしていません。レッスンでXPをためましょう。</p>
+        <button class="btn pink" data-nav="lesson">レッスンを始める</button>
+      </section>`;
+    }
+  };
+  const load = async () => {
+    const seq = ++loadSeq;
+    const status = $('#rankingStatus');
+    if(status) status.textContent = 'ランキングを読み込み中…';
+    try{
+      await syncRankingProfile();
+      const data = await fetchRanking(period);
+      if(seq !== loadSeq || currentView !== 'ranking') return;
+      renderMine(data);
+      const list = $('#rankingList');
+      if(list) list.innerHTML = data.top.length ? data.top.map(rankingRowHtml).join('')
+        : '<section class="card"><p class="muted" style="margin:0">まだランキングに載っている人がいません。最初の1人になろう！</p></section>';
+      if(status) status.textContent = `${data.total}人`;
+    }catch{
+      if(seq !== loadSeq || currentView !== 'ranking') return;
+      if(status) status.textContent = 'ランキングを取得できませんでした。';
+      const list = $('#rankingList');
+      if(list) list.innerHTML = `<section class="card">
+        <p style="margin:0 0 10px">ランキングを取得できませんでした。</p>
+        <button type="button" class="btn pink" id="rankingRetry">再試行</button></section>`;
+      $('#rankingRetry')?.addEventListener('click', load);
+      renderMine({top: [], me: null, total: 0});
+    }
+  };
+  $$('[data-rank-period]').forEach(b => b.addEventListener('click', () => {
+    period = b.dataset.rankPeriod === 'week' ? 'week' : 'all';
+    state.rankPeriod = period; save();
+    $$('[data-rank-period]').forEach(x => x.classList.toggle('active', x.dataset.rankPeriod === period));
+    const note = $('#rankingNote');
+    if(note) note.textContent = period === 'week' ? '今週（月曜から）に増えたXPのランキングです。' : '';
+    load();
+  }));
+  $('#rankingRefresh')?.addEventListener('click', load);
+  load();
 }
 
 function viewBoard(){

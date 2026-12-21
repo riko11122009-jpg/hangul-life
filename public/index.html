@@ -18,7 +18,7 @@
 // query does not reliably bust that, which once shipped a new index
 // (with a 推しニュース tab) together with a stale app.js that had no
 // news view, so tapping the tab fell back to home.
-window.__HL_VERSION = "20261222-7";
+window.__HL_VERSION = "20261222-8";
 window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   ? "" : "https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public";
 </script>
@@ -84,6 +84,7 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   <button data-nav="write">書き</button>
   <button data-nav="typing">キーボード</button>
   <button data-nav="board" class="board-tab">掲示板<span class="tab-new" id="boardTabNew">NEW</span></button>
+  <button data-nav="ranking">ランキング</button>
   <button data-nav="news">推しニュース</button>
   <button data-nav="test">レベル判定</button>
   <button data-nav="letter">手紙ヘルパー</button>
