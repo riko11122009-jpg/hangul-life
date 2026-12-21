@@ -1,11 +1,11 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { createReadStream } from 'node:fs';
+import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { MPEGDecoder } from 'mpg123-decoder';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const port = Number(process.env.PORT || 3000);
@@ -146,13 +146,20 @@ function parseWavTo16kMono(buf) {
   return out;
 }
 
-function sendJson(res, status, obj) {
-  const body = JSON.stringify(obj);
-  res.writeHead(status, {
+function sendJson(res, status, obj, req = null) {
+  let body = Buffer.from(JSON.stringify(obj));
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff'
-  });
+  };
+  if (req && body.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    body = gzipSync(body, { level: 6 });
+    headers['Content-Encoding'] = 'gzip';
+    headers['Vary'] = 'Accept-Encoding';
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(status, headers);
   res.end(body);
 }
 
@@ -351,6 +358,7 @@ function boardSerializePost(p, parentId = ''){
   return JSON.stringify({ ...rest, parentId, likes: [...likes] });
 }
 function boardPersistPost(p, parentId = ''){
+  boardVersion++;
   boardQueueWrite('post:' + p.id,
     'INSERT INTO board_posts (id, parent_id, created_at, data) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id, created_at=excluded.created_at, data=excluded.data',
     [p.id, parentId, p.createdAt, boardSerializePost(p, parentId)]);
@@ -400,6 +408,8 @@ function boardSaveProfile(body, meta){
 }
 
 const boardRate = new Map(); // ip+client -> [timestamps]
+let boardVersion = 0; // bumped on every post/reply/like; keys the GET cache
+const boardGetCache = new Map(); // group|clientId -> {version, at, body, gz}
 const translateCache = new Map();
 
 function boardSeed(persist = false){
@@ -527,25 +537,31 @@ async function handleVisit(req, res){
   const hash = createHash('sha256').update(visitorId).digest('hex');
   const day = jstDay();
   const now = Date.now();
-  // Always keep the in-memory copy so /api/stats still answers during a
-  // D1 outage (and in the no-env fallback).
   statsMemoryVisitors.add(hash);
   if(!statsMemoryDaily.has(day)) statsMemoryDaily.set(day, new Set());
   statsMemoryDaily.get(day).add(hash);
+  // Persist in the background: the ping must never wait on two D1
+  // round-trips (that made every first visit of the day feel slow,
+  // and 700+ users/day queueing on D1 slowed everything else too).
   if(boardPersistEnabled && !statsPingedToday.has(day + '|' + hash)){
-    try{
-      await statsEnsureTables();
-      await d1Query('INSERT INTO site_visitors (visitor_hash, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(visitor_hash) DO UPDATE SET last_seen=excluded.last_seen', [hash, now, now]);
-      await d1Query('INSERT OR IGNORE INTO site_daily_visitors (day, visitor_hash) VALUES (?, ?)', [day, hash]);
-      if(statsPingedToday.size > 200000) statsPingedToday.clear();
-      statsPingedToday.add(day + '|' + hash);
-    }catch(e){
-      console.error('[stats] persist failed:', e.message);
-    }
+    if(statsPingedToday.size > 200000) statsPingedToday.clear();
+    statsPingedToday.add(day + '|' + hash);
+    (async () => {
+      try{
+        await statsEnsureTables();
+        await d1Query('INSERT INTO site_visitors (visitor_hash, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(visitor_hash) DO UPDATE SET last_seen=excluded.last_seen', [hash, now, now]);
+        await d1Query('INSERT OR IGNORE INTO site_daily_visitors (day, visitor_hash) VALUES (?, ?)', [day, hash]);
+      }catch(e){
+        statsPingedToday.delete(day + '|' + hash); // allow a later ping to retry
+        console.error('[stats] persist failed:', e.message);
+      }
+    })();
   }
   return sendJson(res, 200, {ok:true});
 }
-async function handleStats(req, res){
+let statsCache = null; // {at, payload}
+let statsInFlight = null;
+async function computeStats(){
   const today = jstDay();
   let total = statsMemoryVisitors.size;
   let daily = [...statsMemoryDaily.entries()].map(([day, set]) => ({day, users:set.size}));
@@ -564,7 +580,21 @@ async function handleStats(req, res){
   }
   daily.sort((a, b) => b.day.localeCompare(a.day));
   const todayUsers = daily.find(d => d.day === today)?.users || 0;
-  return sendJson(res, 200, {today, todayUsers, totalUsers: total, daily: daily.slice(0, 30), source});
+  return {today, todayUsers, totalUsers: total, daily: daily.slice(0, 30), source};
+}
+async function handleStats(req, res){
+  // Counts change slowly; cache for 60s and coalesce concurrent
+  // misses so /api/stats never fans out into repeated D1 queries.
+  if(!statsCache || Date.now() - statsCache.at > 60_000){
+    if(!statsInFlight){
+      statsInFlight = computeStats()
+        .then(payload => { statsCache = {at: Date.now(), payload}; return payload; })
+        .finally(() => { statsInFlight = null; });
+    }
+    if(!statsCache) await statsInFlight;
+    else statsInFlight.catch(() => {}); // serve stale while refreshing
+  }
+  return sendJson(res, 200, statsCache.payload, req);
 }
 
 // ---- Web Push: notifications from your oshi ----
@@ -664,10 +694,10 @@ async function handlePushUnsubscribe(req, res){
   }
   return sendJson(res, 200, {ok:true});
 }
-async function pushLoadSubs(){
+async function pushLoadSubs(slot){
   if(!boardPersistEnabled) return [...pushMemorySubs.values()];
   await pushEnsureTables();
-  const rows = await d1Query('SELECT * FROM push_subscriptions');
+  const rows = await d1Query('SELECT * FROM push_subscriptions WHERE notify_time = ?', [slot]);
   return rows.map(r => ({
     endpointHash: r.endpoint_hash, endpoint: r.endpoint,
     keys: JSON.parse(r.keys_json || '{}'), visitorHash: r.visitor_hash,
@@ -693,7 +723,7 @@ async function handlePushSendDue(req, res){
   const today = jstDay();
   const dow = new Date(new Date().toLocaleString('en-US', {timeZone:'Asia/Tokyo'})).getDay();
   let subs = [];
-  try{ subs = await pushLoadSubs(); }
+  try{ subs = await pushLoadSubs(slot); }
   catch(e){ console.error('[push] load failed:', e.message); subs = [...pushMemorySubs.values()]; }
   const due = subs.filter(s => {
     if(s.time !== slot || s.lastSentDay === today) return false;
@@ -799,9 +829,28 @@ async function handleBoard(req, res, url){
   const clientId = String(url.searchParams.get('clientId') || '').slice(0, 64);
   if(req.method === 'GET' && url.pathname === '/api/board'){
     const group = url.searchParams.get('group') || '';
-    let posts = [...boardPosts].sort((a,b) => b.createdAt - a.createdAt);
-    if(group) posts = posts.filter(p => p.groupId === group);
-    return sendJson(res, 200, {posts: posts.slice(0, 100).map(p => boardPublicPost(p, clientId))});
+    // The board is polled every 30s by every open tab; serve a cached,
+    // pre-gzipped body until the next post/reply/like bumps the version.
+    const cacheKey = group + '|' + clientId;
+    let entry = boardGetCache.get(cacheKey);
+    if(!entry || entry.version !== boardVersion){
+      let posts = [...boardPosts].sort((a,b) => b.createdAt - a.createdAt);
+      if(group) posts = posts.filter(p => p.groupId === group);
+      const body = Buffer.from(JSON.stringify({posts: posts.slice(0, 100).map(p => boardPublicPost(p, clientId))}));
+      entry = {version: boardVersion, body, gz: body.length > 1024 ? gzipSync(body, {level: 6}) : null};
+      if(boardGetCache.size > 200) boardGetCache.clear();
+      boardGetCache.set(cacheKey, entry);
+    }
+    const useGz = entry.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const payload = useGz ? entry.gz : entry.body;
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Length': payload.length,
+      ...(useGz ? {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'} : {})
+    });
+    return res.end(payload);
   }
   if(req.method === 'GET' && url.pathname === '/api/board/profile'){
     const authorId = String(url.searchParams.get('authorId') || '').slice(0, 64);
@@ -929,143 +978,125 @@ async function handleTranslate(req, res){
 // third-party Referer (verified: no Referer -> 200 audio/mpeg,
 // Referer https://hangul-life.onrender.com/ -> 404), so the browser
 // cannot stream it directly. The server fetches it without a Referer
-// and serves it same-origin; the client plays it through an <audio>
-// element, which the iOS silent switch does not mute.
-const ttsCache = new Map();
-const TTS_CACHE_MAX = 300;
-// Four selectable voices. iOS Safari ignores preservesPitch=false on
-// <audio> (the pitch never changed on a real iPhone), so the pitch
-// shift happens here on the server: decode the MP3, WSOLA time-stretch,
-// then resample, which moves pitch (and formants) while keeping the
-// duration. The client still plays the result through an <audio>
-// element, so the silent switch never mutes it.
-const TTS_VOICES = { female1: 1.22, female2: 1.42, male1: 0.82, male2: 0.66 };
-let ttsDecoder = null;
-let ttsDecodeChain = Promise.resolve();
-function decodeMp3Mono(buf){
-  const run = async () => {
-    if(!ttsDecoder){ ttsDecoder = new MPEGDecoder(); await ttsDecoder.ready; }
-    await ttsDecoder.reset();
-    const out = ttsDecoder.decode(new Uint8Array(buf));
-    if(!out.channelData.length || !out.channelData[0].length) throw new Error('tts_decode_empty');
-    const [a, b] = out.channelData;
-    if(!b) return { samples: a, sampleRate: out.sampleRate };
-    const mono = new Float32Array(a.length);
-    for(let i = 0; i < a.length; i++) mono[i] = (a[i] + b[i]) / 2;
-    return { samples: mono, sampleRate: out.sampleRate };
-  };
-  const p = ttsDecodeChain.then(run, run);
-  ttsDecodeChain = p.catch(() => {});
-  return p;
+// and serves the raw MP3 same-origin; the client plays it through an
+// <audio> element, which the iOS silent switch does not mute.
+// (Server-side pitch shifting for selectable voices was removed on
+// 2026-12-21: the synchronous WSOLA work blocked the event loop for
+// seconds per sentence and made the whole site slow at 700+ users.)
+const TTS_CACHE_MAX_ENTRIES = 600;
+const TTS_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+const TTS_MAX_CONCURRENT = 4; // upstream fetches; extra requests queue briefly
+const ttsCache = new Map(); // q -> {buf, etag}; Map order = LRU order
+let ttsCacheBytes = 0;
+const ttsInFlight = new Map(); // q -> Promise<entry> (dedupe same sentence)
+let ttsActive = 0;
+const ttsWaiters = [];
+function ttsAcquire(){
+  if(ttsActive < TTS_MAX_CONCURRENT){ ttsActive++; return Promise.resolve(); }
+  return new Promise(resolve => ttsWaiters.push(resolve));
 }
-// WSOLA time-stretch: output length = input length * factor, pitch kept.
-function timeStretchWsola(x, factor){
-  const W = 1024, Hs = 256, tol = 192, overlap = 384;
-  const outLen = Math.ceil(x.length * factor);
-  const out = new Float32Array(outLen + W);
-  const winSum = new Float32Array(outLen + W);
-  const win = new Float32Array(W);
-  for(let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
-  const addFrame = (srcPos, dstPos) => {
-    for(let i = 0; i < W; i++){
-      const sIdx = srcPos + i, dIdx = dstPos + i;
-      if(sIdx < 0 || sIdx >= x.length || dIdx < 0 || dIdx >= out.length) continue;
-      out[dIdx] += x[sIdx] * win[i];
-      winSum[dIdx] += win[i];
-    }
-  };
-  addFrame(0, 0);
-  let prevAna = 0;
-  let synth = Hs;
-  let ana = Hs / factor;
-  while(synth + W < outLen && ana + W + tol < x.length){
-    // Pick the candidate frame whose start best continues the tail of
-    // the previous frame (its natural progression), avoiding clicks.
-    const natural = prevAna + Hs;
-    let best = Math.round(ana), bestScore = -Infinity;
-    const center = Math.round(ana);
-    for(let c = center - tol; c <= center + tol; c += 2){
-      if(c < 0 || c + overlap >= x.length) continue;
-      let score = 0;
-      for(let i = 0; i < overlap; i += 2) score += x[c + i] * x[natural + i];
-      if(score > bestScore){ bestScore = score; best = c; }
-    }
-    addFrame(best, synth);
-    prevAna = best;
-    synth += Hs;
-    ana += Hs / factor;
-  }
-  const result = new Float32Array(outLen);
-  for(let i = 0; i < outLen; i++) result[i] = winSum[i] > 0.001 ? out[i] / winSum[i] : out[i];
-  return result;
+function ttsRelease(){
+  const next = ttsWaiters.shift();
+  if(next) next(); else ttsActive--;
 }
-function pitchShift(samples, factor){
-  if(Math.abs(factor - 1) < 0.001) return samples;
-  const stretched = timeStretchWsola(samples, factor);
-  const outLen = Math.floor(stretched.length / factor);
-  const out = new Float32Array(outLen);
-  for(let i = 0; i < outLen; i++){
-    const pos = i * factor;
-    const i0 = Math.floor(pos), frac = pos - i0;
-    const a = stretched[i0] || 0, b = stretched[i0 + 1] || 0;
-    out[i] = a + (b - a) * frac;
+function ttsCachePut(q, entry){
+  const old = ttsCache.get(q);
+  if(old){ ttsCacheBytes -= old.buf.length; ttsCache.delete(q); }
+  ttsCache.set(q, entry);
+  ttsCacheBytes += entry.buf.length;
+  while(ttsCache.size > TTS_CACHE_MAX_ENTRIES || ttsCacheBytes > TTS_CACHE_MAX_BYTES){
+    const [oldestKey, oldest] = ttsCache.entries().next().value;
+    ttsCache.delete(oldestKey);
+    ttsCacheBytes -= oldest.buf.length;
   }
-  return out;
 }
-function encodeWav(samples, sampleRate){
-  let peak = 0;
-  for(let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
-  const gain = peak > 0.98 ? 0.98 / peak : 1;
-  const buf = Buffer.alloc(44 + samples.length * 2);
-  buf.write('RIFF', 0); buf.writeUInt32LE(36 + samples.length * 2, 4); buf.write('WAVE', 8);
-  buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
-  buf.writeUInt32LE(sampleRate, 24); buf.writeUInt32LE(sampleRate * 2, 28);
-  buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
-  buf.write('data', 36); buf.writeUInt32LE(samples.length * 2, 40);
-  for(let i = 0; i < samples.length; i++){
-    const v = Math.max(-1, Math.min(1, samples[i] * gain));
-    buf.writeInt16LE(Math.round(v * 32767), 44 + i * 2);
+async function ttsFetch(q){
+  await ttsAcquire();
+  try{
+    const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=' + encodeURIComponent(q);
+    const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+    const type = r.headers.get('content-type') || '';
+    if(!r.ok || !type.includes('audio')) throw new Error('tts_upstream_' + r.status);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if(!buf.length) throw new Error('tts_empty');
+    const entry = { buf, etag: '"' + createHash('sha1').update(buf).digest('hex') + '"' };
+    ttsCachePut(q, entry);
+    return entry;
+  } finally {
+    ttsRelease();
   }
-  return buf;
 }
 async function handleTts(req, res, url){
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 200);
   if(!q){ res.writeHead(400, {'Content-Type':'text/plain; charset=utf-8'}); return res.end('missing q'); }
-  const voice = TTS_VOICES[url.searchParams.get('v')] ? url.searchParams.get('v') : 'female1';
-  const cacheKey = voice + '\n' + q;
-  const send = (entry) => {
-    res.writeHead(200, {'Content-Type':entry.type, 'Content-Length':entry.buf.length, 'Cache-Control':'public, max-age=86400'});
-    return res.end(req.method === 'HEAD' ? undefined : entry.buf);
-  };
-  const cached = ttsCache.get(cacheKey);
-  if(cached) return send(cached);
-  try{
-    const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=' + encodeURIComponent(q);
-    const r = await fetch(api, {signal: AbortSignal.timeout(10000), headers:{'User-Agent':'Mozilla/5.0'}});
-    const type = r.headers.get('content-type') || '';
-    if(!r.ok || !type.includes('audio')) throw new Error('tts_upstream_' + r.status);
-    const mp3 = Buffer.from(await r.arrayBuffer());
-    if(!mp3.length) throw new Error('tts_empty');
-    let entry;
-    try{
-      const { samples, sampleRate } = await decodeMp3Mono(mp3);
-      entry = { buf: encodeWav(pitchShift(samples, TTS_VOICES[voice]), sampleRate), type: 'audio/wav' };
-    }catch(e){
-      // Never lose the voice entirely: fall back to the raw MP3.
-      console.error('[tts] pitch shift failed, serving raw mp3:', e?.message || e);
-      entry = { buf: mp3, type: 'audio/mpeg' };
+  let entry = ttsCache.get(q);
+  if(entry){
+    ttsCache.delete(q); ttsCache.set(q, entry); // refresh LRU position
+  } else {
+    // Identical sentences requested at the same time share one fetch.
+    if(!ttsInFlight.has(q)){
+      ttsInFlight.set(q, ttsFetch(q).finally(() => ttsInFlight.delete(q)));
     }
-    if(ttsCache.size >= TTS_CACHE_MAX) ttsCache.clear();
-    ttsCache.set(cacheKey, entry);
-    return send(entry);
-  }catch(e){
-    console.error('[tts] failed:', e?.message || e);
-    res.writeHead(502, {'Content-Type':'text/plain; charset=utf-8'});
-    return res.end('tts_failed');
+    try{ entry = await ttsInFlight.get(q); }
+    catch(e){
+      console.error('[tts] failed:', e?.message || e);
+      res.writeHead(502, {'Content-Type':'text/plain; charset=utf-8'});
+      return res.end('tts_failed');
+    }
   }
+  // The audio for a given sentence never changes: let browsers and
+  // intermediaries keep it for a week, and answer 304 on revalidation.
+  const headers = {
+    'Content-Type': 'audio/mpeg',
+    'Cache-Control': 'public, max-age=604800, immutable',
+    'ETag': entry.etag
+  };
+  if((req.headers['if-none-match'] || '').split(',').map(v => v.trim()).includes(entry.etag)){
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  headers['Content-Length'] = entry.buf.length;
+  res.writeHead(200, headers);
+  return res.end(req.method === 'HEAD' ? undefined : entry.buf);
 }
 
-const gzipCache = new Map();
+// ---- Static files ----
+// Text assets (app.js ~580KB, i18n-data.js ~598KB, ...) are read once,
+// brotli+gzip compressed once, and kept in memory; versioned URLs
+// (?v=...) get a one-year immutable cache so repeat visits download
+// nothing at all. Images and other binaries are streamed from disk
+// (never fully buffered) with a day of cache + ETag revalidation.
+const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.json', '.svg', '.webmanifest']);
+const staticCache = new Map(); // file -> {size, mtimeMs, raw, gz, br}
+async function staticEntry(file, info){
+  const hit = staticCache.get(file);
+  if(hit && hit.size === info.size && hit.mtimeMs === Math.floor(info.mtimeMs)) return hit;
+  const raw = await readFile(file);
+  const entry = {
+    size: info.size, mtimeMs: Math.floor(info.mtimeMs), raw,
+    gz: gzipSync(raw, {level: 9}),
+    br: brotliCompressSync(raw, {params: {[zlibConstants.BROTLI_PARAM_QUALITY]: 9}})
+  };
+  if(staticCache.size > 64) staticCache.clear();
+  staticCache.set(file, entry);
+  return entry;
+}
+// Warm the main assets after listen so the first visitor does not pay
+// the compression cost; sequential with yields to stay responsive.
+async function warmStaticCache(){
+  for(const name of ['index.html','styles.css','data.js','app.js','i18n-data.js','i18n.js','sw.js','manifest.webmanifest']){
+    try{
+      const file = join(root, name);
+      await staticEntry(file, await stat(file));
+    }catch{ /* missing file: served (or 404s) on demand as before */ }
+    await new Promise(r => setImmediate(r));
+  }
+}
+function cacheControlFor(path, url){
+  if(url.searchParams.has('v')) return 'public, max-age=31536000, immutable';
+  if(path === '/index.html' || path === '/sw.js' || path === '/manifest.webmanifest') return 'no-cache';
+  return 'public, max-age=86400, stale-while-revalidate=604800';
+}
 
 createServer(async (req, res) => {
   try {
@@ -1119,15 +1150,14 @@ createServer(async (req, res) => {
     const info = await stat(file);
     if (!info.isFile()) throw new Error('not_a_file');
     const ext = extname(file);
-    const compressible = ['.html', '.css', '.js', '.json', '.svg'].includes(ext);
-    const useGzip = compressible && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-    // Revalidate every visit so replaced photos/code arrive immediately,
-    // but answer 304 when unchanged so repeat visits do not re-download
-    // the full image/script again (keeps the free tier light at scale).
-    const etag = `W/"${info.size}-${Math.floor(info.mtimeMs)}${useGzip ? '-gz' : ''}"`;
+    const compressible = COMPRESSIBLE.has(ext);
+    const accept = req.headers['accept-encoding'] || '';
+    const encoding = compressible && /\bbr\b/.test(accept) ? 'br'
+      : compressible && /\bgzip\b/.test(accept) ? 'gzip' : '';
+    const etag = `W/"${info.size}-${Math.floor(info.mtimeMs)}${encoding ? '-' + encoding : ''}"`;
     const headers = {
       'Content-Type': types[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': cacheControlFor(path, url),
       'ETag': etag,
       'Last-Modified': info.mtime.toUTCString(),
       'X-Content-Type-Options': 'nosniff'
@@ -1140,24 +1170,32 @@ createServer(async (req, res) => {
       res.writeHead(304, headers);
       return res.end();
     }
-    let body = await readFile(file);
-    if (useGzip) {
-      const key = `${file}:${info.size}:${Math.floor(info.mtimeMs)}`;
-      if (!gzipCache.has(key)) {
-        if (gzipCache.size > 32) gzipCache.clear();
-        gzipCache.set(key, gzipSync(body, { level: 9 }));
-      }
-      body = gzipCache.get(key);
-      headers['Content-Encoding'] = 'gzip';
+    if (compressible) {
+      const entry = await staticEntry(file, info);
+      const body = encoding === 'br' ? entry.br : encoding === 'gzip' ? entry.gz : entry.raw;
+      if (encoding) headers['Content-Encoding'] = encoding;
+      headers['Content-Length'] = body.length;
+      res.writeHead(200, headers);
+      return res.end(req.method === 'HEAD' ? undefined : body);
     }
-    headers['Content-Length'] = body.length;
+    headers['Content-Length'] = info.size;
     res.writeHead(200, headers);
-    res.end(req.method === 'HEAD' ? undefined : body);
+    if (req.method === 'HEAD') return res.end();
+    return createReadStream(file).pipe(res);
   } catch {
     try {
-      const body = await readFile(join(root, 'index.html'));
-      res.writeHead(200, { 'Content-Type': types['.html'], 'Cache-Control': 'no-cache' });
-      res.end(body);
+      const file = join(root, 'index.html');
+      const entry = await staticEntry(file, await stat(file));
+      const accept = req.headers['accept-encoding'] || '';
+      const encoding = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
+      const body = encoding === 'br' ? entry.br : encoding === 'gzip' ? entry.gz : entry.raw;
+      res.writeHead(200, {
+        'Content-Type': types['.html'],
+        'Cache-Control': 'no-cache',
+        'Content-Length': body.length,
+        ...(encoding ? {'Content-Encoding': encoding, 'Vary': 'Accept-Encoding'} : {})
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
@@ -1165,6 +1203,7 @@ createServer(async (req, res) => {
   }
 }).listen(port, () => {
   console.log(`HANGUL LIFE listening on ${port}`);
+  warmStaticCache();
   // No model pre-warm: on-device transcription is the normal flow, and
   // keeping Whisper resident destabilized the 512MB free-tier instance.
 });
