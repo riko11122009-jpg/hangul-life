@@ -231,6 +231,7 @@ function nav(view){
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
   const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,test:viewTest,letter:viewLetter,search:viewSearch};
   (views[view] || viewHome)();
+  mountCompanionsIn($('#app'));
   window.scrollTo({top:0,behavior:'smooth'});
   $('#app').focus({preventScroll:true});
 }
@@ -1494,7 +1495,7 @@ const OSHI_GROUPS = [
       ["riize-wonbin", "WONBIN", "원빈", "/oshi/riize-wonbin.jpg", "/oshi/mini-riize-wonbin.png"],
       ["riize-sohee", "SOHEE", "소희", "/oshi/riize-sohee.jpg", "/oshi/mini-riize-sohee.png"],
       ["riize-anton", "ANTON", "앤톤", "/oshi/riize-anton.jpg", "/oshi/mini-riize-anton.png"]
-  ]},,
+  ]},
   {id:"boynextdoor", name:"BOYNEXTDOOR", alias:"보이넥스트도어 보넥도 ボネクド", color:"#7ec8e3", members:[
       ["boynextdoor-sungho", "SUNGHO", "성호", "/oshi/boynextdoor-sungho.jpg", "/oshi/mini-boynextdoor-sungho.png"],
       ["boynextdoor-riwoo", "RIWOO", "리우", "/oshi/boynextdoor-riwoo.jpg", "/oshi/mini-boynextdoor-riwoo.png"],
@@ -2139,6 +2140,511 @@ function buildLesson(level, opts = {}){
   return steps;
 }
 
+// ---- Restored in v29: companion / oshi view / mock conversation ----
+// (v28 accidentally dropped this whole block, so nav() threw on the
+// missing viewOshi and every screen rendered blank.)
+function shrinkImageToDataUrl(file, maxSize){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try{
+        const scale = Math.min(1, (maxSize || 256) / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      }catch(e){ URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image load failed')); };
+    img.src = url;
+  });
+}
+function highlightLearnedWords(text, words){
+  let html = esc(text);
+  (words || []).forEach(w => {
+    if(w && w.ko && html.includes(esc(w.ko))){
+      html = html.split(esc(w.ko)).join(`<mark class="learned-word" title="${esc(w.ja || '')}">${esc(w.ko)}</mark>`);
+    }
+  });
+  return html;
+}
+let oshiReactionCount = 0;
+function oshiReactionLine(presetId, kind){
+  const entry = presetId ? OSHI_REACTIONS[presetId] : null;
+  const list = entry && entry[kind] && entry[kind].length ? entry[kind] : null;
+  if(list) return list[(oshiReactionCount++) % list.length];
+  return kind === 'right'
+    ? ['정답! 정말 잘했어요!', '正解！本当によくできました！']
+    : ['괜찮아요, 다시 해 봐요!', '大丈夫、もう一度やってみましょう！'];
+}
+function freeTalkReply(text, presetId, count){
+  const t = String(text || '');
+  const lower = t.toLowerCase();
+  const preset = oshiPresetById(presetId);
+  const matchIn = list => (list || []).find(item =>
+    (item.keys || []).some(k => k && lower.includes(String(k).toLowerCase())));
+  const memberHit = presetId ? matchIn(OSHI_KEYWORDS.members[presetId]) : null;
+  if(memberHit) return [memberHit.ko, memberHit.ja];
+  const groupHit = preset ? matchIn(OSHI_KEYWORDS.groups[preset.groupId]) : null;
+  if(groupHit) return [groupHit.ko, groupHit.ja];
+  const has = (...words) => words.some(w => lower.includes(w));
+  const profile = oshiToneProfile(presetId);
+  const pick = lines => {
+    const line = lines[Math.abs(count || 0) % lines.length];
+    return profile ? applyOshiTone(line, profile, count, 'greeting') : line;
+  };
+  if(has('안녕', 'こんにちは', 'おはよう', 'こんばんは', 'やっほ', '하이'))
+    return pick([['안녕! 와 줘서 고마워. 오늘은 무슨 이야기 할까?', 'こんにちは！来てくれてありがとう。今日は何の話をしようか？'],
+                 ['안녕하세요! 오늘 하루 어땠어요?', 'こんにちは！今日一日はどうでしたか？']]);
+  if(has('사랑', '大好き', '好き', '좋아해', '최애', '推し'))
+    return pick([['나도 정말 고마워. 그 마음이 제일 큰 힘이야.', '私も本当にありがとう。その気持ちが一番大きな力だよ。'],
+                 ['그 말 들으니까 오늘 하루가 다 행복해졌어.', 'その言葉を聞いたら、今日一日が全部幸せになったよ。']]);
+  if(has('피곤', '疲れ', '힘들', 'つらい', '辛い', '眠い', '졸려'))
+    return pick([['오늘도 정말 수고했어. 무리하지 말고 푹 쉬어.', '今日も本当にお疲れさま。無理しないでゆっくり休んでね。'],
+                 ['힘들 때는 잠깐 쉬어도 괜찮아. 내가 응원하고 있을게.', 'つらいときは少し休んでも大丈夫。私が応援してるね。']]);
+  if(has('배고파', 'お腹', '腹減', 'ご飯', '밥', '먹고 싶'))
+    return pick([['밥은 먹었어? 맛있는 거 먹고 힘내자!', 'ご飯は食べた？おいしいもの食べて元気出そう！'],
+                 ['나도 배고파졌어. 오늘은 뭐 먹고 싶어?', '私もお腹空いてきた。今日は何が食べたい？']]);
+  if(has('공부', '勉強', '한국어', '韓国語', '레슨', 'レッスン'))
+    return pick([['한국어 공부, 정말 대단해. 조금씩 꾸준히 하는 게 제일 중요해.', '韓国語の勉強、本当にすごいね。少しずつコツコツが一番大事だよ。'],
+                 ['오늘 배운 단어 하나만 말해 줄래? 같이 복습하자.', '今日覚えた単語を一つだけ言ってくれる？一緒に復習しよう。']]);
+  if(has('콘서트', 'コンサート', 'ライブ', '무대', '公演', '티켓', 'チケット'))
+    return pick([['무대에서 만나면 정말 반가울 거야. 그날까지 건강 조심해!', 'ステージで会えたら本当にうれしいよ。その日まで健康に気をつけてね！'],
+                 ['응원해 주는 목소리가 무대까지 다 들려. 항상 고마워.', '応援してくれる声はステージまで全部届いてるよ。いつもありがとう。']]);
+  if(has('고마워', 'ありがとう', '감사'))
+    return pick([['천만에! 나야말로 항상 고마워.', 'どういたしまして！私こそいつもありがとう。'],
+                 ['그렇게 말해 줘서 내가 더 고마워.', 'そう言ってくれて、私の方がもっとありがとう。']]);
+  if(has('잘 자', 'おやすみ', '굿나잇'))
+    return pick([['잘 자! 좋은 꿈 꿔. 내일 또 이야기하자.', 'おやすみ！いい夢を見てね。明日また話そう。']]);
+  if(has('슬퍼', '悲しい', '울고', '泣', '우울'))
+    return pick([['괜찮아, 울어도 돼. 내가 여기 있을게.', '大丈夫、泣いてもいいよ。私がここにいるね。'],
+                 ['오늘은 마음이 무거운 날이구나. 천천히, 네 속도로 가도 돼.', '今日は心が重い日なんだね。ゆっくり、自分のペースで進んでいいよ。']]);
+  if(has('행복', '嬉しい', 'うれしい', '신나', '楽しい', '재밌'))
+    return pick([['행복하다니 나도 기뻐! 그 기분 오래오래 간직해.', '幸せだなんて私も嬉しい！その気持ち、長く大事にしてね。'],
+                 ['좋은 일이 있었구나! 나한테도 자랑해 줘.', 'いいことがあったんだね！私にも自慢して。']]);
+  if(has('?', '？', '뭐', '왜', '어디', '언제', '누구', '何', 'なぜ', 'どこ', 'いつ', '誰'))
+    return pick([['좋은 질문이야! 나는 네 이야기 듣는 게 제일 좋아. 조금 더 말해 줄래?', 'いい質問だね！私はあなたの話を聞くのが一番好き。もう少し話してくれる？'],
+                 ['음, 생각해 보자. 네 생각은 어때?', 'うーん、考えてみよう。あなたの考えはどう？']]);
+  if(/[가-힣]/.test(t))
+    return pick([['한국어로 말해 줘서 고마워! 정말 잘하고 있어. 계속 이야기해 줘.', '韓国語で話してくれてありがとう！本当によくできてるよ。続けて話してね。'],
+                 ['오, 한국어가 점점 자연스러워지고 있어! 다음 이야기도 궁금해.', 'お、韓国語がどんどん自然になってる！次の話も気になるな。'],
+                 ['그 말, 마음에 들어. 오늘은 또 무슨 일이 있었어?', 'その言葉、気に入った。今日は他に何があった？']]);
+  return pick([['이야기해 줘서 고마워! 한국어로도 한마디 해 볼까?', '話してくれてありがとう！韓国語でも一言言ってみようか？'],
+               ['응응, 듣고 있어. 오늘 하루는 어땠어?', 'うんうん、聞いてるよ。今日一日はどうだった？'],
+               ['그렇구나! 조금 더 자세히 말해 줘.', 'そうなんだ！もう少し詳しく話して。']]);
+}
+// Mini-character companion: sprite sheet (14 frames: walk1-8, idle,
+// blink, wave, joy, sad, think), one row per member.
+function companionSheetInfo(){
+  const visual = resolveOshiVisual(state.oshi);
+  if(visual.preset){
+    const group = OSHI_GROUPS.find(g => g.id === visual.preset.groupId);
+    const row = group ? group.members.findIndex(m => m[0] === visual.preset.id) : 0;
+    return {sheet:`/oshi/sheet-${visual.preset.groupId}.png`, row:Math.max(0, row),
+      rows:group ? group.members.length : 1, mini:visual.mini, image:visual.image,
+      color:visual.color, name:visual.preset.name};
+  }
+  if(state.oshi) return {sheet:'', row:0, rows:1, mini:'', image:visual.image,
+    color:visual.color, name:state.oshi.name || ''};
+  return {sheet:'/oshi/sheet-mascot.png', row:0, rows:1,
+    mini:'/oshi/mini-mascot.png', image:'/oshi/mini-mascot.png',
+    color:'#ff9ec4', name:'ハングルうさぎ'};
+}
+function companionHtml(scene, seed, opts = {}){
+  const info = companionSheetInfo();
+  const [ko, ja] = companionMessage(scene || 'home', seed || 0, state.oshi?.presetId || '');
+  const worldClass = opts.home ? 'mini-world is-home' : 'mini-world is-lesson';
+  const inner = info.sheet
+    ? `<span class="mini-layers"><span class="mini-cutout mini-sheet-layer"></span></span>`
+    : info.image
+      ? `<span class="mini-char-wrap"><img class="mini-char-photo" src="${esc(info.image)}" alt=""></span>`
+      : `<span class="mini-char-wrap"><span class="mini-char-fallback">${esc((info.name || '推').slice(0, 1))}</span></span>`;
+  return `<div class="companion${opts.home ? ' home-companion' : ''}" style="--oshi-color:${esc(info.color)}">
+    <div class="companion-bubble"><p class="companion-ko ko">${esc(ko)}</p><p class="companion-ja muted small">${esc(ja)}</p></div>
+    <div class="${worldClass}" data-companion-world data-scene="${esc(scene || 'home')}">
+      <div class="mini-floor"></div>
+      <div class="mini-stage mood-${esc(scene || 'home')}" role="button" tabindex="0" aria-label="${esc(info.name)}">
+        <div class="mini-shadow"></div>
+        <div class="mini-tilt"><div class="mini-float"><span class="mini-facing">${inner}</span></div></div>
+      </div>
+    </div>
+  </div>`;
+}
+function mountCompanionWorld(world){
+  if(!world || world.dataset.mounted) return;
+  world.dataset.mounted = '1';
+  const stage = world.querySelector('.mini-stage');
+  const layer = world.querySelector('.mini-sheet-layer');
+  const facing = world.querySelector('.mini-facing');
+  if(!stage) return;
+  const info = companionSheetInfo();
+  const scene = world.dataset.scene || 'home';
+  const moodFrame = {correct:11, speakPass:11, complete:11, wrong:12, speakFail:12, intro:10}[scene];
+  let frame = moodFrame ?? 8;
+  let lastW = 0, lastH = 0;
+  const paint = () => {
+    if(!layer) return;
+    const w = layer.clientWidth, h = layer.clientHeight;
+    if(!w || !h) return;
+    if(w !== lastW || h !== lastH){
+      lastW = w; lastH = h;
+      layer.style.backgroundImage = `url("${info.sheet}")`;
+      layer.style.backgroundSize = `${w * 14}px ${h * info.rows}px`;
+    }
+    layer.style.backgroundPosition = `${-frame * w}px ${-info.row * h}px`;
+    layer.style.opacity = '1';
+  };
+  paint();
+  let x = 0.62, dir = -1, mode = moodFrame !== undefined ? 'mood' : 'walk';
+  let modeUntil = performance.now() + 2600, walkFrame = 0, lastStep = 0, blinkUntil = 0;
+  let raf = 0;
+  const tick = now => {
+    if(!world.isConnected){ cancelAnimationFrame(raf); return; }
+    const worldW = world.clientWidth, stageW = stage.clientWidth;
+    if(worldW && stageW){
+      if(mode === 'walk'){
+        x += dir * 0.0016;
+        if(x < 0.16){ x = 0.16; dir = 1; }
+        if(x > 0.84){ x = 0.84; dir = -1; }
+        if(now - lastStep > 175){ lastStep = now; walkFrame = (walkFrame + 1) % 8; frame = walkFrame; }
+        if(now > modeUntil){ mode = ['idle', 'think', 'wave'][Math.floor(Math.random() * 3)]; modeUntil = now + 1400 + Math.random() * 1600; }
+      }else if(mode === 'mood'){
+        frame = moodFrame;
+        if(now > modeUntil){ mode = 'walk'; modeUntil = now + 2600 + Math.random() * 2400; }
+      }else{
+        frame = mode === 'think' ? 13 : mode === 'wave' ? 10 : (now < blinkUntil ? 9 : 8);
+        if(mode === 'idle' && now >= blinkUntil && Math.random() < 0.01) blinkUntil = now + 160;
+        if(now > modeUntil){ mode = 'walk'; modeUntil = now + 2600 + Math.random() * 2400; }
+      }
+      const depth = world.classList.contains('is-lesson') ? 1 : 0.92 + x * 0.1;
+      stage.style.left = `${Math.round(x * worldW)}px`;
+      stage.style.bottom = world.classList.contains('is-lesson') ? '10px' : '8px';
+      stage.style.transform = `translate3d(-50%,0,0) scale(${depth.toFixed(3)})`;
+      if(facing) facing.style.transform = `scaleX(${dir < 0 ? -1 : 1})`;
+      paint();
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  const tap = () => {
+    stage.classList.remove('tapped'); void stage.offsetWidth; stage.classList.add('tapped');
+    mode = 'wave'; modeUntil = performance.now() + 1200;
+    const bubble = world.closest('.companion')?.querySelector('.companion-bubble');
+    if(bubble){ bubble.classList.remove('bubble-pop'); void bubble.offsetWidth; bubble.classList.add('bubble-pop'); }
+  };
+  stage.addEventListener('click', tap);
+  stage.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); tap(); } });
+}
+function setCompanion(el, scene, seed){
+  if(!el) return;
+  el.innerHTML = companionHtml(scene, seed);
+  mountCompanionWorld(el.querySelector('[data-companion-world]'));
+}
+function mountCompanionsIn(root){
+  $$('[data-companion-world]', root || document).forEach(mountCompanionWorld);
+}
+function oshiHomeCardHtml(){
+  const visual = resolveOshiVisual(state.oshi);
+  if(!state.oshi){
+    return `<section class="card oshi-card">
+      <div class="eyebrow">Oshi</div><h2>推しを登録しよう</h2>
+      <p class="muted">推しを登録すると、ミニキャラがレッスンのお供になって、推しと模擬会話もできます。</p>
+      ${companionHtml('home', state.lessonsDone || 0, {home:true})}
+      <p><button class="btn pink" data-nav="oshi">推しを登録する</button></p>
+    </section>`;
+  }
+  const bond = bondLevel(state.xp, state.streak);
+  const [cheerKo, cheerJa] = oshiCheerMessage(state.lessonsDone || 0, state.oshi.presetId || '');
+  const avatar = visual.image
+    ? `<img class="oshi-avatar" src="${esc(visual.image)}" alt="">`
+    : `<span class="oshi-avatar oshi-avatar-fallback">${esc((state.oshi.name || '推').slice(0, 1))}</span>`;
+  return `<section class="card oshi-card">
+    <div class="oshi-head">${avatar}
+      <div><div class="eyebrow">My Oshi</div>
+      <h2 style="margin:2px 0">${esc(state.oshi.name)}${state.oshi.group ? ` <span class="muted small">${esc(state.oshi.group)}</span>` : ''}</h2>
+      <p class="muted small" style="margin:0">絆レベル Lv.${bond.level}「${esc(bond.title)}」${bond.nextAt ? `／ 次まであと${bond.nextAt - bond.points}ポイント` : ''}</p></div>
+    </div>
+    <div class="progress" style="margin:12px 0"><i style="width:${bond.progress}%"></i></div>
+    ${companionHtml('home', state.lessonsDone || 0, {home:true})}
+    <div class="oshi-cheer"><p class="ko" style="margin:0">${esc(cheerKo)}</p><p class="muted small" style="margin:4px 0 0">${esc(cheerJa)}</p>
+    <p class="muted small" style="margin:8px 0 0">※ファンメイドの練習用メッセージです。本人の実際の発言ではありません。</p></div>
+    <div class="row"><button class="btn pink" data-nav="oshi">推しと模擬会話</button>
+    <button class="btn secondary" data-nav="lesson">レッスンを始める</button></div>
+  </section>`;
+}
+function registerPresetOshi(preset){
+  state.oshi = {name:preset.name, nameKo:preset.nameKo, group:preset.group,
+    groupId:preset.groupId, presetId:preset.id};
+  save();
+  toast(`${preset.name}を推しに登録しました`);
+}
+function viewOshi(){
+  let selectedGroupId = pendingOshiGroup || state.oshi?.groupId ||
+    (state.oshi?.presetId ? oshiPresetById(state.oshi.presetId)?.groupId : '') || 'bts';
+  pendingOshiGroup = '';
+  let searchQuery = '';
+  const render = () => {
+    const visual = resolveOshiVisual(state.oshi);
+    const bond = bondLevel(state.xp, state.streak);
+    const group = OSHI_GROUPS.find(g => g.id === selectedGroupId) || OSHI_GROUPS[0];
+    const searchResults = searchQuery ? oshiPresetSearch(searchQuery) : [];
+    const memberCard = p => `<button type="button" class="preset-item${state.oshi?.presetId === p.id ? ' active' : ''}" data-preset="${esc(p.id)}" style="--preset-color:${esc(p.color)}">
+      <span class="preset-media"><img class="preset-photo" src="${esc(p.image)}" alt="${esc(p.name)}">
+      ${p.mini ? `<img class="preset-mini-badge" src="${esc(p.mini)}" alt="">` : ''}</span>
+      <span class="preset-name">${esc(p.name)}</span><span class="preset-sub">${esc(p.nameKo)} ・ ${esc(p.group)}</span></button>`;
+    $('#app').innerHTML = `
+    <div class="eyebrow">Oshi Talk</div><h1>推しと模擬会話</h1>
+    <p class="lead">推しを登録して、習得した単語で会話練習。最初の数ステップは選択肢、その後は自由トークです。推しのネタやキーワードを入れると反応します。</p>
+    <p class="muted small">※ファンメイドの練習用会話です。本人の実際の発言ではありません。</p>
+    ${state.oshi ? `<section class="card oshi-card">
+      <div class="oshi-head">
+        ${visual.image ? `<img class="oshi-avatar" src="${esc(visual.image)}" alt="">` : `<span class="oshi-avatar oshi-avatar-fallback">${esc((state.oshi.name || '推').slice(0, 1))}</span>`}
+        <div><h2 style="margin:2px 0">${esc(state.oshi.name)}${state.oshi.group ? ` <span class="muted small">${esc(state.oshi.group)}</span>` : ''}</h2>
+        <p class="muted small" style="margin:0">絆レベル Lv.${bond.level}「${esc(bond.title)}」</p></div>
+      </div>
+      <div class="progress" style="margin:12px 0"><i style="width:${bond.progress}%"></i></div>
+      <h3>シーンを選んで話す</h3>
+      <div class="grid">${MOCK_SCENARIOS.map(s => `<article class="card soft"><h3>${esc(s.title)}</h3>
+        <p class="muted small">${esc(s.desc)}</p>
+        <p><button class="btn pink" data-scenario="${esc(s.id)}">話し始める</button></p></article>`).join('')}</div>
+      <div id="mockArea"></div>
+      <p style="margin-top:16px"><button class="btn secondary" id="oshiDelete">推しの登録を解除</button></p>
+    </section>` : `<section class="card oshi-card"><h2>まずは推しを登録しよう</h2>
+      <p class="muted">下のグループから選ぶか、名前で検索してね。</p>
+      ${companionHtml('home', 0, {home:true})}</section>`}
+    <section class="card">
+      <h2>推しを選ぶ（${OSHI_GROUPS.length}グループ・${OSHI_PRESETS.length}人）</h2>
+      <input type="search" id="oshiSearch" class="preset-search" placeholder="名前・韓国語・グループで検索（例：グク、정국、BTS）" value="${esc(searchQuery)}" autocomplete="off">
+      ${searchQuery ? `<div class="preset-grid">${searchResults.length ? searchResults.map(memberCard).join('') : '<p class="preset-empty">見つかりませんでした。別の名前で検索してみてください。</p>'}</div>` : `
+      <div class="preset-group-grid">${OSHI_GROUPS.map(g => {
+        const first = g.members[0];
+        return `<button type="button" class="preset-group-item${g.id === group.id ? ' active' : ''}" data-group="${esc(g.id)}" style="--preset-color:${esc(g.color)}">
+          <span class="preset-group-media">${first && first[3] ? `<img class="preset-group-photo" src="${esc(first[3])}" alt="${esc(g.name)}">` : `<span class="preset-group-initial">${esc(g.name.slice(0, 1))}</span>`}</span>
+          <span class="preset-group-name">${esc(g.name)}</span><span class="preset-group-count">${g.members.length}人</span></button>`;
+      }).join('')}</div>
+      <h3>${esc(group.name)}のメンバー</h3>
+      <div class="preset-grid">${group.members.map(m => memberCard(oshiPresetById(m[0]))).join('')}</div>`}
+    </section>
+    <section class="card">
+      <h2>一覧にいない推しを登録</h2>
+      <p class="muted small">名前だけでも登録できます。写真はこの端末の中だけに保存され、サーバーには送られません。</p>
+      <label class="field">名前<input type="text" id="customOshiName" maxlength="30" placeholder="例：推しの名前"></label>
+      <label class="field">韓国語表記（任意）<input type="text" id="customOshiNameKo" maxlength="30" placeholder="例：정국"></label>
+      <label class="field">グループ（任意）<input type="text" id="customOshiGroup" maxlength="30" placeholder="例：BTS"></label>
+      <label class="field">写真（任意）<input type="file" id="customOshiPhoto" accept="image/*"></label>
+      <p><button class="btn pink" id="customOshiSave">この推しで登録</button></p>
+    </section>`;
+    mountCompanionsIn($('#app'));
+    $$('#app [data-group]').forEach(b => b.addEventListener('click', () => { selectedGroupId = b.dataset.group; render(); }));
+    $$('#app [data-preset]').forEach(b => b.addEventListener('click', () => {
+      const preset = oshiPresetById(b.dataset.preset);
+      if(preset){ registerPresetOshi(preset); selectedGroupId = preset.groupId; render(); window.scrollTo({top:0, behavior:'smooth'}); }
+    }));
+    const searchEl = $('#oshiSearch');
+    searchEl.addEventListener('input', () => {
+      searchQuery = searchEl.value;
+      const pos = searchEl.selectionStart;
+      render();
+      const next = $('#oshiSearch');
+      next.focus();
+      try{ next.setSelectionRange(pos, pos); }catch{}
+    });
+    $$('#app [data-scenario]').forEach(b => b.addEventListener('click', () => startMockConversation(b.dataset.scenario, true)));
+    $('#oshiDelete')?.addEventListener('click', () => { state.oshi = null; save(); toast('推しの登録を解除しました'); render(); });
+    $('#customOshiSave').addEventListener('click', async () => {
+      const name = $('#customOshiName').value.trim();
+      if(!name){ toast('名前を入力してください'); return; }
+      let image = '';
+      const file = $('#customOshiPhoto').files?.[0];
+      if(file){
+        try{ image = await shrinkImageToDataUrl(file, 512); }
+        catch{ toast('写真を読み込めませんでした'); return; }
+      }
+      state.oshi = {name:name.slice(0, 30), nameKo:$('#customOshiNameKo').value.trim().slice(0, 30),
+        group:$('#customOshiGroup').value.trim().slice(0, 30), image};
+      try{ save(); }catch{ toast('保存できませんでした。写真を小さくしてみてください'); return; }
+      toast(`${name}を推しに登録しました`);
+      render(); window.scrollTo({top:0, behavior:'smooth'});
+    });
+  };
+  render();
+}
+function startMockConversation(scenarioId, isJaShown){
+  const area = $('#mockArea');
+  if(!area || !state.oshi) return;
+  const learnedKos = new Set([
+    ...Object.keys(state.learned || {}),
+    ...Object.keys(state.seenItems || {}).filter(k => k.startsWith('w:')).map(k => k.slice(2))
+  ]);
+  const learnedWords = D.words.filter(w => learnedKos.has(w.ko));
+  const {scenario, turns, usedWords} = buildMockConversation(scenarioId, {
+    allWords:D.words, learnedWords, presetId:state.oshi.presetId || ''
+  });
+  const visual = resolveOshiVisual(state.oshi);
+  let turnIdx = 0, xpEarned = 0;
+  const gain = n => { xpEarned += n; addXp(n, ''); };
+  area.innerHTML = `<section class="mock-chat" style="margin-top:16px">
+    <div class="mock-chat-head">
+      ${visual.image ? `<img class="oshi-avatar small" src="${esc(visual.image)}" alt="">` : `<span class="oshi-avatar small oshi-avatar-fallback">${esc((state.oshi.name || '推').slice(0, 1))}</span>`}
+      <div class="mock-chat-head-text"><strong>${esc(state.oshi.name)}${state.oshi.group ? `（${esc(state.oshi.group)}）` : ''}</strong>
+      <span class="mock-chat-status" id="mockStatus">オンライン</span></div>
+      <span class="mock-chat-scenario">${esc(scenario.title)}</span>
+      <button type="button" class="btn secondary" id="mockJaToggle">${isJaShown ? '日本語訳を隠す' : '日本語訳を表示'}</button>
+    </div>
+    <div class="mock-log chat-log${isJaShown ? '' : ' hide-ja'}" id="mockLog"></div>
+    <div class="mock-input-area" id="mockAction"></div>
+  </section>`;
+  const log = $('#mockLog');
+  const action = $('#mockAction');
+  const setStatus = text => { const el = $('#mockStatus'); if(el) el.textContent = text; };
+  const scrollLog = () => { log.scrollTop = log.scrollHeight; };
+  const typingBubble = () => {
+    $('#mockTyping')?.remove();
+    const row = document.createElement('div');
+    row.className = 'chat-row'; row.id = 'mockTyping';
+    row.innerHTML = `${visual.image ? `<img class="oshi-avatar small" src="${esc(visual.image)}" alt="">` : ''}
+      <div class="bubble oshi-bubble typing-bubble" aria-label="入力中"><span></span><span></span><span></span></div>`;
+    log.appendChild(row); scrollLog();
+  };
+  const oshiBubble = turn => {
+    const row = document.createElement('div');
+    row.className = 'chat-row';
+    row.innerHTML = `${visual.image ? `<img class="oshi-avatar small" src="${esc(visual.image)}" alt="">` : `<span class="oshi-avatar small oshi-avatar-fallback">${esc((state.oshi.name || '推').slice(0, 1))}</span>`}
+      <div class="bubble oshi-bubble"><p class="ko" style="margin:0">${highlightLearnedWords(turn.oshiKo, turn.highlightWords)}</p>
+      ${turn.oshiJa ? `<p class="chat-ja muted small" style="margin:4px 0 0">${esc(turn.oshiJa)}</p>` : ''}
+      <p style="margin:8px 0 0"><button type="button" class="speak-btn" data-speak="${esc(turn.oshiKo)}">聞く</button></p></div>`;
+    log.appendChild(row); scrollLog();
+  };
+  const userBubble = (ko, ja) => {
+    const row = document.createElement('div');
+    row.className = 'chat-row user';
+    row.innerHTML = `<div class="bubble user-bubble"><p class="ko" style="margin:0">${esc(ko)}</p>
+      ${ja ? `<p class="chat-ja small" style="margin:4px 0 0">${esc(ja)}</p>` : ''}</div>`;
+    log.appendChild(row); scrollLog();
+  };
+  const nextTurn = () => { turnIdx++; renderTurn(); };
+  $('#mockJaToggle').addEventListener('click', () => startMockConversation(scenarioId, !isJaShown));
+  area.scrollIntoView({behavior:'smooth', block:'start'});
+  const renderFinish = () => {
+    gain(10);
+    const learnedUsed = usedWords.filter(w => w.learned);
+    action.innerHTML = `<div class="feedback good">
+      <strong>選択肢パートおわり！ここからは自由トークだよ</strong>
+      <p>使えた習得単語：<strong>${learnedUsed.length}語</strong>${learnedUsed.length ? `（${learnedUsed.map(w => esc(w.ko)).join('、')}）` : ''} ／ 獲得XP：<strong>+${xpEarned} XP</strong></p>
+      <p class="small muted">韓国語でも日本語でも自由に打ってね。推しのネタやキーワードを入れると反応するよ。ファンメイドの練習用会話です。本人の実際の発言ではありません。</p>
+      <div class="row">
+        <button class="btn secondary big-btn" id="mockAgain">最初から話す</button>
+        <button class="btn secondary big-btn" data-nav="lesson">レッスンへ</button>
+      </div>
+    </div>
+    <div class="mock-free-row">
+      <input type="text" id="mockFreeInput" class="mock-free-input" placeholder="自由にメッセージを入力（韓国語・日本語OK）" maxlength="200">
+      <button class="btn pink" id="mockFreeSend">送信</button>
+    </div>
+    <div id="mockFreeHint" class="small muted"></div>`;
+    $('#mockAgain').addEventListener('click', () => startMockConversation(scenarioId, isJaShown));
+    let freeCount = 0;
+    const sendFree = () => {
+      const input = $('#mockFreeInput');
+      const text = input.value.trim();
+      if(!text) return;
+      input.value = '';
+      userBubble(text, '');
+      gain(2);
+      setStatus('入力中…');
+      typingBubble();
+      const reply = freeTalkReply(text, state.oshi?.presetId || '', freeCount++);
+      setTimeout(() => {
+        $('#mockTyping')?.remove();
+        if(!document.body.contains(log)) return;
+        setStatus('オンライン');
+        oshiBubble({oshiKo: reply[0], oshiJa: reply[1], highlightWords: []});
+        const known = D.words.filter(w => reply[0].includes(w.ko)).slice(0, 3);
+        $('#mockFreeHint').innerHTML = known.length
+          ? '出てきた単語：' + known.map(w => `<span class="chip active">${esc(w.ko)}（${esc(w.kana)}）＝ ${esc(w.ja)}</span>`).join(' ')
+          : '';
+        input.focus();
+      }, 800);
+    };
+    $('#mockFreeSend').addEventListener('click', sendFree);
+    $('#mockFreeInput').addEventListener('keydown', e => { if(e.key === 'Enter') sendFree(); });
+    action.scrollIntoView({behavior:'smooth', block:'nearest'});
+  };
+  const renderTurn = () => {
+    if(turnIdx >= turns.length) return renderFinish();
+    const turn = turns[turnIdx];
+    action.innerHTML = `<div class="mock-input-bar"><span class="mock-input-placeholder">メッセージを入力…</span><span class="mock-send" aria-hidden="true">送信</span></div>`;
+    setStatus('入力中…');
+    typingBubble();
+    setTimeout(() => {
+      $('#mockTyping')?.remove();
+      if(!document.body.contains(log)) return;
+      setStatus('オンライン');
+      oshiBubble(turn);
+      renderAction(turn);
+    }, 750);
+  };
+  const renderAction = turn => {
+    const progress = `<p class="muted small" style="margin:0 0 6px">${turnIdx + 1} / ${turns.length}ターン</p>`;
+    if(turn.action === 'choice'){
+      action.innerHTML = `${progress}<p style="margin:0"><strong>${esc(turn.prompt)}</strong></p>
+        <div class="options mock-options">${turn.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.ko)}${o.ja ? `<span class="chat-ja muted small" style="display:block">${esc(o.ja)}</span>` : ''}</button>`).join('')}</div>
+        <div class="mock-input-bar"><span class="mock-input-placeholder">返事を選ぶと送信されます</span><span class="mock-send" aria-hidden="true">送信</span></div>
+        <div id="mockFeedback"></div>`;
+      let answered = false;
+      $$('#mockAction .option').forEach((btn, i) => btn.addEventListener('click', () => {
+        if(answered) return; answered = true;
+        const opt = turn.options[i];
+        const ok = opt.ok;
+        btn.classList.add(ok ? 'correct' : 'wrong');
+        $$('#mockAction .option').forEach((b, j) => { b.disabled = true; if(turn.options[j].ok) b.classList.add('correct'); });
+        userBubble(opt.ko, opt.ja);
+        if(ok) gain(5);
+        const react = oshiReactionLine(state.oshi?.presetId || '', ok ? 'right' : 'wrong');
+        setTimeout(() => oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []}), 450);
+        $('#mockFeedback').innerHTML = `<div class="feedback ${ok ? 'good' : 'bad'}">${ok ? 'いい返事です。' : 'おしいです。正解の返事も確認してみましょう。'} ${esc(turn.explain || '')}</div>
+          <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '結果を見る' : '次へ'}</button></p>`;
+        $('#mockNext').addEventListener('click', nextTurn);
+        $('#mockFeedback').scrollIntoView({behavior:'smooth', block:'nearest'});
+      }));
+    }else{
+      action.innerHTML = `${progress}<p style="margin:0"><strong>${esc(turn.prompt)}</strong></p>
+        <p class="ko lesson-target">${highlightLearnedWords(turn.target, turn.highlightWords)}</p>
+        <p class="chat-ja muted">${esc(turn.targetJa)}</p>
+        <div class="row"><button class="speak-btn" data-speak="${esc(turn.target)}" data-rate="0.68">ゆっくり聞く</button>
+        <button class="speak-btn" data-speak="${esc(turn.target)}" data-rate="0.95">お手本を聞く</button></div>
+        <div class="mock-input-bar"><span class="mock-input-placeholder">声に出して返事を送信</span><span class="mock-send" aria-hidden="true">送信</span></div>
+        <div id="mockSpeakMount" style="margin-top:14px"></div>
+        <p style="margin-top:10px"><button type="button" class="btn secondary" id="mockSpeakSkip">声に出せないときは次へ</button></p>
+        <div id="mockFeedback"></div>`;
+      let rewarded = false, bubbled = false;
+      $('#mockSpeakSkip').addEventListener('click', () => {
+        if(!bubbled){ bubbled = true; userBubble(turn.target, turn.targetJa); }
+        nextTurn();
+      });
+      mountAiPronunciation($('#mockSpeakMount'), {
+        target: turn.target,
+        passScore: 60,
+        recordLabel: '録音して返事する',
+        onScore: score => {
+          if(!bubbled){ bubbled = true; userBubble(turn.target, turn.targetJa); }
+          if(!rewarded){ rewarded = true; gain(score >= 60 ? 10 : 5); }
+          const react = oshiReactionLine(state.oshi?.presetId || '', score >= 60 ? 'right' : 'wrong');
+          setTimeout(() => oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []}), 450);
+          $('#mockFeedback').innerHTML = `<div class="feedback ${score >= 60 ? 'good' : ''}">${score >= 60 ? '伝わる発音です。' : 'もう一度録音して点数を上げることもできます。'}</div>
+            <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '結果を見る' : '次へ'}</button></p>`;
+          $('#mockNext').addEventListener('click', nextTurn);
+        }
+      });
+    }
+    action.scrollIntoView({behavior:'smooth', block:'nearest'});
+  };
+  renderTurn();
+}
+
 function viewLesson(){
   let level = LESSON_LEVELS.includes(state.lastLessonLevel) ? state.lastLessonLevel : (lessonLevelFromTest(state.testLevel) || '入門');
   let questions = [], idx = 0, correct = 0, xpEarned = 0, speakBest = {}, speakPassed = {}, finished = false;
@@ -2366,115 +2872,41 @@ function viewLesson(){
     }
   };
   const renderFinish = () => {
-    gain(10);
-    const learnedUsed = usedWords.filter(w => w.learned);
-    action.innerHTML = `<div class="feedback good">
-      <strong>選択肢パートおわり！ここからは自由トークだよ</strong>
-      <p>使えた習得単語：<strong>${learnedUsed.length}語</strong>${learnedUsed.length ? `（${learnedUsed.map(w => esc(w.ko)).join('、')}）` : ''} ／ 獲得XP：<strong>+${xpEarned} XP</strong></p>
-      <p class="small muted">韓国語でも日本語でも自由に打ってね。推しのネタやキーワードを入れると反応するよ。ファンメイドの練習用会話です。本人の実際の発言ではありません。</p>
-      <div class="row">
-        <button class="btn secondary big-btn" id="mockAgain">最初から話す</button>
-        <button class="btn secondary big-btn" data-nav="lesson">レッスンへ</button>
-      </div>
-    </div>
-    <div class="mock-free-row">
-      <input type="text" id="mockFreeInput" class="mock-free-input" placeholder="自由にメッセージを入力（韓国語・日本語OK）" maxlength="200">
-      <button class="btn pink" id="mockFreeSend">送信</button>
-    </div>
-    <div id="mockFreeHint" class="small muted"></div>`;
-    $('#mockAgain').addEventListener('click', () => startMockConversation(scenarioId, isJaShown));
-    let freeCount = 0;
-    const sendFree = () => {
-      const input = $('#mockFreeInput');
-      const text = input.value.trim();
-      if(!text) return;
-      input.value = '';
-      userBubble(text, '');
-      gain(2);
-      setStatus('入力中…');
-      typingBubble();
-      const reply = freeTalkReply(text, state.oshi?.presetId || '', freeCount++);
-      setTimeout(() => {
-        $('#mockTyping')?.remove();
-        if(!document.body.contains(log)) return;
-        setStatus('オンライン');
-        oshiBubble({oshiKo: reply[0], oshiJa: reply[1], highlightWords: []});
-        const known = D.words.filter(w => reply[0].includes(w.ko)).slice(0, 3);
-        $('#mockFreeHint').innerHTML = known.length
-          ? '出てきた単語：' + known.map(w => `<span class="chip active">${esc(w.ko)}（${esc(w.kana)}）＝ ${esc(w.ja)}</span>`).join(' ')
-          : '';
-        input.focus();
-      }, 800);
-    };
-    $('#mockFreeSend').addEventListener('click', sendFree);
-    $('#mockFreeInput').addEventListener('keydown', e => { if(e.key === 'Enter') sendFree(); });
-    action.scrollIntoView({behavior:'smooth', block:'nearest'});
-  };
-  const renderTurn = () => {
-    if(turnIdx >= turns.length) return renderFinish();
-    const turn = turns[turnIdx];
-    action.innerHTML = `<div class="mock-input-bar"><span class="mock-input-placeholder">メッセージを入力…</span><span class="mock-send" aria-hidden="true">送信</span></div>`;
-    setStatus('入力中…');
-    typingBubble();
-    setTimeout(() => {
-      $('#mockTyping')?.remove();
-      if(!document.body.contains(log)) return;
-      setStatus('オンライン');
-      oshiBubble(turn);
-      renderAction(turn);
-    }, 750);
-  };
-  const renderAction = turn => {
-    const progress = `<p class="muted small" style="margin:0 0 6px">${turnIdx + 1} / ${turns.length}ターン</p>`;
-    if(turn.action === 'choice'){
-      action.innerHTML = `${progress}<p style="margin:0"><strong>${esc(turn.prompt)}</strong></p>
-        <div class="options mock-options">${turn.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.ko)}${o.ja ? `<span class="chat-ja muted small" style="display:block">${esc(o.ja)}</span>` : ''}</button>`).join('')}</div>
-        <div class="mock-input-bar"><span class="mock-input-placeholder">返事を選ぶと送信されます</span><span class="mock-send" aria-hidden="true">送信</span></div>
-        <div id="mockFeedback"></div>`;
-      let answered = false;
-      $$('#mockAction .option').forEach((btn, i) => btn.addEventListener('click', () => {
-        if(answered) return; answered = true;
-        const opt = turn.options[i];
-        const ok = opt.ok;
-        btn.classList.add(ok ? 'correct' : 'wrong');
-        $$('#mockAction .option').forEach((b, j) => { b.disabled = true; if(turn.options[j].ok) b.classList.add('correct'); });
-        userBubble(opt.ko, opt.ja);
-        if(ok) gain(5);
-        const react = oshiReactionLine(state.oshi?.presetId || '', ok ? 'right' : 'wrong');
-        setTimeout(() => oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []}), 450);
-        $('#mockFeedback').innerHTML = `<div class="feedback ${ok ? 'good' : 'bad'}">${ok ? 'いい返事です。' : 'おしいです。正解の返事も確認してみましょう。'} ${esc(turn.explain || '')}</div>
-          <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '結果を見る' : '次へ'}</button></p>`;
-        $('#mockNext').addEventListener('click', nextTurn);
-        $('#mockFeedback').scrollIntoView({behavior:'smooth', block:'nearest'});
-      }));
-    }else{
-      action.innerHTML = `${progress}<p style="margin:0"><strong>${esc(turn.prompt)}</strong></p>
-        <p class="ko lesson-target">${highlightLearnedWords(turn.target, turn.highlightWords)}</p>
-        <p class="chat-ja muted">${esc(turn.targetJa)}</p>
-        <div class="row"><button class="speak-btn" data-speak="${esc(turn.target)}" data-rate="0.68">ゆっくり聞く</button>
-        <button class="speak-btn" data-speak="${esc(turn.target)}" data-rate="0.95">お手本を聞く</button></div>
-        <div class="mock-input-bar"><span class="mock-input-placeholder">声に出して返事を送信</span><span class="mock-send" aria-hidden="true">送信</span></div>
-        <div id="mockSpeakMount" style="margin-top:14px"></div>
-        <div id="mockFeedback"></div>`;
-      let rewarded = false, bubbled = false;
-      mountAiPronunciation($('#mockSpeakMount'), {
-        target: turn.target,
-        passScore: 60,
-        recordLabel: '録音して返事する',
-        onScore: score => {
-          if(!bubbled){ bubbled = true; userBubble(turn.target, turn.targetJa); }
-          if(!rewarded){ rewarded = true; gain(score >= 60 ? 10 : 5); }
-          const react = oshiReactionLine(state.oshi?.presetId || '', score >= 60 ? 'right' : 'wrong');
-          setTimeout(() => oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []}), 450);
-          $('#mockFeedback').innerHTML = `<div class="feedback ${score >= 60 ? 'good' : ''}">${score >= 60 ? '伝わる発音です。' : 'もう一度録音して点数を上げることもできます。'}</div>
-            <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '結果を見る' : '次へ'}</button></p>`;
-          $('#mockNext').addEventListener('click', nextTurn);
-        }
-      });
+    if(!finished){
+      finished = true;
+      state.lessonsDone = (state.lessonsDone || 0) + 1;
+      if(state.missionDay !== todayKey()){ state.missionDay = todayKey(); state.missionDone = true; }
+      save();
+      gain(10);
     }
-    action.scrollIntoView({behavior:'smooth', block:'nearest'});
+    const scored = questions.filter(q => q.scored).length;
+    const newItems = questions.filter(q => q.type === 'intro');
+    const newLabel = q => q.kind === 'word' ? `${q.item.ko}（${q.item.ja}）`
+      : q.kind === 'grammar' ? `${q.item.pattern}（${q.item.meaning || q.item.ja || ''}）`
+      : `${q.item.expr}（${q.item.meaning || q.item.ja || ''}）`;
+    const [cheerKo, cheerJa] = oshiCheerMessage(state.lessonsDone || 0, state.oshi?.presetId || '');
+    $('#app').innerHTML = `
+    <div class="eyebrow">Lesson Complete</div><h1>レッスン完了！</h1>
+    <section class="card lesson-card">
+      <div id="lessonCompanion"></div>
+      <div class="feedback good"><strong>お疲れさまでした！</strong>
+      <p>正解 ${correct} / ${scored}問 ／ 獲得XP：<strong>+${xpEarned} XP</strong> ／ 完了したレッスン：${state.lessonsDone}回</p>
+      ${newItems.length ? `<p>今日新しく覚えた言葉：${newItems.map(q => `<span class="chip active">${esc(newLabel(q))}</span>`).join(' ')}</p>` : ''}
+      </div>
+      <div class="oshi-cheer"><p class="ko" style="margin:0">${esc(cheerKo)}</p>
+      <p class="muted small" style="margin:4px 0 0">${esc(cheerJa)}</p>
+      <p class="muted small" style="margin:8px 0 0">※ファンメイドの練習用メッセージです。本人の実際の発言ではありません。</p></div>
+      <div class="row">
+        <button class="btn pink big-btn" id="lessonAgain">もう1回レッスン</button>
+        <button class="btn secondary big-btn" data-nav="oshi">推しと模擬会話</button>
+        <button class="btn secondary big-btn" data-nav="home">ホームへ</button>
+      </div>
+    </section>`;
+    setCompanion($('#lessonCompanion'), 'complete', state.lessonsDone || 0);
+    $('#lessonAgain').addEventListener('click', renderStart);
+    window.scrollTo({top:0, behavior:'smooth'});
   };
-  renderTurn();
+  renderStart();
 }
 
 function viewWords(){
@@ -2934,6 +3366,7 @@ function mountWriting(el, opts){
     <div class="write-result" aria-live="polite"></div>`;
   const canvas = el.querySelector('.write-canvas');
   const ctx = canvas.getContext('2d');
+  if(!ctx){ el.querySelector('.write-result').textContent = 'このブラウザでは書きレッスンを表示できませんでした。'; return; }
   const draw = (animStrokes = null, animProgress = 1) => {
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0,0,w,h);
