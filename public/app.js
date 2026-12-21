@@ -2077,9 +2077,22 @@ function oshiAvatarHtml(cls = ''){
 // Mini-character companion image. Presets have a dedicated mini character;
 // a freely registered oshi falls back to their photo in a decorated ring,
 // and with no photo at all an initial badge, so the layout never breaks.
+function miniSheetInfo(preset){
+  if(!preset) return null;
+  const group = OSHI_GROUPS.find(g => g.id === preset.groupId);
+  if(!group) return null;
+  const row = group.members.findIndex(m => m[0] === preset.id);
+  if(row < 0) return null;
+  return {src:`/oshi/sheet-${group.id}.png`, row, rows:group.members.length};
+}
 function companionImgHtml(cls = ''){
   const visual = resolveOshiVisual(state.oshi);
-  if(visual.mini) return `<img class="mini-char mini-cutout ${cls}" data-mini-base="${esc(visual.mini)}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" draggable="false" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.remove('mini-cutout');this.classList.add('mini-char-photo')">`;
+  if(visual.mini){
+    const sheet = miniSheetInfo(visual.preset);
+    const sheetAttrs = sheet ? ` data-mini-sheet data-sheet-src="${esc(sheet.src)}" data-sheet-row="${sheet.row}" data-sheet-rows="${sheet.rows}"` : '';
+    const sheetLayers = sheet ? `<span class="mini-char mini-cutout mini-sheet-layer mini-layer-a" aria-hidden="true"></span><span class="mini-char mini-cutout mini-sheet-layer mini-layer-b" aria-hidden="true"></span>` : '';
+    return `<span class="mini-layers"${sheetAttrs}><img class="mini-char mini-cutout mini-base-img ${cls}" data-mini-base="${esc(visual.mini)}" src="${esc(visual.mini)}" alt="${esc(oshiDisplayName())}のミニキャラ" draggable="false" onerror="this.onerror=null;this.src='${esc(visual.image)}';this.classList.remove('mini-cutout');this.classList.add('mini-char-photo')">${sheetLayers}</span>`;
+  }
   // No mini character (non-BTS presets / free registration): photo avatar
   // in a group-color ring, so the companion layout stays the same.
   if(visual.image) return `<span class="mini-char-wrap ${cls}" style="--oshi-color:${esc(visual.color)}"><img class="mini-char mini-char-photo" src="${esc(visual.image)}" alt="${esc(oshiDisplayName())}の画像"></span>`;
@@ -2135,50 +2148,64 @@ let miniRafId = 0;
 let miniLastTime = 0;
 const miniReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const miniClamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-// Action-frame variants live next to the base mini image
-// (mini-<id>.png -> mini-<id>-walk1.png etc.). They are probed once
-// and only used after a successful load, so members without action
-// frames yet (everyone except BTS for now) keep the base image with
-// procedural walking motion, and future frames are picked up
-// automatically just by adding the files.
-const miniActionCache = new Map();
-function miniActionSrc(base, pose){
-  return base ? base.replace(/\.png$/i, `-${pose}.png`) : '';
-}
-function miniProbeActions(st){
-  const base = st.img?.dataset?.miniBase;
-  if(!base) return;
-  for(const pose of ['walk1','walk2','idle','joy','sad']){
-    const src = miniActionSrc(base, pose);
-    st.actionSrcs[pose] = src;
-    if(miniActionCache.has(src)){
-      st.actionReady[pose] = miniActionCache.get(src);
-      continue;
+// 3D-style action frames are packed into one sprite sheet per group
+// (sheet-<groupId>.png: rows = members in OSHI_GROUPS order,
+// columns = MINI_3D_POSES, cell 235x350). Only the oshi's group
+// sheet is loaded; frames switch via background-position on two
+// stacked layers for crossfading. If the sheet fails to load, the
+// base mini image underneath stays visible as the fallback.
+const miniSheetCache = new Map();
+const MINI_3D_POSES = ['walk1','walk2','walk3','walk4','walk5','walk6','walk7','walk8','idle','blink','wave','joy','sad','think'];
+function miniProbeSheet(st){
+  const wrap = st.world.querySelector('[data-mini-sheet]');
+  if(!wrap || !st.layers.length) return;
+  st.sheetSrc = wrap.dataset.sheetSrc;
+  st.sheetRow = Number(wrap.dataset.sheetRow) || 0;
+  st.sheetRows = Math.max(1, Number(wrap.dataset.sheetRows) || 1);
+  const ready = ok => {
+    st.sheetReady = ok;
+    if(!ok) return;
+    for(const layer of st.layers){
+      layer.style.backgroundImage = `url("${st.sheetSrc}")`;
+      layer.style.backgroundSize = `${MINI_3D_POSES.length * 100}% ${st.sheetRows * 100}%`;
     }
-    const probe = new Image();
-    probe.onload = () => { miniActionCache.set(src, true); st.actionReady[pose] = true; };
-    probe.onerror = () => { miniActionCache.set(src, false); st.actionReady[pose] = false; };
-    probe.src = src;
-  }
+    if(st.baseImg) st.baseImg.style.opacity = '0';
+    st.pose = null; // force the next miniSetPose to paint a frame
+  };
+  if(miniSheetCache.has(st.sheetSrc)){ ready(miniSheetCache.get(st.sheetSrc)); return; }
+  const probe = new Image();
+  probe.onload = () => { miniSheetCache.set(st.sheetSrc, true); ready(true); };
+  probe.onerror = () => { miniSheetCache.set(st.sheetSrc, false); ready(false); };
+  probe.src = st.sheetSrc;
 }
 function miniSetPose(st, pose){
-  if(!st.img || st.pose === pose) return;
-  const base = st.img.dataset.miniBase;
-  if(pose && st.actionReady[pose]){
-    st.img.src = st.actionSrcs[pose];
-    st.pose = pose;
-  }else if(st.pose !== ''){
-    st.img.src = base;
-    st.pose = '';
-  }
+  if(!st.sheetReady || !st.layers.length) return;
+  const col = MINI_3D_POSES.indexOf(pose);
+  if(col < 0 || st.pose === pose) return;
+  st.pose = pose;
+  const x = (col / (MINI_3D_POSES.length - 1)) * 100;
+  const y = st.sheetRows > 1 ? (st.sheetRow / (st.sheetRows - 1)) * 100 : 0;
+  // Crossfade between the two stacked layers for soft expression changes.
+  const next = st.layers[st.layerIndex ^ 1];
+  const cur = st.layers[st.layerIndex];
+  next.style.backgroundPosition = `${x.toFixed(4)}% ${y.toFixed(4)}%`;
+  next.style.opacity = '1';
+  cur.style.opacity = '0';
+  st.layerIndex ^= 1;
 }
 function miniDesiredPose(st, now){
   if(st.mood === 'wrong' && now < st.moodUntil) return 'sad';
   if((st.mood === 'correct' && now < st.poseUntil) ||
-     ((st.mood === 'speakPass' || st.mood === 'complete') && now < st.poseUntil) ||
-     now < st.tapJoyUntil) return 'joy';
+     ((st.mood === 'speakPass' || st.mood === 'complete') && now < st.poseUntil)) return 'joy';
   if(st.mood === 'speakFail' && now < st.poseUntil) return 'sad';
-  if(st.walking) return Math.floor(st.gaitPhase / Math.PI) % 2 ? 'walk2' : 'walk1';
+  if(now < st.tapWaveUntil) return 'wave';
+  if(st.walking){
+    // 8-frame cycle locked to gait phase (full cycle = 2*PI).
+    const frame = Math.floor(((st.gaitPhase % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 4)) % 8;
+    return `walk${frame + 1}`;
+  }
+  if(now < st.actionUntil && st.idleAction) return st.idleAction;
+  if(now >= st.nextBlinkAt && now < st.nextBlinkAt + 160) return 'blink';
   return 'idle';
 }
 function miniSpawnStep(st, rect){
@@ -2218,12 +2245,24 @@ function miniActorState(world){
     speedPx: 0,
     turnStart: 0,
     pose: '',
-    img: world.querySelector('.mini-cutout'),
-    actionSrcs: {},
-    actionReady: {},
+    baseImg: world.querySelector('.mini-base-img'),
+    layers: [...world.querySelectorAll('.mini-layers .mini-sheet-layer')],
+    layerIndex: 0,
+    vel: 0,
+    turnPauseUntil: 0,
+    pendingDir: 0,
+    tapWaveUntil: 0,
+    tapPending: false,
+    idleAction: '',
+    actionUntil: 0,
+    nextBlinkAt: now + 1600 + Math.random() * 2600,
+    sheetSrc: '',
+    sheetRow: 0,
+    sheetRows: 1,
+    sheetReady: false,
     seed: Math.random() * 1000
   };
-  miniProbeActions(st);
+  miniProbeSheet(st);
   miniApplyMood(st, st.mood, true);
   return st;
 }
@@ -2305,7 +2344,8 @@ function miniRenderActor(st, now){
   const turnSquash = st.turnStart ? 0.35 + 0.65 * Math.abs(Math.sin(turnP * Math.PI / 2)) : 1;
   const sitting = st.mood === 'wrong' && now < st.moodUntil;
   const sitY = sitting ? 9 : 0;
-  const squash = sitting ? ' scaleY(.9)' : '';
+  const stretching = now < (st.stretchUntil || 0);
+  const squash = sitting ? ' scaleY(.9)' : stretching ? ' scaleY(1.05)' : '';
   const xPx = (st.x - 0.5) * rect.width;
   const bottomPx = 4 + (1 - st.z) * rect.height * 0.26;
   stage.style.bottom = `${bottomPx.toFixed(1)}px`;
@@ -2340,38 +2380,67 @@ function miniTick(now){
     }
     anyVisible = true;
     const sitting = st.mood === 'wrong' && now < st.moodUntil;
-    if(!sitting && st.tx === null && now >= st.pauseUntil) miniPickTarget(st, now);
+    // Blink scheduling
+    if(now >= st.nextBlinkAt + 160) st.nextBlinkAt = now + 1800 + Math.random() * 3000;
+    if(!sitting && st.tx === null && now >= st.pauseUntil && now >= st.actionUntil) miniPickTarget(st, now);
     st.walking = false;
     if(!sitting && st.tx !== null && rect.width){
       const dxPx = (st.tx - st.x) * rect.width;
       const dzPx = (st.tz - st.z) * rect.height * 0.85;
       const dist = Math.hypot(dxPx, dzPx);
-      const speed = (st.context === 'home' ? 108 : 84) * (0.72 + st.z * 0.5);
-      const step = speed * dt;
-      if(dist <= Math.max(step, 2)){
+      const wantDir = Math.abs(dxPx) > 3 ? (dxPx > 0 ? 1 : -1) : st.dir;
+      if(wantDir !== st.dir && now >= st.turnPauseUntil && st.pendingDir !== wantDir){
+        // Pause a beat before turning around, like a real person.
+        st.pendingDir = wantDir;
+        st.turnPauseUntil = now + 260;
+        st.vel = 0;
+      }
+      if(st.pendingDir && now >= st.turnPauseUntil){
+        st.dir = st.pendingDir;
+        st.pendingDir = 0;
+        st.turnStart = now;
+      }
+      const turning = now < st.turnPauseUntil;
+      const maxSpeed = (st.context === 'home' ? 92 : 76) * (0.72 + st.z * 0.5);
+      // Ease in/out: accelerate from rest, decelerate near the target.
+      const targetVel = turning ? 0 : Math.min(maxSpeed, 26 + dist * 1.15);
+      st.vel += (targetVel - st.vel) * Math.min(1, dt * 5.2);
+      const step = st.vel * dt;
+      if(dist <= Math.max(step, 2) && !turning){
         st.x = st.tx; st.z = st.tz;
         st.tx = null; st.tz = null;
-        st.pauseUntil = now + 650 + Math.random() * 2100;
-      }else if(dist > 0){
+        st.vel = 0;
+        if(st.tapPending){
+          st.tapPending = false;
+          st.tapWaveUntil = now + 1500;
+          st.pauseUntil = now + 1700;
+        }else{
+          // Random idle behaviour: wave / think / stretch / just look around.
+          const roll = Math.random();
+          st.idleAction = roll < 0.3 ? 'wave' : roll < 0.55 ? 'think' : roll < 0.75 ? 'idle' : '';
+          st.actionUntil = now + (st.idleAction ? 1400 + Math.random() * 1400 : 0);
+          if(st.idleAction === 'idle') st.stretchUntil = now + 1100;
+          st.pauseUntil = st.actionUntil + 350 + Math.random() * 1500;
+        }
+      }else if(dist > 0 && step > 0.01){
         st.x += (dxPx / dist) * step / rect.width;
         st.z += (dzPx / dist) * step / (rect.height * 0.85);
         st.x = miniClamp(st.x, 0.1, 0.9);
         st.z = miniClamp(st.z, 0.12, 0.92);
-        if(Math.abs(dxPx) > 3){
-          const nextDir = dxPx > 0 ? 1 : -1;
-          if(nextDir !== st.dir){ st.dir = nextDir; st.turnStart = now; miniHop(st, 7, 300); }
-        }
-        st.walking = true;
-        st.speedPx = speed;
-        // One gait half-cycle (one footfall) per stride length.
-        const stride = 30 * (0.68 + st.z * 0.52);
-        st.gaitPhase += (step / stride) * Math.PI;
+        st.walking = st.vel > 6;
+        st.speedPx = st.vel;
+        // Full 8-frame gait cycle per 118px travelled (preview lock),
+        // scaled by depth so stride and speed stay in sync.
+        const cyclePx = 118 * (0.68 + st.z * 0.52);
+        st.gaitPhase += (step / cyclePx) * Math.PI * 2;
         const stepIndex = Math.floor(st.gaitPhase / Math.PI);
         if(stepIndex !== st.lastStep){
           st.lastStep = stepIndex;
           miniSpawnStep(st, rect);
         }
       }
+    }else{
+      st.vel = 0;
     }
     miniRenderActor(st, now);
   }
@@ -2425,8 +2494,8 @@ function bindCompanionMotion(){
       st.pauseUntil = 0;
       st.moodUntil = 0;
     }
-    st.tapJoyUntil = performance.now() + 900;
-    miniHop(st, 26, 720);
+    st.tapPending = true;
+    st.tapWaveUntil = 0;
     if(st.stage){
       st.stage.classList.remove('tapped');
       void st.stage.offsetWidth;
