@@ -58,6 +58,24 @@ function toast(msg){
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove('show'), 2400);
 }
+// Realtime "studying now" count, fed by the periodic visit ping below.
+// Rendered per UI language here (data-no-i18n) because the number in the
+// middle of the sentence cannot go through the dictionary translator.
+let onlineNowCount = null;
+function onlineNowText(){
+  const lang = window.__HL_LANG || window.HL_LANG || 'ja';
+  if(onlineNowCount === null){
+    return lang === 'en' ? 'Counting who is studying now…' : lang === 'zh' ? '正在统计现在学习的人数…' : '今勉強中の人数を数えています…';
+  }
+  const n = onlineNowCount.toLocaleString(lang === 'zh' ? 'zh-CN' : lang === 'en' ? 'en-US' : 'ja-JP');
+  return lang === 'en' ? `${n} ${onlineNowCount === 1 ? 'person' : 'people'} studying now`
+    : lang === 'zh' ? `现在有 ${n} 人在学习`
+    : `今 ${n} 人が勉強中`;
+}
+function updateOnlineNow(){
+  const el = $('#onlineNow');
+  if(el) el.textContent = onlineNowText();
+}
 // ---- iOS silent-switch (マナーモード)対策 ----
 // iOS Safari routes WebAudio / speechSynthesis through the "ambient"
 // audio session by default, which the Ring/Silent switch mutes.
@@ -467,6 +485,7 @@ function viewHome(){
     <div class="eyebrow">Hangul Life</div>
     <h1>推しの言葉を、<br>自分の言葉に。</h1>
     <p class="lead">ハングル0から、日常会話、TOPIK、ネイティブ級を目指す段階まで。単語${D.words.length}語・文法${D.grammar.length}項目・会話・発音・書き取りを、このサイト一つで練習できます。</p>
+    <p class="online-now" data-no-i18n><span class="online-dot" aria-hidden="true"></span><span id="onlineNow">${esc(onlineNowText())}</span></p>
     <div class="hero-actions">
       <button class="btn pink" data-nav="lesson">レッスンを始める</button>
       <button class="btn secondary" data-nav="hangul">ハングルから始める</button>
@@ -5171,20 +5190,43 @@ try{
   throw e;
 }
 
-// Anonymous site-visitor ping (once per day per device) so the site
-// owner can see how many people use HANGUL LIFE. The ID is a random
-// value kept only in this device's localStorage; no personal data.
+// Anonymous site-visitor ping so the site owner can see how many
+// people use HANGUL LIFE, plus a realtime "studying now" count. The
+// ID is a random value kept only in this device's localStorage; no
+// personal data. The first ping of the day counts toward the
+// daily/total stats; after that, a light ping every 90s while the
+// page is visible keeps this device in the server's in-memory online
+// set (no database write). Hidden tabs stop pinging, so the count
+// reflects people actually looking at the site.
 (function pingVisit(){
   try{
-    const day = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
-    if(localStorage.getItem('hangul-life-visit-day') === day) return;
     let visitorId = localStorage.getItem('hangul-life-visitor-id') || '';
     if(!/^[A-Za-z0-9-]{16,64}$/.test(visitorId)){
       visitorId = (crypto.randomUUID ? crypto.randomUUID() : 'v' + Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2));
       localStorage.setItem('hangul-life-visitor-id', visitorId);
     }
-    setTimeout(() => fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({visitorId}), keepalive:true})
-      .then(r => { if(r.ok) localStorage.setItem('hangul-life-visit-day', day); })
-      .catch(() => {}), 3000 + Math.random() * 5000);
+    const ping = () => {
+      if(document.visibilityState === 'hidden') return;
+      const day = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+      const countDaily = localStorage.getItem('hangul-life-visit-day') !== day;
+      fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({visitorId, countDaily}), keepalive:true})
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if(!data) return;
+          if(countDaily) localStorage.setItem('hangul-life-visit-day', day);
+          if(typeof data.online === 'number'){ onlineNowCount = data.online; updateOnlineNow(); }
+        })
+        .catch(() => {
+          // Never leave the home pill stuck on "counting…".
+          if(onlineNowCount === null) $('#onlineNow')?.closest('.online-now')?.remove();
+        });
+    };
+    // First ping soon (with jitter so a burst of visitors does not
+    // hit the server in the same instant), then every 90 seconds.
+    setTimeout(ping, 1000 + Math.random() * 3000);
+    setInterval(ping, 90_000);
+    document.addEventListener('visibilitychange', () => {
+      if(document.visibilityState === 'visible') ping();
+    });
   }catch{}
 })();
