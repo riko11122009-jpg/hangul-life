@@ -1214,10 +1214,10 @@ function viewSpeak(){
     $$('#speakLevels .chip').forEach(x=>x.classList.remove('active')); ch.classList.add('active'); fill(ch.dataset.level);
   }));
   fill('すべて');
-  // 上級文はネイティブ速度寄りで聞く（ゆっくりでも他レベルより速い）
+  // 上級文はTOPIK聞き取りに近い自然な速度で聞く
   const practiceRate = normal => {
     const p = D.practice[+$('#practiceSelect').value || 0];
-    return p && p.level === '上級' ? (normal ? 1.28 : .95) : (normal ? .95 : .68);
+    return p && p.level === '上級' ? (normal ? 1.12 : .8) : (normal ? .95 : .68);
   };
   $('#playSlow').addEventListener('click',()=>{rate=practiceRate(false);speak($('#practiceKo').textContent,rate);});
   $('#playNormal').addEventListener('click',()=>{rate=practiceRate(true);speak($('#practiceKo').textContent,rate);});
@@ -3330,15 +3330,15 @@ function viewLesson(){
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'listen'){
       body = `<p class="muted">音声を聞いて、意味を選んでください。</p>
-        <div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'0.95':'0.8'}">ゆっくり聞く</button>
-        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'1.28':'0.92'}">普通に聞く</button></div>
+        <div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'0.8':'0.8'}">ゆっくり聞く</button>
+        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'1.12':'0.92'}">普通に聞く</button></div>
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'grammar'){
       body = `<p class="ko lesson-target">${esc(q.ko)}</p>
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'dictation'){
-      body = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'0.95':'0.68'}">ゆっくり聞く</button>
-        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'1.28':'0.95'}">普通に聞く</button></div>
+      body = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'0.8':'0.68'}">ゆっくり聞く</button>
+        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?'1.12':'0.95'}">普通に聞く</button></div>
         <label class="field">聞き取った韓国語<textarea id="lessonDictInput" placeholder="ここに韓国語で入力"></textarea></label>
         <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
     }else if(q.type === 'write'){
@@ -3348,8 +3348,8 @@ function viewLesson(){
     }else if(q.type === 'speak'){
       const seg = segmentedReading(q.target);
       body = `<p class="ko lesson-target">${esc(q.target)}</p><p class="muted">${esc(q.ja)}</p>
-        <div class="row"><button class="speak-btn" data-speak="${esc(q.target)}" data-rate="${level==='上級'?'0.95':'0.68'}">ゆっくり聞く</button>
-        <button class="speak-btn" data-speak="${esc(q.target)}" data-rate="${level==='上級'?'1.28':'0.95'}">お手本を聞く</button>
+        <div class="row"><button class="speak-btn" data-speak="${esc(q.target)}" data-rate="${level==='上級'?'0.8':'0.68'}">ゆっくり聞く</button>
+        <button class="speak-btn" data-speak="${esc(q.target)}" data-rate="${level==='上級'?'1.12':'0.95'}">お手本を聞く</button>
         <span class="chip active">合格ライン ${LESSON_SPEAK_PASS_SCORE}点</span></div>
         <p class="small muted" style="margin:14px 0 6px">単語ごとに聞いて練習できます（タップでゆっくり再生）</p>
         <div class="speak-words">${seg.words.map(w=>`<button type="button" class="speak-word" data-speak="${esc(w)}" data-rate="0.68">${esc(w)}</button>`).join('')}</div>
@@ -3665,9 +3665,9 @@ function viewListen(){
     <div class="row"><button class="btn pink" id="dictCheck">採点する</button><button class="btn secondary" id="dictNext">次の文</button></div>
     <div id="dictResult"></div>
   </section>`;
-  // 上級の書き取りは速い聞き取りにする
-  $('#dictSlow').addEventListener('click',()=>speak(current.ko,current.level==='上級'?.95:.68));
-  $('#dictNormal').addEventListener('click',()=>speak(current.ko,current.level==='上級'?1.28:.95));
+  // 上級の書き取りはTOPIK聞き取りに近い自然な速度にする
+  $('#dictSlow').addEventListener('click',()=>speak(current.ko,current.level==='上級'?.8:.68));
+  $('#dictNormal').addEventListener('click',()=>speak(current.ko,current.level==='上級'?1.12:.95));
   $('#dictCheck').addEventListener('click',()=>{
     const input=$('#dictInput').value;
     const {score,marks}=scoreSpeech(current.ko,input);
@@ -3769,10 +3769,10 @@ function viewTest(){
     <div id="testFeedback"></div>
     <div class="row" style="margin-top:16px"><button class="btn secondary" id="testQuit">ここで終了して${totalAnswered ? '途中結果' : '結果'}を見る</button></div>`;
     if(q.field === 'リスニング'){
-      // 上級ステージのリスニングはネイティブ速度寄り
+      // 上級ステージのリスニングはTOPIK聞き取りに近い自然な速度
       const hard = st.id === 'advanced';
-      $('#testPlay').addEventListener('click', () => speak(q.extra, hard ? 1.28 : 0.92));
-      $('#testPlaySlow').addEventListener('click', () => speak(q.extra, hard ? 0.95 : 0.68));
+      $('#testPlay').addEventListener('click', () => speak(q.extra, hard ? 1.12 : 0.92));
+      $('#testPlaySlow').addEventListener('click', () => speak(q.extra, hard ? 0.8 : 0.68));
     }
     $('#testQuit').addEventListener('click', () => showResult(true));
     $$('#testArea .option').forEach(btn => btn.addEventListener('click', () => {
