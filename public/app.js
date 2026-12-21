@@ -193,13 +193,40 @@ function scoreSpeech(target, heard){
   const score = t.length ? Math.round(marks.filter(m=>m.ok).length / t.length * 100) : 0;
   return {score, marks};
 }
+function encodeWav16k(samples){
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off,s)=>{ for(let i=0;i<s.length;i++) view.setUint8(off+i, s.charCodeAt(i)); };
+  writeStr(0,'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); writeStr(8,'WAVE');
+  writeStr(12,'fmt '); view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
+  view.setUint32(24,16000,true); view.setUint32(28,32000,true); view.setUint16(32,2,true); view.setUint16(34,16,true);
+  writeStr(36,'data'); view.setUint32(40, samples.length * 2, true);
+  for(let i=0;i<samples.length;i++){
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buffer], {type:'audio/wav'});
+}
+async function blobToWav16k(blob){
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if(!AudioCtx) throw new Error('no_audio_context');
+  const ctx = new AudioCtx();
+  try{
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const frames = Math.min(Math.ceil(decoded.duration * 16000), 16000 * 15);
+    const offline = new OfflineAudioContext(1, frames, 16000);
+    const src = offline.createBufferSource();
+    src.buffer = decoded; src.connect(offline.destination); src.start();
+    const rendered = await offline.startRendering();
+    return encodeWav16k(rendered.getChannelData(0));
+  } finally { ctx.close?.(); }
+}
 function viewSpeak(){
   const levels = ['すべて',...new Set(D.practice.map(p=>p.level))];
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   $('#app').innerHTML = `
   <div class="eyebrow">Pronunciation</div><h1>発音チェック</h1>
-  <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。音声認識が使えるブラウザでは、文字起こし結果と目標文を照合します。</p>
-  ${Recognition?'':'<div class="feedback">このブラウザでは音声認識が使えない可能性があります（iOS Safari / X内ブラウザなど）。下の録音・再生で、お手本と自分の声を聞き比べてください。</div>'}
+  <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音してAIが聞き取る方法で、iPhoneでも採点できます。</p>
   <div class="chips" id="speakLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <label class="field">練習文<select id="practiceSelect"></select></label>
@@ -208,19 +235,24 @@ function viewSpeak(){
     <div class="row">
       <button class="btn blue" id="playSlow">ゆっくり聞く</button>
       <button class="btn" id="playNormal">普通に聞く</button>
-      <button class="btn pink" id="startRecog" ${Recognition?'':'disabled'}>音声認識でチェック</button>
     </div>
-    <div id="speakResult"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
-    <h3>録音して聞き比べる</h3>
-    <p class="muted small">マイク許可が必要です。録音はこの端末内での再生用で、サーバーには送信されません。</p>
-    <div class="row"><button class="btn secondary" id="recordBtn">録音開始</button><button class="btn secondary" id="stopRecordBtn" disabled>停止</button></div>
+    <h3>録音してAI採点（iPhoneでもOK）</h3>
+    <p class="muted small">録音ボタンを押して韓国語で読み、停止するとAIが聞き取って採点します。録音は採点のためにサーバーへ送信されますが、保存されず採点後に破棄されます。初回はAIの準備に時間がかかることがあります。</p>
+    <div class="row"><button class="btn pink" id="recordBtn">録音してAI採点</button><button class="btn secondary" id="stopRecordBtn" disabled>停止して採点</button></div>
     <div id="recordArea" style="margin-top:12px"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+    <h3>ブラウザの音声認識でチェック</h3>
+    ${Recognition
+      ? '<p class="muted small">対応ブラウザではその場で文字起こしして採点します。うまくいかないときは上のAI採点を使ってください。</p>'
+      : '<div class="feedback">このブラウザでは音声認識が使えない可能性があります（iOS Safari / X内ブラウザなど）。上の「録音してAI採点」ならこの端末でも採点できます。</div>'}
+    <div class="row"><button class="btn secondary" id="startRecog" ${Recognition?'':'disabled'}>音声認識でチェック</button></div>
+    <div id="speakResult"></div>
   </section>`;
   let rate = .92;
   const fill = level => {
     const list = level==='すべて' ? D.practice : D.practice.filter(p=>p.level===level);
-    $('#practiceSelect').innerHTML = list.map((p,i)=>`<option value="${D.practice.indexOf(p)}">[${esc(p.level)}] ${esc(p.ko)}</option>`).join('');
+    $('#practiceSelect').innerHTML = list.map(p=>`<option value="${D.practice.indexOf(p)}">[${esc(p.level)}] ${esc(p.ko)}</option>`).join('');
     updatePractice();
   };
   const updatePractice = () => {
@@ -228,6 +260,21 @@ function viewSpeak(){
     $('#practiceKo').textContent = p.ko; $('#practiceJa').textContent = p.ja;
     $('#speakResult').innerHTML = '';
   };
+  const showScore = (heard, area, sourceLabel) => {
+    const target = $('#practiceKo').textContent;
+    const {score,marks} = scoreSpeech(target,heard);
+    area.innerHTML=`<div class="feedback ${score>=70?'good':''}"><div class="score">${score}<span class="small">点</span></div>
+    <p><strong>${esc(sourceLabel)}：</strong>${esc(heard || '（聞き取れませんでした）')}</p>
+    <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
+    <p class="small muted">緑は一致した単語、赤は聞き取りと違う単語です。認識結果は環境で変わるため、発音の絶対評価ではありません。</p></div>`;
+    addXp(score>=70?15:5,'発音チェック完了');
+    return score;
+  };
+  const aiGuideButton = `<p style="margin-top:10px"><button class="btn pink" id="gotoAi">録音してAI採点を使う</button></p>`;
+  const bindAiGuide = area => area.querySelector('#gotoAi')?.addEventListener('click',()=>{
+    $('#recordBtn').scrollIntoView({behavior:'smooth',block:'center'});
+    $('#recordBtn').focus();
+  });
   $('#practiceSelect').addEventListener('change',updatePractice);
   $$('#speakLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
     $$('#speakLevels .chip').forEach(x=>x.classList.remove('active')); ch.classList.add('active'); fill(ch.dataset.level);
@@ -236,44 +283,154 @@ function viewSpeak(){
   $('#playSlow').addEventListener('click',()=>{rate=.68;speak($('#practiceKo').textContent,rate);});
   $('#playNormal').addEventListener('click',()=>{rate=.95;speak($('#practiceKo').textContent,rate);});
   $('#startRecog')?.addEventListener('click',()=>{
+    const target = $('#practiceKo').textContent;
     const rec = new Recognition();
-    rec.lang='ko-KR'; rec.interimResults=false; rec.maxAlternatives=1;
+    rec.lang='ko-KR'; rec.interimResults=true; rec.continuous=false; rec.maxAlternatives=3;
+    const btn = $('#startRecog'); btn.disabled = true;
     $('#speakResult').innerHTML='<div class="feedback">聞き取っています… 韓国語で読んでください。</div>';
-    rec.onresult = e => {
-      const heard = e.results[0][0].transcript;
-      const target = $('#practiceKo').textContent;
-      const {score,marks} = scoreSpeech(target,heard);
-      $('#speakResult').innerHTML=`<div class="feedback ${score>=70?'good':''}"><div class="score">${score}<span class="small">点</span></div>
-      <p><strong>聞き取り結果：</strong>${esc(heard)}</p>
-      <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
-      <p class="small muted">緑は一致した単語、赤は聞き取りと違う単語です。認識結果は環境で変わるため、発音の絶対評価ではありません。</p></div>`;
-      addXp(score>=70?15:5,'発音チェック完了');
+    let bestHeard = '', bestScore = -1, interimHeard = '', finished = false, errored = false;
+    const timer = setTimeout(()=>{ try{ rec.stop(); }catch{} }, 12000);
+    const finish = () => {
+      if(finished) return; finished = true;
+      clearTimeout(timer); btn.disabled = false;
+      const heard = bestHeard || interimHeard;
+      if(heard){ showScore(heard, $('#speakResult'), '聞き取り結果'); return; }
+      if(!errored){
+        $('#speakResult').innerHTML=`<div class="feedback bad">声を聞き取れませんでした。マイクに近づいてもう一度読むか、AI採点を使ってください。${aiGuideButton}</div>`;
+        bindAiGuide($('#speakResult'));
+      }
     };
-    rec.onerror = e => { $('#speakResult').innerHTML=`<div class="feedback bad">音声認識でエラーが起きました（${esc(e.error||'unknown')}）。録音・再生の聞き比べを使ってください。</div>`; };
-    try{ rec.start(); }catch{ $('#speakResult').innerHTML='<div class="feedback bad">音声認識を開始できませんでした。録音・再生を使ってください。</div>'; }
-  });
-  let recorder=null,chunks=[];
-  $('#recordBtn').addEventListener('click',async()=>{
-    try{
-      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-      chunks=[]; recorder=new MediaRecorder(stream);
-      recorder.ondataavailable=e=>chunks.push(e.data);
-      recorder.onstop=()=>{
-        stream.getTracks().forEach(t=>t.stop());
-        const url=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType||'audio/webm'}));
-        $('#recordArea').innerHTML=`<audio controls src="${url}" style="width:100%"></audio><p class="small muted">お手本と交互に再生して、リズムと語尾を比べてください。</p>`;
-        $('#recordBtn').disabled=false; $('#stopRecordBtn').disabled=true;
-        addXp(5,'録音練習完了');
+    rec.onresult = e => {
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const result = e.results[i];
+        for(let a=0;a<result.length;a++){
+          const text = result[a].transcript.trim();
+          if(!text) continue;
+          if(result.isFinal){
+            const s = scoreSpeech(target,text).score;
+            if(s > bestScore){ bestScore = s; bestHeard = text; }
+          } else if(scoreSpeech(target,text).score >= scoreSpeech(target,interimHeard).score){
+            interimHeard = text;
+          }
+        }
+      }
+      const live = bestHeard || interimHeard;
+      if(live) $('#speakResult').innerHTML=`<div class="feedback">聞き取り中…「${esc(live)}」</div>`;
+    };
+    rec.onerror = e => {
+      errored = true;
+      const messages = {
+        'not-allowed':'マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。',
+        'service-not-allowed':'このブラウザでは音声認識サービスが使えません。AI採点を使ってください。',
+        'no-speech':'声が聞こえませんでした。マイクに近づいて、もう少し大きな声で読んでください。',
+        'audio-capture':'マイクを使えませんでした。ほかのアプリがマイクを使っていないか確認してください。',
+        'language-not-supported':'このブラウザは韓国語の音声認識に対応していません。AI採点を使ってください。',
+        'network':'音声認識サービスに接続できませんでした。通信環境を確認するか、AI採点を使ってください。',
+        'aborted':'音声認識が中断されました。もう一度試すか、AI採点を使ってください。'
       };
-      recorder.start(); $('#recordBtn').disabled=true; $('#stopRecordBtn').disabled=false;
-      $('#recordArea').innerHTML='<div class="feedback">録音中です…</div>';
-    }catch{
-      $('#recordArea').innerHTML='<div class="feedback bad">マイクを使えませんでした。ブラウザのマイク許可を確認してください。</div>';
+      $('#speakResult').innerHTML=`<div class="feedback bad">${esc(messages[e.error] || '音声認識でエラーが起きました。AI採点を使ってください。')}${aiGuideButton}</div>`;
+      bindAiGuide($('#speakResult'));
+    };
+    rec.onend = finish;
+    try{ rec.start(); }catch{
+      errored = true;
+      $('#speakResult').innerHTML=`<div class="feedback bad">音声認識を開始できませんでした。AI採点を使ってください。${aiGuideButton}</div>`;
+      bindAiGuide($('#speakResult'));
+      finish();
     }
   });
-  $('#stopRecordBtn').addEventListener('click',()=>recorder?.stop());
+  let recorder=null,chunks=[],recordTimer=null,recordStartedAt=0;
+  const setRecordButtons = recording => {
+    $('#recordBtn').disabled = recording;
+    $('#stopRecordBtn').disabled = !recording;
+  };
+  const aiScore = async blob => {
+    const area = $('#recordArea');
+    const url = URL.createObjectURL(blob);
+    const player = `<audio controls src="${url}" style="width:100%;margin-top:10px"></audio><p class="small muted">自分の録音です。お手本と交互に再生して聞き比べもできます。</p>`;
+    area.innerHTML = `<div class="feedback" id="aiStatus">音声を準備しています…</div>${player}`;
+    let wav;
+    try{ wav = await blobToWav16k(blob); }
+    catch{
+      area.innerHTML = `<div class="feedback bad">録音データを変換できませんでした。もう一度録音してください。</div>${player}`;
+      return;
+    }
+    const startedAt = Date.now();
+    let statusNote = '';
+    try{
+      const st = await (await fetch('/api/transcribe/status')).json();
+      if(!st.ready) statusNote = 'AI準備中です。初回はモデル読み込みで1〜2分かかることがあります。そのまま待ってください。';
+      else if(st.busy) statusNote = 'ほかの人のAI採点が終わるのを待っています…';
+    }catch{}
+    const tick = () => {
+      const el = $('#aiStatus'); if(!el) return;
+      const sec = Math.round((Date.now()-startedAt)/1000);
+      el.textContent = `AIが聞き取って採点しています…（${sec}秒）${statusNote}`;
+    };
+    tick();
+    const ticker = setInterval(tick, 1000);
+    try{
+      const controller = new AbortController();
+      const abortTimer = setTimeout(()=>controller.abort(), 300000);
+      const res = await fetch('/api/transcribe', {method:'POST', headers:{'Content-Type':'audio/wav'}, body:wav, signal:controller.signal});
+      clearTimeout(abortTimer);
+      const data = await res.json().catch(()=>({}));
+      clearInterval(ticker);
+      if(!res.ok){
+        area.innerHTML = `<div class="feedback bad">${esc(data.message || 'AI採点に失敗しました。少し待ってからもう一度録音してください。')}</div>${player}`;
+        return;
+      }
+      if(data.silent || !data.text){
+        area.innerHTML = `<div class="feedback bad">${esc(data.message || '声を聞き取れませんでした。マイクに近づいて、もう少し大きな声で読んでください。')}</div>${player}`;
+        return;
+      }
+      showScore(data.text, area, 'AIの聞き取り結果');
+      area.insertAdjacentHTML('beforeend', player);
+    }catch{
+      clearInterval(ticker);
+      area.innerHTML = `<div class="feedback bad">AI採点に接続できませんでした。通信環境を確認して、もう一度録音してください。</div>${player}`;
+    }
+  };
+  $('#recordBtn').addEventListener('click',async()=>{
+    if(!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined'){
+      $('#recordArea').innerHTML='<div class="feedback bad">このブラウザでは録音が使えません。SafariやChromeで開いて試してください。</div>';
+      return;
+    }
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+      chunks=[];
+      const mime = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(m=>MediaRecorder.isTypeSupported?.(m));
+      recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
+      recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
+      recorder.onstop = ()=>{
+        clearInterval(recordTimer);
+        stream.getTracks().forEach(t=>t.stop());
+        setRecordButtons(false);
+        const blob = new Blob(chunks, {type:recorder.mimeType || mime || 'audio/webm'});
+        if(!blob.size){
+          $('#recordArea').innerHTML='<div class="feedback bad">録音できませんでした。もう一度試してください。</div>';
+          return;
+        }
+        aiScore(blob);
+      };
+      recorder.start(250);
+      recordStartedAt = Date.now();
+      setRecordButtons(true);
+      const showTimer = () => {
+        const sec = Math.min(15, Math.round((Date.now()-recordStartedAt)/1000));
+        $('#recordArea').innerHTML=`<div class="feedback">録音中です… ${sec}秒 / 15秒。読み終わったら「停止して採点」を押してください。</div>`;
+      };
+      showTimer();
+      recordTimer = setInterval(()=>{
+        showTimer();
+        if(Date.now()-recordStartedAt >= 15000 && recorder?.state === 'recording') recorder.stop();
+      }, 500);
+    }catch{
+      $('#recordArea').innerHTML='<div class="feedback bad">マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。</div>';
+    }
+  });
+  $('#stopRecordBtn').addEventListener('click',()=>{ if(recorder?.state==='recording') recorder.stop(); });
 }
-
 function viewWords(){
   const cats=['すべて',...new Set(D.words.map(w=>w.cat))];
   $('#app').innerHTML=`
