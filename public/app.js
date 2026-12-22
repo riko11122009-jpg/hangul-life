@@ -396,23 +396,40 @@ function buildLevelTalkSpecialTurns(level){
     oshi: toned(turn.oshi, level + i, i === 0 ? 'greeting' : 'chat'),
     options: turn.options.map(o => ({...o, reply: toned(o.reply, level + i + 2, 'chat')}))
   }));
-  // Member's own aside, inserted before the closing turn so the
-  // special conversation still sounds like this member, not a script
-  // anyone could say. Skipped for custom oshi / mascot (no flavor).
-  const flavor = presetId && typeof OSHI_CHAT_FLAVOR !== 'undefined' ? OSHI_CHAT_FLAVOR[presetId] : null;
-  if(flavor){
-    const aside = (typeof firstSentencePair === 'function') ? firstSentencePair(flavor) : flavor;
-    turns.splice(Math.max(1, turns.length - 1), 0, {
-      oshi: toned([`아, 제 얘기도 하나 할게요. ${aside[0]}`, `あ、私の話も一つしますね。${aside[1]}`], level + 7, 'chat'),
-      options: [
-        opt('그 이야기, 더 듣고 싶어요.','その話、もっと聞きたいです。',
+  // Member's own aside, inserted before the closing turn -- but only
+  // on some milestones (Lv.5 / 15 / 25...), not every special talk,
+  // and rotated by level through the member's own anecdote pool so
+  // each milestone tells a different story. Skipped for custom oshi /
+  // mascot (no flavor pool).
+  if(milestone % 2 === 1 && presetId && typeof memberAsideLine === 'function'){
+    const aside = memberAsideLine(presetId, 'special', milestone + level);
+    if(aside){
+      const optionSets = [
+        [opt('그 이야기, 더 듣고 싶어요.','その話、もっと聞きたいです。',
             '좋아요, 다음에 만날 때 이어서 이야기해요. 오늘은 기념일이니까 특별히 여기까지예요.',
             'いいですよ、次に会うときに続きを話しましょう。今日は記念日なので、特別にここまでです。'),
-        opt('저도 그런 점이 좋아요.','私もそういうところが好きです。',
+         opt('저도 그런 점이 좋아요.','私もそういうところが好きです。',
             '그렇게 말해 주면 더 열심히 하게 돼요. 고마워요.',
-            'そう言ってくれると、もっと頑張れます。ありがとうございます。')
-      ].map(o => ({...o, reply: toned(o.reply, level + 8, 'chat')}))
-    });
+            'そう言ってくれると、もっと頑張れます。ありがとうございます。')],
+        [opt('처음 듣는 이야기예요. 신기해요.','初めて聞く話です。不思議です。',
+            '그럼 오늘 기념일 선물은 이 이야기로 할게요. 오래 기억해 주세요.',
+            'じゃあ今日の記念日のプレゼントはこの話にします。長く覚えてください。'),
+         opt('저랑 비슷한 점이 있네요.','私と似ているところがありますね。',
+            '그래서 이렇게 오래 이야기할 수 있는 거예요. 닮은 사람들끼리요.',
+            'だからこうして長く話せるんです。似た者同士ですね。')],
+        [opt('그 모습, 상상하니까 웃음이 나요.','その姿、想像したら笑顔になります。',
+            '웃어 주니까 저도 기분이 좋아요. 오늘은 웃는 날로 기억해요.',
+            '笑ってくれるから私も気分がいいです。今日は笑う日として覚えましょう。'),
+         opt('다음 기념일에도 이야기해 주세요.','次の記念日にも話してください。',
+            '약속이에요. 다음에는 또 다른 이야기 준비해 올게요.',
+            '約束です。次はまた違う話を用意してきます。')]
+      ];
+      const options = optionSets[(milestone - 1) % optionSets.length];
+      turns.splice(Math.max(1, turns.length - 1), 0, {
+        oshi: toned(aside, level + 7, 'chat'),
+        options: options.map(o => ({...o, reply: toned(o.reply, level + 8, 'chat')}))
+      });
+    }
   }
   return {title: theme.title, turns};
 }
@@ -3031,29 +3048,152 @@ function joinLines(a, b){
   if(!a) return b; if(!b) return a;
   return [`${a[0]} ${b[0]}`, `${a[1]} ${b[1]}`];
 }
-// Natural reaction to a chosen reply: the scene reply to that exact
-// line, plus the member's own aside once per conversation. The aside
-// is bridged from the stage-1 topic and trimmed to its first sentence
-// so it sounds like a person chiming in, not a self-introduction
-// pasted after the reply.
-const MOCK_FLAVOR_BRIDGES = {
-  yonton:['저도 요즘 열심히 하는 게 있는데요.','私も最近頑張っていることがあるんです。'],
-  weverse:['제 얘기도 하나 하면요.','私の話も一つするとですね。'],
-  live:['무대 얘기 나온 김에요.','ステージの話が出たついでに。'],
-  daily:['말 공부 얘기 나온 김에요.','言葉の勉強の話が出たついでに。']
+// Natural reaction to a chosen reply, plus -- only occasionally --
+// a member aside. Riko's feedback (2026-12-22): the "let me tell you
+// one of my stories" line appeared every conversation and each member
+// only had one anecdote, so the same member always said the same
+// thing. Now:
+//  * the aside shows in roughly 1 of 3 conversations, not every time;
+//  * each member has a pool of 7-8 of their OWN researched anecdotes
+//    (their two flavor sentences, their keyword small-talk lines and
+//    their meme reactions -- hobbies, pets, habits and fan-known
+//    traits, not paraphrases of one template), plus group anecdotes;
+//  * a per-member counter persisted on the device rotates through the
+//    pool, so talking to the same member again brings a different
+//    anecdote, with a different lead-in and sometimes a follow-up
+//    question, until the pool has cycled through.
+// Casual (반말) anecdotes are only used in the Weverse / daily scenes
+// where members naturally talk that way to fans; the polite scenes
+// (video call, after-live) use the polite flavor sentences.
+const MOCK_ASIDE_BRIDGES = {
+  yonton:[
+    ['아 맞다, 이 얘기 했던가요?','あ、そうだ、この話しましたっけ？'],
+    ['짧은 시간이지만 하나만 더요.','短い時間ですけど、もう一つだけ。'],
+    ['화면으로 보니까 생각났어요.','画面で見たら思い出しました。'],
+    ['이건 꼭 말하고 싶었어요.','これはぜひ言いたかったんです。'],
+    ['',''],
+    ['웃긴 얘기 하나 해도 돼요?','面白い話を一つしてもいいですか？']],
+  weverse:[
+    ['아 맞다 ㅋㅋ','あ、そうだ（笑）'],
+    ['댓글 보다가 생각났어요.','コメントを見てて思い出しました。'],
+    ['이거 아는 사람만 아는 얘기인데요.','これは知ってる人だけが知ってる話なんですけど。'],
+    ['',''],
+    ['갑자기 생각났어요.','急に思い出しました。'],
+    ['오늘은 이 얘기 하고 싶었어요.','今日はこの話がしたかったんです。']],
+  live:[
+    ['무대 끝나니까 생각났어요.','ステージが終わったら思い出しました。'],
+    ['아까 응원 소리 듣다가 떠올랐어요.','さっき応援の声を聞いてて浮かびました。'],
+    ['집에 가기 전에 하나만요.','家に帰る前に一つだけ。'],
+    ['',''],
+    ['오늘 무대랑은 상관없는 얘기지만요.','今日のステージとは関係ない話ですけど。'],
+    ['이 얘기, 팬분들한테만 해요.','この話、ファンの皆さんにだけします。']],
+  special:[
+    ['오늘은 기념일이니까 하나만 더요.','今日は記念日だから、もう一つだけ。'],
+    ['이 얘기는 오늘 같은 날에만 해요.','この話は今日みたいな日にだけします。'],
+    ['여기까지 온 당신한테만요.','ここまで来たあなたにだけです。'],
+    ['',''],
+    ['축하하는 김에 제 얘기도요.','お祝いのついでに、私の話も。'],
+    ['이건 다음 기념일까지 비밀이에요.','これは次の記念日までの秘密です。']],
+  daily:[
+    ['아 맞다, 생각난 김에요.','あ、そうだ、思い出したついでに。'],
+    ['말 공부 얘기 하니까 떠올랐어요.','言葉の勉強の話をしたら浮かびました。'],
+    ['이거 제 소소한 얘기예요.','これは私のささやかな話です。'],
+    ['',''],
+    ['갑자기 자랑 하나 해도 돼요?','急に自慢を一つしてもいいですか？'],
+    ['요즘 제 일상은 이래요.','最近の私の日常はこんな感じです。']]
 };
+const MOCK_ASIDE_FOLLOWUPS = [
+  ['당신은 어때요? 비슷한 거 있어요?','あなたはどうですか？似たようなことありますか？'],
+  ['이런 얘기, 재미있어요?','こういう話、面白いですか？'],
+  ['다음에 또 얘기해 줄게요.','次にまた話してあげますね。'],
+  ['당신 얘기도 듣고 싶어요.','あなたの話も聞きたいです。'],
+  ['이 얘기, 기억해 줄 거예요?','この話、覚えてくれますか？'],
+  ['','',''],
+  ['공감되면 댓글로 알려 주세요.','共感したらコメントで教えてください。'],
+  ['','','']];
+function splitSentencePair(line){
+  const split = text => String(text || '').split(/(?<=[.!?。！？])\s+/).filter(Boolean);
+  const ko = split(line[0]), ja = split(line[1]);
+  const n = Math.min(ko.length, ja.length);
+  return Array.from({length:n}, (_, i) => [ko[i], ja[i]]);
+}
 function firstSentencePair(line){
-  const first = text => {
-    const parts = String(text || '').split(/(?<=[.!?。！？])\s+/).filter(Boolean);
-    return parts[0] || text;
-  };
-  return [first(line[0]), first(line[1])];
+  return splitSentencePair(line)[0] || line;
+}
+// All of this member's own anecdotes, interleaved by source so
+// consecutive rotations never feel like the same kind of line.
+function memberAsidePool(presetId){
+  if(!presetId || typeof OSHI_CHAT_FLAVOR === 'undefined') return [];
+  const flavor = OSHI_CHAT_FLAVOR[presetId];
+  if(!flavor) return [];
+  const sentences = splitSentencePair(flavor);
+  const connective = /^(그래도|그리고|그래서|하지만|그런데|でも|それでも|そして|だから)/;
+  const polite = [];
+  if(sentences[0]) polite.push({line:sentences[0], casual:false});
+  if(sentences[1] && !connective.test(sentences[1][0]) && !connective.test(sentences[1][1]))
+    polite.push({line:sentences[1], casual:false});
+  if(sentences.length > 1) polite.push({line:flavor, casual:false});
+  const casual = [];
+  const keywords = (typeof OSHI_KEYWORDS !== 'undefined' && OSHI_KEYWORDS.members[presetId]) || [];
+  keywords.forEach(k => casual.push({line:[k.ko, k.ja], casual:true}));
+  const wrong = (typeof OSHI_REACTIONS !== 'undefined' && OSHI_REACTIONS[presetId]?.wrong) || [];
+  wrong.forEach(w => { const c = cleanMemeLine(w); if(c) casual.push({line:c, casual:true}); });
+  const preset = (typeof oshiPresetById === 'function') ? oshiPresetById(presetId) : null;
+  const groupKeywords = (preset && typeof OSHI_KEYWORDS !== 'undefined' && OSHI_KEYWORDS.groups[preset.groupId]) || [];
+  const group = groupKeywords.map(k => ({line:[k.ko, k.ja], casual:true}));
+  const pool = [];
+  const sources = [polite, casual, group];
+  for(let i = 0; sources.some(list => i < list.length); i++)
+    sources.forEach(list => { if(list[i]) pool.push(list[i]); });
+  const seen = new Set();
+  return pool.filter(e => e.line[0] && !seen.has(e.line[0]) && seen.add(e.line[0]));
+}
+function asideHash(text){
+  let h = 0;
+  for(const ch of String(text || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h;
+}
+// Per-member rotation counter on the device, so the same member does
+// not repeat the same anecdote next conversation (or after reload).
+const HL_ASIDE_KEY = 'hangul-life-aside-v1';
+function nextAsideCount(presetId){
+  let counts = {};
+  try{ counts = JSON.parse(localStorage.getItem(HL_ASIDE_KEY) || '{}') || {}; }catch{}
+  const count = Number(counts[presetId]) || 0;
+  counts[presetId] = count + 1;
+  try{ localStorage.setItem(HL_ASIDE_KEY, JSON.stringify(counts)); }catch{}
+  return count;
+}
+// Build one aside line for this member / scene / rotation step.
+// step advances each time an aside is shown, so anecdote, lead-in and
+// follow-up all move on together and combinations do not repeat
+// until the member's whole pool has cycled.
+function memberAsideLine(presetId, sceneId, step){
+  const pool = memberAsidePool(presetId);
+  if(!pool.length) return null;
+  const casualOk = sceneId === 'weverse' || sceneId === 'daily' || sceneId === 'special';
+  const usable = casualOk ? pool : pool.filter(e => !e.casual);
+  const list = usable.length ? usable : pool;
+  const sceneOffset = {yonton:0, weverse:1, live:2, daily:3, special:4}[sceneId] || 0;
+  const idx = (asideHash(presetId) + step + sceneOffset) % list.length;
+  const bridges = MOCK_ASIDE_BRIDGES[sceneId] || MOCK_ASIDE_BRIDGES.daily;
+  const bridge = bridges[(asideHash(presetId + sceneId) + step) % bridges.length];
+  const followup = sceneId === 'special' ? ['',''] : MOCK_ASIDE_FOLLOWUPS[(asideHash(sceneId + presetId) + step * 2) % MOCK_ASIDE_FOLLOWUPS.length];
+  let line = list[idx].line;
+  if(bridge[0]) line = joinLines(bridge, line);
+  if(followup[0]) line = joinLines(line, followup);
+  return line;
 }
 function mockOkReply(presetId, opt, stageIdx, scenario){
   let line = opt.reply;
   if(stageIdx === 1 && presetId && OSHI_CHAT_FLAVOR[presetId]){
-    const bridge = MOCK_FLAVOR_BRIDGES[scenario && scenario.id] || MOCK_FLAVOR_BRIDGES.daily;
-    line = joinLines(line, joinLines(bridge, firstSentencePair(OSHI_CHAT_FLAVOR[presetId])));
+    const count = nextAsideCount(presetId);
+    // Only about 1 in 3 conversations gets the aside, so it stays a
+    // pleasant surprise instead of a fixed part of every chat.
+    if(count % 3 === 0){
+      const aside = memberAsideLine(presetId, scenario && scenario.id, Math.floor(count / 3));
+      if(aside) line = joinLines(line, aside);
+    }
   }
   const profile = oshiToneProfile(presetId);
   return profile ? applyOshiTone(line, profile, stageIdx, 'chat') : line;
