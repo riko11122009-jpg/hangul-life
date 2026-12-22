@@ -1,11 +1,16 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
-import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
+import { gzipSync, gzip as gzipAsync, brotliCompressSync, brotliCompress as brotliAsync, constants as zlibConstants } from 'node:zlib';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
+
+const gzipP = (buf, level = 6) => new Promise((resolve, reject) =>
+  gzipAsync(buf, {level}, (e, out) => e ? reject(e) : resolve(out)));
+const brotliP = (buf, quality = 4) => new Promise((resolve, reject) =>
+  brotliAsync(buf, {params: {[zlibConstants.BROTLI_PARAM_QUALITY]: quality}}, (e, out) => e ? reject(e) : resolve(out)));
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const port = Number(process.env.PORT || 3000);
@@ -146,24 +151,31 @@ function parseWavTo16kMono(buf) {
   return out;
 }
 
-function sendJson(res, status, obj, req = null) {
+// Large JSON (board/ranking) is compressed off the event loop:
+// synchronous gzip of a few hundred KB blocked every other request
+// on the shared free-tier CPU. Brotli is preferred when accepted.
+async function sendJson(res, status, obj, req = null) {
   let body = Buffer.from(JSON.stringify(obj));
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff'
   };
-  if (req && body.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
-    body = gzipSync(body, { level: 6 });
-    headers['Content-Encoding'] = 'gzip';
-    headers['Vary'] = 'Accept-Encoding';
+  const accept = req?.headers['accept-encoding'] || '';
+  if (req && body.length > 1024 && /\bbr\b/.test(accept)) {
+    const compressed = await brotliP(body, 4).catch(() => null);
+    if (compressed) { body = compressed; headers['Content-Encoding'] = 'br'; headers['Vary'] = 'Accept-Encoding'; }
+  } else if (req && body.length > 1024 && /\bgzip\b/.test(accept)) {
+    const compressed = await gzipP(body, 6).catch(() => null);
+    if (compressed) { body = compressed; headers['Content-Encoding'] = 'gzip'; headers['Vary'] = 'Accept-Encoding'; }
   }
   headers['Content-Length'] = body.length;
   res.writeHead(status, headers);
   res.end(body);
 }
 
-async function handleTranscribe(req, res) {
+async function handleTranscribe(req, res, url) {
+  const asrLang = url?.searchParams.get('lang') === 'ja' ? 'japanese' : 'korean';
   if (transcribeBusy) {
     return sendJson(res, 503, { error: 'busy', message: 'ほかの人のAI採点中です。少し待ってからもう一度試してください。' });
   }
@@ -233,7 +245,7 @@ async function handleTranscribe(req, res) {
   const work = (async () => {
     const transcriber = await withTimeout(loadTranscriber(), MODEL_LOAD_TIMEOUT_MS, 'model_load_timeout');
     try {
-      const output = await transcriber(audio, { language: 'korean', task: 'transcribe', max_new_tokens: 96 });
+      const output = await transcriber(audio, { language: asrLang, task: 'transcribe', max_new_tokens: 96 });
       return String(output?.text || '').trim();
     } finally {
       // Free the model right away so it cannot keep the small instance
@@ -331,20 +343,22 @@ async function boardFlushWrites(){
   boardFlushing = true;
   const entries = [...boardPendingWrites.entries()];
   boardPendingWrites.clear();
-  let failedAt = -1;
-  for(let i = 0; i < entries.length; i++){
-    try{ await d1Query(entries[i][1].sql, entries[i][1].params); }
-    catch(e){
-      failedAt = i;
-      console.error('[board] persist failed, will retry:', e.message);
-      break;
+  // Writes are per-entity and independent: run a few in parallel so a
+  // burst of posts does not queue behind sequential D1 round-trips.
+  const failed = [];
+  let next = 0;
+  await Promise.all(Array.from({length: Math.min(4, entries.length)}, async () => {
+    while(next < entries.length){
+      const [key, write] = entries[next++];
+      try{ await d1Query(write.sql, write.params); }
+      catch(e){ failed.push([key, write]); console.error('[board] persist failed, will retry:', e.message); }
     }
-  }
+  }));
   boardFlushing = false;
-  if(failedAt >= 0){
-    // Re-queue the failed and remaining writes unless a newer write for the
-    // same entity already superseded them while flushing.
-    for(const [key, write] of entries.slice(failedAt)){
+  if(failed.length){
+    // Re-queue failed writes unless a newer write for the same entity
+    // already superseded them while flushing.
+    for(const [key, write] of failed){
       if(!boardPendingWrites.has(key)) boardPendingWrites.set(key, write);
     }
     boardScheduleFlush(boardRetryDelay);
@@ -588,6 +602,7 @@ async function statsEnsureTables(){
   if(statsTablesReady || !boardPersistEnabled) return;
   await d1Query('CREATE TABLE IF NOT EXISTS site_visitors (visitor_hash TEXT PRIMARY KEY, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL)');
   await d1Query('CREATE TABLE IF NOT EXISTS site_daily_visitors (day TEXT NOT NULL, visitor_hash TEXT NOT NULL, PRIMARY KEY (day, visitor_hash))');
+  await d1Query('CREATE INDEX IF NOT EXISTS idx_site_daily_day ON site_daily_visitors (day)');
   statsTablesReady = true;
 }
 async function handleVisit(req, res){
@@ -615,8 +630,10 @@ async function handleVisit(req, res){
     (async () => {
       try{
         await statsEnsureTables();
-        await d1Query('INSERT INTO site_visitors (visitor_hash, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(visitor_hash) DO UPDATE SET last_seen=excluded.last_seen', [hash, now, now]);
-        await d1Query('INSERT OR IGNORE INTO site_daily_visitors (day, visitor_hash) VALUES (?, ?)', [day, hash]);
+        await Promise.all([
+          d1Query('INSERT INTO site_visitors (visitor_hash, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(visitor_hash) DO UPDATE SET last_seen=excluded.last_seen', [hash, now, now]),
+          d1Query('INSERT OR IGNORE INTO site_daily_visitors (day, visitor_hash) VALUES (?, ?)', [day, hash])
+        ]);
       }catch(e){
         statsPingedToday.delete(day + '|' + hash); // allow a later ping to retry
         console.error('[stats] persist failed:', e.message);
@@ -635,8 +652,10 @@ async function computeStats(){
   if(boardPersistEnabled){
     try{
       await statsEnsureTables();
-      const totalRows = await d1Query('SELECT COUNT(*) AS n FROM site_visitors');
-      const dailyRows = await d1Query('SELECT day, COUNT(*) AS n FROM site_daily_visitors GROUP BY day ORDER BY day DESC LIMIT 30');
+      const [totalRows, dailyRows] = await Promise.all([
+        d1Query('SELECT COUNT(*) AS n FROM site_visitors'),
+        d1Query('SELECT day, COUNT(*) AS n FROM site_daily_visitors GROUP BY day ORDER BY day DESC LIMIT 30')
+      ]);
       total = Number(totalRows[0]?.n) || 0;
       daily = dailyRows.map(r => ({day:r.day, users:Number(r.n) || 0}));
       source = 'd1';
@@ -649,9 +668,9 @@ async function computeStats(){
   return {today, todayUsers, totalUsers: total, online: onlineCount(), daily: daily.slice(0, 30), source};
 }
 async function handleStats(req, res){
-  // Counts change slowly; cache for 60s and coalesce concurrent
+  // Counts change slowly; cache for 3 minutes and coalesce concurrent
   // misses so /api/stats never fans out into repeated D1 queries.
-  if(!statsCache || Date.now() - statsCache.at > 60_000){
+  if(!statsCache || Date.now() - statsCache.at > 180_000){
     if(!statsInFlight){
       statsInFlight = computeStats()
         .then(payload => { statsCache = {at: Date.now(), payload}; return payload; })
@@ -660,7 +679,7 @@ async function handleStats(req, res){
     if(!statsCache) await statsInFlight;
     else statsInFlight.catch(() => {}); // serve stale while refreshing
   }
-  // The daily/total counts may be up to 60s old, but "online" is
+  // The daily/total counts may be up to 3 minutes old, but "online" is
   // realtime, so always report the fresh in-memory count.
   return sendJson(res, 200, {...statsCache.payload, online: onlineCount()}, req);
 }
@@ -945,33 +964,82 @@ async function handleBoard(req, res, url){
   }
   if(req.method === 'GET' && url.pathname === '/api/board'){
     const group = url.searchParams.get('group') || '';
-    // Shared cache per group (not per client): with thousands of users a
-    // per-client cache meant re-serializing + re-gzipping for everyone.
+    const preview = url.searchParams.get('preview') === '1';
+    const limit = Math.max(1, Math.min(100, Math.floor(Number(url.searchParams.get('limit'))) || (preview ? 2 : 100)));
+    // Shared cache per group+shape (not per client): with thousands of
+    // users a per-client cache meant re-serializing for everyone.
     // "liked" is tracked client-side in localStorage instead.
-    const cacheKey = group;
+    // The home banner only needs 2 short previews; it used to download
+    // the full 100-post payload (hundreds of KB with photo icons) on
+    // every home view. Photo icons are de-duplicated into an `icons`
+    // map keyed by authorId instead of repeating the same base64 data
+    // URI on every post/reply by that author.
+    const cacheKey = group + '|' + limit + '|' + (preview ? 'p' : 'f');
     let entry = boardGetCache.get(cacheKey);
     if(!entry || entry.version !== boardVersion){
       let posts = [...boardPosts].sort((a,b) => b.createdAt - a.createdAt);
       if(group) posts = posts.filter(p => p.groupId === group);
-      const body = Buffer.from(JSON.stringify({posts: posts.slice(0, 100).map(p => boardPublicPost(p, ''))}));
-      entry = {version: boardVersion, body, gz: body.length > 1024 ? gzipSync(body, {level: 6}) : null};
+      posts = posts.slice(0, limit);
+      let payload;
+      if(preview){
+        payload = {posts: posts.map(p => ({
+          name: p.name, groupName: p.groupName || '',
+          text: String(p.text || '').slice(0, 80)
+        }))};
+      } else {
+        const icons = {};
+        const slim = (p, isReply) => {
+          let icon = p.icon || '';
+          if(icon.startsWith('data:')){
+            if(p.authorId && !icons[p.authorId]) icons[p.authorId] = icon;
+            icon = '';
+          }
+          return {
+            id: p.id, name: p.name, groupName: p.groupName || '',
+            oshiName: p.oshiName || '', icon, authorId: p.authorId || '',
+            level: p.level || 1, text: p.text, createdAt: p.createdAt,
+            likes: p.likes.size, liked: false,
+            replies: isReply ? [] : (p.replies || []).map(r => slim(r, true))
+          };
+        };
+        payload = {posts: posts.map(p => slim(p, false)), icons};
+      }
+      const body = Buffer.from(JSON.stringify(payload));
+      entry = {version: boardVersion, body, gz: null, br: null, gzP: null, brP: null};
       if(boardGetCache.size > 64) boardGetCache.clear();
       boardGetCache.set(cacheKey, entry);
     }
-    const etag = `W/"board-${boardVersion}-${group}"`;
+    const etag = `W/"board-${entry.version}-${cacheKey}"`;
     if((req.headers['if-none-match'] || '').includes(etag)){
       res.writeHead(304, {'ETag': etag, 'Cache-Control': 'no-cache'});
       return res.end();
     }
-    const useGz = entry.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-    const payload = useGz ? entry.gz : entry.body;
+    // Compress off the event loop and cache both encodings; a like or
+    // post bumps the version, and synchronous gzip of the whole list
+    // used to stall every other request on the shared CPU.
+    const accept = req.headers['accept-encoding'] || '';
+    let payload = entry.body;
+    let encoding = '';
+    if(entry.body.length > 1024 && /\bbr\b/.test(accept)){
+      if(!entry.br){
+        entry.brP = entry.brP || brotliP(entry.body, 4).then(b => { entry.br = b; return b; }).catch(() => null);
+        payload = (await entry.brP) || entry.body;
+      } else payload = entry.br;
+      if(payload !== entry.body) encoding = 'br';
+    } else if(entry.body.length > 1024 && /\bgzip\b/.test(accept)){
+      if(!entry.gz){
+        entry.gzP = entry.gzP || gzipP(entry.body, 6).then(b => { entry.gz = b; return b; }).catch(() => null);
+        payload = (await entry.gzP) || entry.body;
+      } else payload = entry.gz;
+      if(payload !== entry.body) encoding = 'gzip';
+    }
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-cache',
       'ETag': etag,
       'X-Content-Type-Options': 'nosniff',
       'Content-Length': payload.length,
-      ...(useGz ? {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'} : {})
+      ...(encoding ? {'Content-Encoding': encoding, 'Vary': 'Accept-Encoding'} : {})
     });
     return res.end(payload);
   }
@@ -1259,6 +1327,14 @@ const TTS_VOICES = {
   female1: { name: 'ko-KR-SunHiNeural',             pitch: '+2Hz',  rate: '+0%' },  // 軽くてふわっとした女性
   female2: { name: 'en-US-AvaMultilingualNeural',   pitch: '+15Hz', rate: '+2%', locale: 'ko-KR' } // 高くて可愛い女性
 };
+// Japanese mode uses four DIFFERENT Japanese voices for the same
+// male1/male2/female1/female2 choices (never pitch-shifted copies).
+const TTS_VOICES_JA = {
+  male1:   { name: 'ja-JP-KeitaNeural',  pitch: '+2Hz', rate: '+0%' },
+  male2:   { name: 'ja-JP-DaichiNeural', pitch: '-4Hz', rate: '-2%' },
+  female1: { name: 'ja-JP-NanamiNeural', pitch: '+0Hz', rate: '+0%' },
+  female2: { name: 'ja-JP-AoiNeural',    pitch: '+6Hz', rate: '+2%' }
+};
 const ttsCache = new Map(); // voice|q -> {buf, etag}; Map order = LRU order
 let ttsCacheBytes = 0;
 const ttsInFlight = new Map(); // q -> Promise<entry> (dedupe same sentence)
@@ -1329,7 +1405,7 @@ async function ttsFetch(q, voiceId, lang = 'ko'){
   await ttsAcquire();
   try{
     let buf;
-    const voice = TTS_VOICES[voiceId];
+    const voice = (lang === 'ja' ? TTS_VOICES_JA : TTS_VOICES)[voiceId];
     if(voice){
       try{ buf = await ttsFetchEdge(q, voice); }
       catch(e){
@@ -1351,7 +1427,8 @@ async function handleTts(req, res, url){
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 200);
   if(!q){ res.writeHead(400, {'Content-Type':'text/plain; charset=utf-8'}); return res.end('missing q'); }
   const lang = url.searchParams.get('lang') === 'ja' ? 'ja' : 'ko';
-  const voiceId = lang === 'ja' ? 'default' : (TTS_VOICES[url.searchParams.get('voice')] ? url.searchParams.get('voice') : 'default');
+  const voiceTable = lang === 'ja' ? TTS_VOICES_JA : TTS_VOICES;
+  const voiceId = voiceTable[url.searchParams.get('voice')] ? url.searchParams.get('voice') : 'default';
   const key = lang + '|' + voiceId + '|' + q;
   let entry = ttsCache.get(key);
   if(entry){
@@ -1392,26 +1469,40 @@ async function handleTts(req, res, url){
 // (never fully buffered) with a day of cache + ETag revalidation.
 const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.json', '.svg', '.webmanifest']);
 const staticCache = new Map(); // file -> {size, mtimeMs, raw, gz, br}
+const staticByPath = new Map(); // url path -> entry (versioned hits skip stat())
 async function staticEntry(file, info){
   const hit = staticCache.get(file);
   if(hit && hit.size === info.size && hit.mtimeMs === Math.floor(info.mtimeMs)) return hit;
   const raw = await readFile(file);
-  const entry = {
-    size: info.size, mtimeMs: Math.floor(info.mtimeMs), raw,
-    gz: gzipSync(raw, {level: 9}),
-    br: brotliCompressSync(raw, {params: {[zlibConstants.BROTLI_PARAM_QUALITY]: 9}})
-  };
+  // Compression is lazy per encoding: computing brotli-9 AND gzip-9
+  // synchronously on the first hit (app.js 760KB, i18n-data.js 960KB)
+  // blocked the event loop for every concurrent visitor right after
+  // each deploy. Warm-up below pre-computes brotli for the main assets.
+  const entry = { size: info.size, mtimeMs: Math.floor(info.mtimeMs), raw, gz: null, br: null };
   if(staticCache.size > 64) staticCache.clear();
   staticCache.set(file, entry);
   return entry;
 }
+function staticBody(entry, encoding){
+  if(encoding === 'br'){
+    if(!entry.br) entry.br = brotliCompressSync(entry.raw, {params: {[zlibConstants.BROTLI_PARAM_QUALITY]: 9}});
+    return entry.br;
+  }
+  if(encoding === 'gzip'){
+    if(!entry.gz) entry.gz = gzipSync(entry.raw, {level: 9});
+    return entry.gz;
+  }
+  return entry.raw;
+}
 // Warm the main assets after listen so the first visitor does not pay
-// the compression cost; sequential with yields to stay responsive.
+// the read/compression cost; sequential with yields to stay responsive.
 async function warmStaticCache(){
-  for(const name of ['index.html','sw.js','manifest.webmanifest']){
+  for(const name of ['index.html','styles.css','data.js','app.js','i18n.js','i18n-data.js','sw.js','manifest.webmanifest']){
     try{
       const file = join(root, name);
-      await staticEntry(file, await stat(file));
+      const entry = await staticEntry(file, await stat(file));
+      staticByPath.set('/' + name, entry);
+      staticBody(entry, 'br');
     }catch{ /* missing file: served (or 404s) on demand as before */ }
     await new Promise(r => setImmediate(r));
   }
@@ -1469,13 +1560,18 @@ createServer(async (req, res) => {
     }
     if (url.pathname === '/api/transcribe') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
-      return await handleTranscribe(req, res);
+      return await handleTranscribe(req, res, url);
     }
     let path = decodeURIComponent(url.pathname);
     if (path === '/') path = '/index.html';
     const file = normalize(join(root, path));
     if (!file.startsWith(root)) throw new Error('forbidden');
-    const info = await stat(file);
+    // Versioned asset URLs are immutable: once warmed/cached, serve
+    // from memory without a stat() syscall per request.
+    const cachedEntry = url.searchParams.has('v') ? staticByPath.get(path) : null;
+    const info = cachedEntry
+      ? {isFile: () => true, size: cachedEntry.size, mtimeMs: cachedEntry.mtimeMs, mtime: new Date(cachedEntry.mtimeMs)}
+      : await stat(file);
     if (!info.isFile()) throw new Error('not_a_file');
     const ext = extname(file);
     const compressible = COMPRESSIBLE.has(ext);
@@ -1499,8 +1595,9 @@ createServer(async (req, res) => {
       return res.end();
     }
     if (compressible) {
-      const entry = await staticEntry(file, info);
-      const body = encoding === 'br' ? entry.br : encoding === 'gzip' ? entry.gz : entry.raw;
+      const entry = cachedEntry || await staticEntry(file, info);
+      if (url.searchParams.has('v')) staticByPath.set(path, entry);
+      const body = staticBody(entry, encoding);
       if (encoding) headers['Content-Encoding'] = encoding;
       headers['Content-Length'] = body.length;
       res.writeHead(200, headers);
@@ -1513,10 +1610,10 @@ createServer(async (req, res) => {
   } catch {
     try {
       const file = join(root, 'index.html');
-      const entry = await staticEntry(file, await stat(file));
+      const entry = staticByPath.get('/index.html') || await staticEntry(file, await stat(file));
       const accept = req.headers['accept-encoding'] || '';
       const encoding = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
-      const body = encoding === 'br' ? entry.br : encoding === 'gzip' ? entry.gz : entry.raw;
+      const body = staticBody(entry, encoding);
       res.writeHead(200, {
         'Content-Type': types['.html'],
         'Cache-Control': 'no-cache',
@@ -1532,6 +1629,18 @@ createServer(async (req, res) => {
 }).listen(port, () => {
   console.log(`HANGUL LIFE listening on ${port}`);
   warmStaticCache();
+  // Pre-warm the stats cache so the first /api/stats after a deploy
+  // does not wait on D1 COUNT queries (measured ~3s in production).
+  if (boardPersistEnabled) {
+    setTimeout(() => {
+      if (!statsInFlight && !statsCache) {
+        statsInFlight = computeStats()
+          .then(payload => { statsCache = {at: Date.now(), payload}; return payload; })
+          .catch(() => {})
+          .finally(() => { statsInFlight = null; });
+      }
+    }, 3000).unref?.();
+  }
   // No model pre-warm: on-device transcription is the normal flow, and
   // keeping Whisper resident destabilized the 512MB free-tier instance.
 });
