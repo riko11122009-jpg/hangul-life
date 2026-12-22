@@ -283,7 +283,7 @@ const BOARD_MAX_REPLIES = 200;
 const boardPosts = [];
 let boardSeq = 0;
 const boardProfiles = new Map(); // authorId -> profile snapshot
-const rankingCache = new Map(); // period -> {at, rows} (60s TTL)
+const rankingCache = new Map(); // period -> {at, rows} (15s TTL, cleared on profile save)
 
 const D1_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const D1_DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || '';
@@ -430,7 +430,19 @@ function boardCleanProfile(body, meta, prev = null){
 }
 function boardSaveProfile(body, meta){
   if(!meta.clientId) return null;
-  const profile = boardCleanProfile(body, meta, boardProfiles.get(meta.clientId) || null);
+  const prev = boardProfiles.get(meta.clientId) || null;
+  const profile = boardCleanProfile(body, meta, prev);
+  // XP gains now sync right away, so identical re-saves are common.
+  // Skip the D1 write (and the ranking cache drop) when nothing that
+  // is displayed or ranked actually changed.
+  const unchanged = prev &&
+    prev.name === profile.name && prev.groupId === profile.groupId &&
+    prev.groupName === profile.groupName && prev.oshiName === profile.oshiName &&
+    prev.icon === profile.icon && prev.mini === profile.mini &&
+    prev.xp === profile.xp && prev.level === profile.level &&
+    prev.streak === profile.streak &&
+    prev.weekKey === profile.weekKey && prev.weekBaseXp === profile.weekBaseXp;
+  if(unchanged){ prev.updatedAt = Date.now(); return prev; }
   boardProfiles.set(meta.clientId, profile);
   rankingCache.clear();
   boardPersistProfile(profile);
@@ -883,11 +895,12 @@ function boardCleanMeta(body){
 // XP ranking from board profiles (the name/icon/oshi already public
 // on the board; no authorId/clientId is exposed — the caller's own
 // row is flagged server-side via the clientId query param). Sorted
-// rows are cached for 60s and dropped whenever a profile is saved,
-// so thousands of viewers share one sort of the in-memory profiles.
+// rows are cached for 15s and dropped whenever a profile actually
+// changes, so a synced XP gain shows on the very next fetch while
+// thousands of viewers still share one sort of the in-memory profiles.
 function rankingRows(period){
   const hit = rankingCache.get(period);
-  if(hit && Date.now() - hit.at < 60_000) return hit.rows;
+  if(hit && Date.now() - hit.at < 15_000) return hit.rows;
   const week = jstWeek();
   const rows = [...boardProfiles.values()]
     .filter(p => p && p.authorId && p.authorId !== 'mascot')
@@ -925,7 +938,7 @@ async function handleBoard(req, res, url){
     });
     const myIndex = clientId ? rows.findIndex(r => r.authorId === clientId) : -1;
     return sendJson(res, 200, {
-      period, total: rows.length,
+      period, total: rows.length, updatedAt: Date.now(),
       top: rows.slice(0, 50).map(pub),
       me: myIndex >= 0 ? pub(rows[myIndex], myIndex) : null
     }, req);
