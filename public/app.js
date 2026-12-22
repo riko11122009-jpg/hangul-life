@@ -8174,7 +8174,10 @@ function startMockConversation(scenarioId, isJaShown){
 // part highlighted, the song title, and the translation of the line.
 // This is a test-play feature: it exists only behind the special
 // ?preview=lyrics link and never renders on normal access. The
-// lyric catalog (oshi-lyrics-data.js, one verified line per entry)
+// catalog covers (nearly) every song in the music catalog with
+// one verified line per song; Japanese/English songs match via
+// a word meaning the same as the learned Korean word ("equiv").
+// The lyric catalog (oshi-lyrics-data.js, one verified line per entry)
 // loads lazily only in preview, so the home screen stays light.
 const HL_PREVIEW_LYRICS = (() => {
   try{ return new URLSearchParams(window.location.search).get('preview') === 'lyrics'; }
@@ -8185,6 +8188,7 @@ const HL_PREVIEW_LYRICS_LEARNED_KEY = 'hangul-life-preview-lyrics-learned';
 const LYRICS_UI = {
   ja: {badge:'テストプレイ', title:'この曲のこの歌詞がわかるようになったよ！',
     learned:label => `覚えた「${label}」が入っているよ`,
+    learnedEquiv:(label, hl) => `覚えた「${label}」と同じ意味の「${hl}」が入っているよ`,
     noOshi:'推しを登録すると、推しの曲の歌詞で表示されるよ。',
     register:'推しを登録する', loading:'推しの曲の歌詞を探し中…',
     note:'※歌詞は公式曲から1文だけ表示しています。',
@@ -8197,6 +8201,7 @@ const LYRICS_UI = {
     testFail:'歌詞データを読み込めませんでした。もう一度押してみてね。'},
   en: {badge:'Test play', title:'Now you can understand this lyric from this song!',
     learned:label => `It contains “${label}”, which you just learned`,
+    learnedEquiv:(label, hl) => `It contains “${hl}”, which means the same as “${label}”`,
     noOshi:'Register a bias and this will show lyrics from their songs.',
     register:'Register your bias', loading:'Looking for a lyric from your bias’s songs…',
     note:'* Only one line from the official song is shown.',
@@ -8209,6 +8214,7 @@ const LYRICS_UI = {
     testFail:'Could not load the lyric data. Please tap again.'},
   zh: {badge:'测试版', title:'这首歌的这句歌词你已经能看懂了！',
     learned:label => `里面有你刚学会的「${label}」`,
+    learnedEquiv:(label, hl) => `里面有和你学会的「${label}」意思相同的「${hl}」`,
     noOshi:'登记推之后，这里会显示推的歌曲歌词。',
     register:'去登记推', loading:'正在查找推的歌曲歌词…',
     note:'※只显示官方歌曲中的一句歌词。',
@@ -8269,7 +8275,7 @@ function lyricsMarkShown(groupId, entry){
   try{
     const shown = lyricsShownSet();
     shown.add(`${groupId}|${entry.song}|${entry.line}`);
-    localStorage.setItem(HL_PREVIEW_LYRICS_SHOWN_KEY, JSON.stringify([...shown].slice(-300)));
+    localStorage.setItem(HL_PREVIEW_LYRICS_SHOWN_KEY, JSON.stringify([...shown].slice(-1000)));
   }catch{}
 }
 // Pick the lyric to celebrate: items newly introduced in this lesson
@@ -8315,7 +8321,7 @@ function lyricsCardHtml(pick, group){
     <h3 class="lyrics-title">${esc(ui.title)}</h3>
     <p class="ko lyrics-line">${lyricsHighlightHtml(entry.line, key.hl)}</p>
     <p class="lyrics-trans">${transHtml}</p>
-    <p class="muted small" style="margin:8px 0 0">${esc(ui.learned(label))}</p>
+    <p class="muted small" style="margin:8px 0 0">${esc(entry.equiv ? ui.learnedEquiv(label, key.hl) : ui.learned(label))}</p>
     <p class="muted small" style="margin:4px 0 0">${esc(ui.note)}</p>
   </section>`;
 }
