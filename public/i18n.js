@@ -63,6 +63,15 @@
   };
   const label = s => (LABELS[s] ? LABELS[s][idx] : translateText(s));
   const PATTERNS = [
+    [/^「(.+)」の話だね。それ、あなたにとってはどんな意味？もう少し話して。$/,
+      m => idx === 0 ? `Talking about "${m[1]}", huh. What does that mean to you? Tell me a bit more.`
+        : `是「${m[1]}」的话题呢。那对你来说意味着什么？再多说一点。`],
+    [/^お、「(.+)」。その話を聞いたら気になってきた。いつからそうなの？$/,
+      m => idx === 0 ? `Oh, "${m[1]}". Hearing that made me curious. Since when?`
+        : `哦，「${m[1]}」。听到这个我好奇起来了。从什么时候开始的？`],
+    [/^「(.+)」って言うとき、顔が明るく見える。一番良かったところは何？$/,
+      m => idx === 0 ? `Your face lights up when you say "${m[1]}". What part was best?`
+        : `说「${m[1]}」的时候，你的表情都亮了。最好的部分是什么？`],
     [/^(.+)から通知を受け取る$/, m => idx === 0 ? `Get notifications from ${translateText(m[1])}` : `接收来自${translateText(m[1])}的通知`],
     [/^(.+)からメッセージ$/, m => idx === 0 ? `Message from ${translateText(m[1])}` : `来自${translateText(m[1])}的消息`],
     [/^(.+)のプロフィール$/, m => idx === 0 ? `${translateText(m[1])}'s profile` : `${translateText(m[1])}的资料`],
