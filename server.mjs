@@ -277,7 +277,7 @@ async function handleTranscribe(req, res) {
 // CLOUDFLARE_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN (token needs only the
 // "Account > D1 > Edit" permission). Without them the board falls back to
 // the old in-memory behaviour and logs that fact.
-const BOARD_GROUPS = ['bts','twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit','hearts2hearts','seventeen','stray-kids','enhypen','tomorrow-x-together','ateez','zerobaseone','riize','boynextdoor','tws'];
+const BOARD_GROUPS = ['bts','twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit','hearts2hearts','seventeen','stray-kids','enhypen','tomorrow-x-together','ateez','zerobaseone','riize','boynextdoor','tws','izna','exo'];
 const BOARD_MAX_POSTS = 500;
 const BOARD_MAX_REPLIES = 200;
 const boardPosts = [];
@@ -1127,7 +1127,9 @@ const NEWS_GROUPS = {
   'zerobaseone': ['ZEROBASEONE', '제로베이스원'],
   'riize': ['RIIZE', '라이즈 RIIZE'],
   'boynextdoor': ['BOYNEXTDOOR', '보이넥스트도어'],
-  'tws': ['TWS', '투어스 TWS']
+  'tws': ['TWS', '투어스 TWS'],
+  'izna': ['izna', '이즈나 izna'],
+  'exo': ['EXO', '엑소 EXO']
 };
 const NEWS_CACHE_MS = 30 * 60 * 1000;
 const NEWS_MAX_ITEMS = 20;
