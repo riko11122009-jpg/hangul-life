@@ -307,7 +307,32 @@ const boardPersistEnabled = Boolean(D1_ACCOUNT_ID && D1_DATABASE_ID && D1_API_TO
 let boardLoaded = false;
 let boardMutatedBeforeLoad = false;
 
-async function d1Query(sql, params = []){
+// D1 free-plan quota guard (2026-12-22 incident): the daily rows-read
+// limit was exhausted, then the board loader retried a full-table scan
+// every 30s and /api/stats re-ran COUNT(*) over ~76k visitor rows
+// every 3 minutes, so the quota could never recover and the board /
+// stats fell back to seed posts and memory counts. Once D1 reports a
+// quota error we stop issuing that kind of query until the daily
+// reset (00:00 UTC); callers may pass {probe:true} for one bounded
+// retry after a long backoff. Reads and writes have separate quotas,
+// so they are blocked separately.
+let d1ReadQuotaUntil = 0;
+let d1WriteQuotaUntil = 0;
+function d1QuotaResetAt(now = Date.now()){
+  const d = new Date(now);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) + 60_000;
+}
+function d1IsQuotaError(message){
+  return /exceeded[^.]*\b(limit|quota)\b|daily limit|rows?\s+(read|written)|quota/i.test(String(message || ''));
+}
+async function d1Query(sql, params = [], opts = {}){
+  const kind = opts.kind || (/^\s*select\b/i.test(sql) ? 'read' : 'write');
+  const blockedUntil = kind === 'read' ? d1ReadQuotaUntil : d1WriteQuotaUntil;
+  if(!opts.probe && Date.now() < blockedUntil){
+    const err = new Error(`D1 ${kind} quota exhausted; paused until daily reset`);
+    err.d1Quota = true;
+    throw err;
+  }
   const r = await fetch(`${D1_API_BASE}/accounts/${D1_ACCOUNT_ID}/d1/database/${D1_DATABASE_ID}/query`, {
     method: 'POST',
     signal: AbortSignal.timeout(10_000),
@@ -317,80 +342,126 @@ async function d1Query(sql, params = []){
   const data = await r.json().catch(() => null);
   if(!r.ok || !data?.success){
     const msg = data?.errors?.map(e => e.message).join('; ') || `HTTP ${r.status}`;
-    throw new Error(`D1 query failed: ${msg}`);
+    const err = new Error(`D1 query failed: ${msg}`);
+    if(d1IsQuotaError(msg)){
+      err.d1Quota = true;
+      if(kind === 'read') d1ReadQuotaUntil = d1QuotaResetAt();
+      else d1WriteQuotaUntil = d1QuotaResetAt();
+    }
+    throw err;
   }
   return data.result?.[0]?.results || [];
 }
 
 // Debounced, coalescing write queue: latest state per entity wins, failures
-// keep the pending writes and retry with backoff (5s -> 60s).
-const boardPendingWrites = new Map(); // key -> {sql, params}
+// keep the pending writes and retry with backoff. Each write has a due
+// time: posts/replies flush in ~1s so they survive restarts, while
+// profile (XP ranking) and like writes coalesce for tens of seconds —
+// with 700+ concurrent users they were burning the D1 daily
+// rows-written quota (100k/day) on near-identical re-saves.
+const boardPendingWrites = new Map(); // key -> {sql, params, due}
 let boardFlushTimer = null;
+let boardFlushTimerDue = Infinity;
 let boardFlushing = false;
 let boardRetryDelay = 5_000;
-function boardQueueWrite(key, sql, params){
+function boardQueueWrite(key, sql, params, delayMs = 1_200){
   if(!boardPersistEnabled) return;
   if(!boardLoaded) boardMutatedBeforeLoad = true;
-  boardPendingWrites.set(key, { sql, params });
-  boardScheduleFlush(1_200);
+  const prev = boardPendingWrites.get(key);
+  boardPendingWrites.set(key, {
+    sql, params,
+    // Keep the earliest due time so a steady stream of updates to the
+    // same entity still flushes instead of being postponed forever.
+    due: Math.min(prev?.due ?? Infinity, Date.now() + delayMs)
+  });
+  boardScheduleFlush();
 }
-function boardScheduleFlush(delay){
-  if(boardFlushTimer || boardFlushing) return;
-  boardFlushTimer = setTimeout(() => { boardFlushTimer = null; boardFlushWrites(); }, delay);
+function boardScheduleFlush(){
+  if(boardFlushing || !boardPendingWrites.size) return;
+  let earliest = Infinity;
+  for(const write of boardPendingWrites.values()) earliest = Math.min(earliest, write.due);
+  // A post (due in ~1s) queued after a profile (due in 45s) must pull
+  // the timer earlier, not wait behind it.
+  if(boardFlushTimer && boardFlushTimerDue <= earliest) return;
+  if(boardFlushTimer) clearTimeout(boardFlushTimer);
+  boardFlushTimerDue = earliest;
+  const delay = Math.max(0, Math.min(earliest - Date.now(), 600_000));
+  boardFlushTimer = setTimeout(() => {
+    boardFlushTimer = null;
+    boardFlushTimerDue = Infinity;
+    boardFlushWrites();
+  }, delay);
   boardFlushTimer.unref?.();
 }
 async function boardFlushWrites(){
   if(boardFlushing || !boardPendingWrites.size) return;
+  const now = Date.now();
+  const entries = [...boardPendingWrites.entries()].filter(([, w]) => w.due <= now);
+  if(!entries.length){ boardScheduleFlush(); return; }
   boardFlushing = true;
-  const entries = [...boardPendingWrites.entries()];
-  boardPendingWrites.clear();
+  for(const [key] of entries) boardPendingWrites.delete(key);
   // Writes are per-entity and independent: run a few in parallel so a
   // burst of posts does not queue behind sequential D1 round-trips.
   const failed = [];
+  let quotaHit = false;
   let next = 0;
   await Promise.all(Array.from({length: Math.min(4, entries.length)}, async () => {
     while(next < entries.length){
       const [key, write] = entries[next++];
       try{ await d1Query(write.sql, write.params); }
-      catch(e){ failed.push([key, write]); console.error('[board] persist failed, will retry:', e.message); }
+      catch(e){
+        failed.push([key, write]);
+        if(e.d1Quota) quotaHit = true;
+        console.error('[board] persist failed, will retry:', e.message);
+      }
     }
   }));
   boardFlushing = false;
   if(failed.length){
     // Re-queue failed writes unless a newer write for the same entity
-    // already superseded them while flushing.
+    // already superseded them while flushing. They stay queued (posts
+    // are not dropped) and are retried after the quota reset instead
+    // of hammering D1 every minute.
+    const retryAt = quotaHit
+      ? Math.max(Date.now() + 30 * 60_000, Math.min(d1WriteQuotaUntil, Date.now() + 6 * 3600_000))
+      : Date.now() + boardRetryDelay;
     for(const [key, write] of failed){
-      if(!boardPendingWrites.has(key)) boardPendingWrites.set(key, write);
+      if(!boardPendingWrites.has(key)) boardPendingWrites.set(key, { ...write, due: retryAt });
     }
-    boardScheduleFlush(boardRetryDelay);
-    boardRetryDelay = Math.min(boardRetryDelay * 2, 60_000);
+    if(!quotaHit) boardRetryDelay = Math.min(boardRetryDelay * 2, 15 * 60_000);
   } else {
     boardRetryDelay = 5_000;
-    if(boardPendingWrites.size) boardScheduleFlush(300);
   }
+  boardScheduleFlush();
 }
 function boardSerializePost(p, parentId = ''){
   const { replies, likes, ...rest } = p;
   return JSON.stringify({ ...rest, parentId, likes: [...likes] });
 }
-function boardPersistPost(p, parentId = ''){
+function boardPersistPost(p, parentId = '', delayMs = 1_200){
   boardVersion++;
   boardQueueWrite('post:' + p.id,
     'INSERT INTO board_posts (id, parent_id, created_at, data) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id, created_at=excluded.created_at, data=excluded.data',
-    [p.id, parentId, p.createdAt, boardSerializePost(p, parentId)]);
-  boardQueueWrite('meta:seq',
-    "INSERT INTO board_meta (k, v) VALUES ('seq', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
-    [String(boardSeq)]);
+    [p.id, parentId, p.createdAt, boardSerializePost(p, parentId)], delayMs);
+  // No board_meta seq write per post/like anymore: it doubled the
+  // rows written for every post. The sequence is recovered from the
+  // loaded post IDs (and IDs carry a timestamp suffix, so they stay
+  // unique even if the sequence restarts).
 }
 function boardDeletePostRow(id){
+  // Never delete stored rows we have not loaded yet: while the first
+  // D1 load is failing, memory only holds seeds/new posts, and
+  // trimming that must not erase the real board in D1.
+  if(!boardLoaded) return;
   boardQueueWrite('post:' + id, 'DELETE FROM board_posts WHERE id = ?', [id]);
 }
 function boardPersistProfile(profile){
   boardQueueWrite('profile:' + profile.authorId,
     'INSERT INTO board_profiles (author_id, updated_at, data) VALUES (?, ?, ?) ON CONFLICT(author_id) DO UPDATE SET updated_at=excluded.updated_at, data=excluded.data',
-    [profile.authorId, profile.updatedAt, JSON.stringify(profile)]);
+    [profile.authorId, profile.updatedAt, JSON.stringify(profile)], 45_000);
 }
 function boardDeleteProfileRow(authorId){
+  if(!boardLoaded) return; // see boardDeletePostRow
   boardQueueWrite('profile:' + authorId, 'DELETE FROM board_profiles WHERE author_id = ?', [authorId]);
 }
 
@@ -494,13 +565,28 @@ function boardSeed(persist = false){
   }
 }
 
-async function boardLoadFromD1(){
-  await d1Query('CREATE TABLE IF NOT EXISTS board_posts (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, data TEXT NOT NULL)');
-  await d1Query('CREATE TABLE IF NOT EXISTS board_profiles (author_id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL)');
-  await d1Query('CREATE TABLE IF NOT EXISTS board_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
-  const postRows = await d1Query('SELECT data FROM board_posts ORDER BY created_at ASC');
-  const profileRows = await d1Query('SELECT data FROM board_profiles ORDER BY updated_at ASC');
-  const metaRows = await d1Query("SELECT v FROM board_meta WHERE k = 'seq'");
+let boardTablesReady = false;
+async function boardLoadFromD1(probe = false){
+  if(!boardTablesReady){
+    await d1Query('CREATE TABLE IF NOT EXISTS board_posts (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, data TEXT NOT NULL)');
+    await d1Query('CREATE TABLE IF NOT EXISTS board_profiles (author_id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL)');
+    await d1Query('CREATE TABLE IF NOT EXISTS board_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    // Indexes keep the bounded loads below from scanning whole tables
+    // (rows read count against the D1 free-plan daily quota).
+    await d1Query('CREATE INDEX IF NOT EXISTS idx_board_posts_created ON board_posts (created_at)');
+    await d1Query('CREATE INDEX IF NOT EXISTS idx_board_profiles_updated ON board_profiles (updated_at)');
+    boardTablesReady = true;
+  }
+  // Bounded reads only: the newest posts/replies and the most recently
+  // active profiles. Older rows stay in D1 untouched; they are simply
+  // not held in memory (the board UI shows the newest 100 anyway).
+  const postRows = await d1Query(
+    'SELECT data FROM board_posts ORDER BY created_at DESC LIMIT 2000', [], {probe});
+  const profileRows = await d1Query(
+    'SELECT data FROM board_profiles ORDER BY updated_at DESC LIMIT 2000', [], {probe});
+  const metaRows = await d1Query("SELECT v FROM board_meta WHERE k = 'seq'", [], {probe});
+  postRows.reverse();
+  profileRows.reverse();
   const loadedPosts = [];
   const byId = new Map();
   const replies = [];
@@ -524,6 +610,10 @@ async function boardLoadFromD1(){
     try{ loadedProfiles.push(JSON.parse(row.data)); }catch{ /* skip corrupt row */ }
   }
   boardSeq = Math.max(boardSeq, Number(metaRows[0]?.v) || 0);
+  for(const post of byId.values()){
+    const n = Number(String(post.id).match(/^[pr](\d+)-/)?.[1]) || 0;
+    if(n > boardSeq) boardSeq = n;
+  }
   if(!boardMutatedBeforeLoad){
     boardPosts.length = 0;
     boardPosts.push(...loadedPosts.slice(-BOARD_MAX_POSTS));
@@ -562,14 +652,20 @@ const boardReady = (async () => {
   }catch(e){
     console.error('[board] initial D1 load failed, serving from memory and retrying:', e.message);
     if(!boardPosts.length) boardSeed();
+    // Exponential backoff (1min -> 30min). The old fixed 30s retry
+    // re-scanned the tables ~2,880 times a day and kept the D1
+    // rows-read quota exhausted, so the board never recovered.
+    // Stored posts are not deleted; new posts keep queueing for save.
+    let delay = 60_000;
     const retry = async () => {
-      try{ await boardLoadFromD1(); }
+      try{ await boardLoadFromD1(true); }
       catch(err){
         console.error('[board] D1 load retry failed:', err.message);
-        setTimeout(retry, 30_000).unref?.();
+        delay = Math.min(delay * 2, 30 * 60_000);
+        setTimeout(retry, delay).unref?.();
       }
     };
-    setTimeout(retry, 30_000).unref?.();
+    setTimeout(retry, delay).unref?.();
   }
 })();
 
@@ -710,7 +806,7 @@ function authCookieToken(req){
   }
   return '';
 }
-// Resolve only the user id (60s in-memory cache). Data saves happen on
+// Resolve only the user id (10min in-memory cache; logout clears it). Data saves happen on
 // every learning action; they used to cost two D1 round-trips and a
 // full user-row (up to 600KB) fetch each time.
 async function authSessionUserId(req){
@@ -718,7 +814,7 @@ async function authSessionUserId(req){
   if(!token || token.length > 200) return null;
   const tokenHash = authTokenHash(token);
   const hit = authSessionCache.get(tokenHash);
-  if(hit && Date.now() - hit.cachedAt < 60_000 && hit.expiresAt > Date.now()) return hit.userId;
+  if(hit && Date.now() - hit.cachedAt < 600_000 && hit.expiresAt > Date.now()) return hit.userId;
   let session = null;
   if(!boardPersistEnabled){
     session = authMemSessions.get(tokenHash) || null;
@@ -895,16 +991,39 @@ async function handleAuth(req, res, url){
 // The client keeps a random anonymous ID in localStorage. It pings once
 // per day for the daily/total counts, and every ~90s while the site is
 // open for the realtime "online now" count. Only a SHA-256 hash of that
-// ID is stored (no IP, no name, no personal data), in two D1 tables
-// that do not touch the board tables. Without D1 env vars this falls
-// back to in-memory counts. The online count is memory-only: the
-// periodic pings never write to D1.
-const statsMemoryVisitors = new Set();       // hashed visitor ids
-const statsMemoryDaily = new Map();          // day (JST) -> Set of hashes
-const statsPingedToday = new Set();          // day|hash already written (write dedupe)
+// ID is stored (no IP, no name, no personal data). Without D1 env vars
+// this falls back to in-memory counts. The online count is memory-only.
+//
+// Quota design (2026-12-22 incident): the old code wrote 2 D1 rows per
+// daily visitor (67,700 visitors = ~135k rows written, over the 100k/day
+// free limit) and /api/stats ran COUNT(*) + GROUP BY over ~76k visitor
+// rows every 3 minutes (tens of millions of rows read, over the 5M/day
+// limit), which also starved the board loader. Now:
+//  - daily/total counts live in small counter tables, loaded ONCE per
+//    process and kept in memory; /api/stats never scans visitor rows.
+//  - a daily visit only increments in-memory pending counters, flushed
+//    as 2 upserts every 15s no matter how many visitors arrived.
+//  - the visitor registry (site_visitors) is only consulted in batches
+//    to tell new visitors (total +1) from returning ones, and only new
+//    hashes are inserted. site_daily_visitors is kept as historical
+//    data for the one-time counter backfill; nothing is deleted.
+const statsMemoryVisitors = new Set();       // hashed visitor ids (memory fallback)
+const statsMemoryDaily = new Map();          // day (JST) -> Set of hashes (memory fallback)
+const statsPingedToday = new Set();          // day|hash already counted (dedupe)
 const onlineVisitors = new Map();            // hash -> last ping (ms), realtime only
 const ONLINE_WINDOW_MS = 180_000;            // pinged within the last 3 minutes = online
 let statsTablesReady = false;
+let statsLoaded = false;                     // counters loaded from D1
+let statsLoadInFlight = null;
+let statsLoadRetryAt = 0;
+let statsLoadDelay = 60_000;
+const statsCounters = new Map();             // day -> users (from D1 + pending)
+let statsTotal = 0;                          // total unique (from D1 + pending new)
+const statsPendingDaily = new Map();         // day -> increments not yet flushed
+let statsPendingTotal = 0;                   // new-visitor increments not yet flushed
+const statsRegistryQueue = new Map();        // hash -> first-seen ms, awaiting new/returning check
+let statsFlushTimer = null;
+let statsFlushing = false;
 
 let onlinePrunedAt = 0;
 function onlineCount(now = Date.now()){
@@ -927,8 +1046,128 @@ async function statsEnsureTables(){
   if(statsTablesReady || !boardPersistEnabled) return;
   await d1Query('CREATE TABLE IF NOT EXISTS site_visitors (visitor_hash TEXT PRIMARY KEY, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL)');
   await d1Query('CREATE TABLE IF NOT EXISTS site_daily_visitors (day TEXT NOT NULL, visitor_hash TEXT NOT NULL, PRIMARY KEY (day, visitor_hash))');
-  await d1Query('CREATE INDEX IF NOT EXISTS idx_site_daily_day ON site_daily_visitors (day)');
+  await d1Query('CREATE TABLE IF NOT EXISTS site_stats_counters (day TEXT PRIMARY KEY, users INTEGER NOT NULL)');
+  await d1Query('CREATE TABLE IF NOT EXISTS site_stats_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)');
   statsTablesReady = true;
+}
+// Load the small counter tables once. If they are empty (first run of
+// this code), backfill them from the historical visitor tables with a
+// single scan; after that the scan never runs again. Pending
+// increments collected while loading are added on top, so visitors
+// who arrived during the load are not lost or double-counted (their
+// hashes are not in the historical tables yet).
+async function statsLoadCounters(){
+  if(statsLoaded || !boardPersistEnabled) return;
+  if(statsLoadInFlight) return statsLoadInFlight;
+  if(Date.now() < statsLoadRetryAt) return;
+  statsLoadInFlight = (async () => {
+    try{
+      await statsEnsureTables();
+      let counterRows = await d1Query('SELECT day, users FROM site_stats_counters ORDER BY day DESC LIMIT 60');
+      let metaRows = await d1Query("SELECT v FROM site_stats_meta WHERE k = 'total'");
+      if(!counterRows.length && !metaRows.length){
+        const [totalRows, dailyRows] = await Promise.all([
+          d1Query('SELECT COUNT(*) AS n FROM site_visitors'),
+          d1Query('SELECT day, COUNT(*) AS n FROM site_daily_visitors GROUP BY day')
+        ]);
+        const daily = dailyRows.map(r => [r.day, Number(r.n) || 0]);
+        for(let i = 0; i < daily.length; i += 50){
+          const chunk = daily.slice(i, i + 50);
+          await d1Query(
+            `INSERT OR IGNORE INTO site_stats_counters (day, users) VALUES ${chunk.map(() => '(?, ?)').join(', ')}`,
+            chunk.flat());
+        }
+        await d1Query("INSERT OR IGNORE INTO site_stats_meta (k, v) VALUES ('total', ?)",
+          [Number(totalRows[0]?.n) || 0]);
+        counterRows = daily.map(([day, users]) => ({day, users}));
+        metaRows = [{v: Number(totalRows[0]?.n) || 0}];
+        console.log('[stats] counters backfilled from visitor tables');
+      }
+      statsCounters.clear();
+      for(const r of counterRows) statsCounters.set(r.day, Number(r.users) || 0);
+      statsTotal = Number(metaRows[0]?.v) || 0;
+      statsLoaded = true;
+      statsLoadDelay = 60_000;
+      console.log(`[stats] counters loaded: total=${statsTotal}, today=${statsCounters.get(jstDay()) || 0}`);
+      statsScheduleFlush(1_000);
+    }catch(e){
+      // Back off instead of re-scanning: a failed backfill is the most
+      // expensive query we have, and retrying it kept the quota dead.
+      statsLoadRetryAt = Date.now() + statsLoadDelay;
+      statsLoadDelay = Math.min(statsLoadDelay * 2, 2 * 3600_000);
+      console.error('[stats] counter load failed, serving memory counts and retrying later:', e.message);
+    }finally{
+      statsLoadInFlight = null;
+    }
+  })();
+  return statsLoadInFlight;
+}
+function statsScheduleFlush(delay = 15_000){
+  if(statsFlushTimer || statsFlushing || !boardPersistEnabled) return;
+  statsFlushTimer = setTimeout(() => { statsFlushTimer = null; statsFlush(); }, delay);
+  statsFlushTimer.unref?.();
+}
+async function statsFlush(){
+  if(statsFlushing || !boardPersistEnabled) return;
+  if(!statsLoaded){
+    // Hold pending increments until counters are loaded so the
+    // backfill cannot double-count them.
+    await statsLoadCounters();
+    if(!statsLoaded){ statsScheduleFlush(60_000); return; }
+  }
+  const dailyEntries = [...statsPendingDaily.entries()].filter(([, n]) => n > 0);
+  const totalInc = statsPendingTotal;
+  const registry = [...statsRegistryQueue.entries()];
+  if(!dailyEntries.length && !totalInc && !registry.length) return;
+  statsFlushing = true;
+  try{
+    // New vs returning, in batches of 100 index lookups.
+    let newHashes = [];
+    for(let i = 0; i < registry.length; i += 100){
+      const chunk = registry.slice(i, i + 100);
+      const rows = await d1Query(
+        `SELECT visitor_hash FROM site_visitors WHERE visitor_hash IN (${chunk.map(() => '?').join(', ')})`,
+        chunk.map(([hash]) => hash));
+      const known = new Set(rows.map(r => r.visitor_hash));
+      newHashes.push(...chunk.filter(([hash]) => !known.has(hash)));
+    }
+    for(let i = 0; i < newHashes.length; i += 50){
+      const chunk = newHashes.slice(i, i + 50);
+      await d1Query(
+        `INSERT OR IGNORE INTO site_visitors (visitor_hash, first_seen, last_seen) VALUES ${chunk.map(() => '(?, ?, ?)').join(', ')}`,
+        chunk.flatMap(([hash, seen]) => [hash, seen, seen]));
+    }
+    const newCount = newHashes.length;
+    for(const [day, n] of dailyEntries){
+      await d1Query(
+        'INSERT INTO site_stats_counters (day, users) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET users = users + excluded.users',
+        [day, n]);
+    }
+    const totalDelta = totalInc + newCount;
+    if(totalDelta > 0){
+      await d1Query(
+        "INSERT INTO site_stats_meta (k, v) VALUES ('total', ?) ON CONFLICT(k) DO UPDATE SET v = v + excluded.v",
+        [totalDelta]);
+    }
+    // Committed: move pending into the loaded counters.
+    for(const [day, n] of dailyEntries){
+      statsCounters.set(day, (statsCounters.get(day) || 0) + n);
+      statsPendingDaily.set(day, (statsPendingDaily.get(day) || 0) - n);
+      if(statsPendingDaily.get(day) <= 0) statsPendingDaily.delete(day);
+    }
+    statsTotal += totalDelta;
+    statsPendingTotal -= totalInc;
+    for(const [hash] of registry) statsRegistryQueue.delete(hash);
+  }catch(e){
+    // Keep everything pending and retry with a long backoff; counts
+    // are delayed, never dropped, and D1 is not hammered.
+    console.error('[stats] flush failed, will retry:', e.message);
+    statsFlushing = false;
+    statsScheduleFlush(e.d1Quota ? 30 * 60_000 : 5 * 60_000);
+    return;
+  }
+  statsFlushing = false;
+  if(statsPendingDaily.size || statsPendingTotal || statsRegistryQueue.size) statsScheduleFlush(15_000);
 }
 async function handleVisit(req, res){
   let body; try{ body = await readJsonBody(req, 4 * 1024); }catch{ return sendJson(res, 400, {error:'bad_body'}); }
@@ -942,77 +1181,57 @@ async function handleVisit(req, res){
   statsMemoryVisitors.add(hash);
   if(!statsMemoryDaily.has(day)) statsMemoryDaily.set(day, new Set());
   statsMemoryDaily.get(day).add(hash);
-  // Persist in the background: the ping must never wait on two D1
-  // round-trips (that made every first visit of the day feel slow,
-  // and 700+ users/day queueing on D1 slowed everything else too).
   // Periodic online pings send countDaily:false once the day's visit
   // is recorded, so they never touch D1 at all. Old clients that do
-  // not send the field keep the previous persist-once behaviour.
+  // not send the field keep the previous count-once behaviour.
   const countDaily = body.countDaily !== false;
-  if(countDaily && boardPersistEnabled && !statsPingedToday.has(day + '|' + hash)){
+  if(countDaily && !statsPingedToday.has(day + '|' + hash)){
     if(statsPingedToday.size > 200000){
       for(const k of statsPingedToday) if(!k.startsWith(day + '|')) statsPingedToday.delete(k);
     }
-    // Keep only today/yesterday in memory; D1 holds the real counts.
     if(statsMemoryDaily.size > 2){
       for(const d of statsMemoryDaily.keys()) if(d < day) statsMemoryDaily.delete(d);
     }
     statsPingedToday.add(day + '|' + hash);
-    (async () => {
-      try{
-        await statsEnsureTables();
-        await Promise.all([
-          d1Query('INSERT INTO site_visitors (visitor_hash, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(visitor_hash) DO UPDATE SET last_seen=excluded.last_seen', [hash, now, now]),
-          d1Query('INSERT OR IGNORE INTO site_daily_visitors (day, visitor_hash) VALUES (?, ?)', [day, hash])
-        ]);
-      }catch(e){
-        statsPingedToday.delete(day + '|' + hash); // allow a later ping to retry
-        console.error('[stats] persist failed:', e.message);
-      }
-    })();
+    if(boardPersistEnabled){
+      statsPendingDaily.set(day, (statsPendingDaily.get(day) || 0) + 1);
+      if(!statsRegistryQueue.has(hash)) statsRegistryQueue.set(hash, now);
+      statsLoadCounters();
+      statsScheduleFlush(15_000);
+    }
   }
   return sendJson(res, 200, {ok:true, online: onlineCount(now)});
 }
-let statsCache = null; // {at, payload}
+let statsCache = null; // kept for the startup pre-warm shape
 let statsInFlight = null;
 async function computeStats(){
   const today = jstDay();
-  let total = statsMemoryVisitors.size;
-  let daily = [...statsMemoryDaily.entries()].map(([day, set]) => ({day, users:set.size}));
-  let source = 'memory';
-  if(boardPersistEnabled){
-    try{
-      await statsEnsureTables();
-      const [totalRows, dailyRows] = await Promise.all([
-        d1Query('SELECT COUNT(*) AS n FROM site_visitors'),
-        d1Query('SELECT day, COUNT(*) AS n FROM site_daily_visitors GROUP BY day ORDER BY day DESC LIMIT 30')
-      ]);
-      total = Number(totalRows[0]?.n) || 0;
-      daily = dailyRows.map(r => ({day:r.day, users:Number(r.n) || 0}));
-      source = 'd1';
-    }catch(e){
-      console.error('[stats] read failed, serving memory counts:', e.message);
-    }
+  if(boardPersistEnabled && !statsLoaded) await statsLoadCounters();
+  let total;
+  let daily;
+  let source;
+  if(statsLoaded){
+    const byDay = new Map(statsCounters);
+    for(const [day, n] of statsPendingDaily) byDay.set(day, (byDay.get(day) || 0) + n);
+    daily = [...byDay.entries()].map(([day, users]) => ({day, users}));
+    // Pending new visitors are not known until the registry check
+    // runs; count queued hashes as an upper-bound-free estimate only
+    // after flush, so total never overshoots.
+    total = statsTotal + statsPendingTotal;
+    source = 'd1';
+  }else{
+    total = statsMemoryVisitors.size;
+    daily = [...statsMemoryDaily.entries()].map(([day, set]) => ({day, users:set.size}));
+    source = 'memory';
   }
   daily.sort((a, b) => b.day.localeCompare(a.day));
   const todayUsers = daily.find(d => d.day === today)?.users || 0;
   return {today, todayUsers, totalUsers: total, online: onlineCount(), daily: daily.slice(0, 30), source};
 }
 async function handleStats(req, res){
-  // Counts change slowly; cache for 3 minutes and coalesce concurrent
-  // misses so /api/stats never fans out into repeated D1 queries.
-  if(!statsCache || Date.now() - statsCache.at > 180_000){
-    if(!statsInFlight){
-      statsInFlight = computeStats()
-        .then(payload => { statsCache = {at: Date.now(), payload}; return payload; })
-        .finally(() => { statsInFlight = null; });
-    }
-    if(!statsCache) await statsInFlight;
-    else statsInFlight.catch(() => {}); // serve stale while refreshing
-  }
-  // The daily/total counts may be up to 3 minutes old, but "online" is
-  // realtime, so always report the fresh in-memory count.
-  return sendJson(res, 200, {...statsCache.payload, online: onlineCount()}, req);
+  // Served from in-memory counters: no D1 query per request at all.
+  const payload = await computeStats();
+  return sendJson(res, 200, payload, req);
 }
 
 // ---- Web Push: notifications from your oshi ----
@@ -1420,7 +1639,7 @@ async function handleBoard(req, res, url){
     if(m[2] === 'like'){
       if(!meta.clientId) return sendJson(res, 400, {error:'no_client', message:'いいねできませんでした。'});
       if(post.likes.has(meta.clientId)) post.likes.delete(meta.clientId); else post.likes.add(meta.clientId);
-      boardPersistPost(post);
+      boardPersistPost(post, '', 20_000); // likes coalesce; see write queue
       return sendJson(res, 200, {likes:post.likes.size, liked:post.likes.has(meta.clientId)});
     }
     const v = boardValidateText(body.text);
@@ -1978,8 +2197,8 @@ createServer(async (req, res) => {
 }).listen(port, () => {
   console.log(`HANGUL LIFE listening on ${port}`);
   warmStaticCache();
-  // Pre-warm the stats cache so the first /api/stats after a deploy
-  // does not wait on D1 COUNT queries (measured ~3s in production).
+  // Load the visitor counters once at startup (small tables only;
+  // /api/stats itself never scans the visitor registry).
   if (boardPersistEnabled) {
     setTimeout(() => {
       if (!statsInFlight && !statsCache) {
