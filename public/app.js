@@ -713,6 +713,754 @@ function startJapaneseSpecialConversation(level){
   overlay.addEventListener('click', e => { if(e.target === overlay) overlay.remove(); });
 }
 
+// ---- Japanese-mode lesson: same shape as the Korean lesson ----
+// Start screen (level chips + sentence length + new/speak cards),
+// 3 new items introduced with meaning first, then listen / speak /
+// word / grammar-or-native / write / typing / dictation steps with
+// pronunciation interleaved. Speak steps must reach 60 points to
+// advance (unlimited retries), exactly like the Korean lesson.
+// Only the learned content is Japanese; body text follows the
+// Korean / English / Chinese choice. Preview link only.
+const JP_LESSON_KANA_READING = {
+  'こんにちは':'こんにちは','おはようございます':'おはようございます','こんばんは':'こんばんは',
+  'ありがとうございます':'ありがとうございます','すみません':'すみません','いただきます':'いただきます',
+  'ごちそうさまでした':'ごちそうさまでした','だいすき':'だいすき','推し':'おし','歌':'うた','夢':'ゆめ',
+  '友達':'ともだち','今日':'きょう','明日':'あした','水':'みず','ご飯':'ごはん','学校':'がっこう',
+  '勉強':'べんきょう','嬉しい':'うれしい','頑張る':'がんばる','映画':'えいが','音楽':'おんがく',
+  '写真':'しゃしん','手紙':'てがみ','約束':'やくそく','気持ち':'きもち','思い出':'おもいで',
+  '未来':'みらい','言葉':'ことば','笑顔':'えがお','涙':'なみだ','心':'こころ'
+};
+// [example sentence, meaning ko, meaning en, meaning zh] per word
+const JP_LESSON_WORD_EXAMPLES = {
+  '推し':['推しに会いたいです。','최애를 만나고 싶어요.','I want to meet my bias.','想见到推。'],
+  '歌':['この歌が大好きです。','이 노래를 정말 좋아해요.','I love this song.','我非常喜欢这首歌。'],
+  '夢':['夢をあきらめません。','꿈을 포기하지 않아요.','I won’t give up on my dream.','我不会放弃梦想。'],
+  '友達':['友達と話しました。','친구와 이야기했어요.','I talked with my friend.','我和朋友聊了天。'],
+  '今日':['今日も頑張ります。','오늘도 열심히 할게요.','I’ll do my best today too.','今天也会努力。'],
+  '明日':['明日また会いましょう。','내일 또 만나요.','Let’s meet again tomorrow.','明天再见面吧。'],
+  '水':['水を飲みたいです。','물을 마시고 싶어요.','I want to drink water.','我想喝水。'],
+  'ご飯':['ご飯を食べました。','밥을 먹었어요.','I ate a meal.','我吃过饭了。'],
+  '学校':['学校へ行きます。','학교에 가요.','I go to school.','我去学校。'],
+  '勉強':['日本語を勉強しています。','일본어를 공부하고 있어요.','I am studying Japanese.','我正在学日语。'],
+  '嬉しい':['会えて嬉しいです。','만나서 기뻐요.','I’m happy to meet you.','见到你很开心。'],
+  '頑張る':['明日も頑張ります。','내일도 열심히 할게요.','I’ll do my best tomorrow too.','明天也会努力。']
+};
+// Extra lesson-only items so every level has its own pool.
+// [Japanese, reading, meaning ko, meaning en, meaning zh, example, ex ko, ex en, ex zh]
+const JP_LESSON_WORDS_EXTRA = [
+  ['映画','えいが · eiga','영화','movie','电影','映画を見ました。','영화를 봤어요.','I watched a movie.','我看了电影。'],
+  ['音楽','おんがく · ongaku','음악','music','音乐','音楽を聞きます。','음악을 들어요.','I listen to music.','我听音乐。'],
+  ['写真','しゃしん · shashin','사진','photo','照片','写真を撮りました。','사진을 찍었어요.','I took a photo.','我拍了照片。'],
+  ['手紙','てがみ · tegami','편지','letter','信','手紙を書きました。','편지를 썼어요.','I wrote a letter.','我写了信。'],
+  ['約束','やくそく · yakusoku','약속','promise','约定','約束を守ります。','약속을 지킬게요.','I’ll keep my promise.','我会遵守约定。'],
+  ['気持ち','きもち · kimochi','마음 / 기분','feelings','心情','気持ちを伝えたいです。','마음을 전하고 싶어요.','I want to share my feelings.','我想传达我的心情。'],
+  ['思い出','おもいで · omoide','추억','memory','回忆','大切な思い出です。','소중한 추억이에요.','It’s a precious memory.','这是珍贵的回忆。'],
+  ['未来','みらい · mirai','미래','future','未来','未来が楽しみです。','미래가 기대돼요.','I look forward to the future.','我期待未来。'],
+  ['言葉','ことば · kotoba','말 / 단어','words / language','话语','言葉の力は大きいです。','말의 힘은 커요.','Words have great power.','话语的力量很大。'],
+  ['笑顔','えがお · egao','미소','smile','笑脸','笑顔が素敵です。','미소가 멋져요.','Your smile is lovely.','笑容真好看。'],
+  ['涙','なみだ · namida','눈물','tears','眼泪','涙が出ました。','눈물이 났어요.','Tears came out.','我流泪了。'],
+  ['心','こころ · kokoro','마음','heart','心','心から応援しています。','진심으로 응원하고 있어요.','I’m cheering from my heart.','我真心为你加油。']
+];
+const JP_LESSON_NATIVE_EXTRA = [
+  ['さすがです','sasuga desu','역시 대단해요','As expected, amazing','不愧是你'],
+  ['気をつけて','ki wo tsukete','조심해요','Take care','小心一点'],
+  ['無理しないで','muri shinaide','무리하지 마요','Don’t push yourself','不要勉强'],
+  ['楽しかったです','tanoshikatta desu','즐거웠어요','It was fun','很开心'],
+  ['会いたかったです','aitakatta desu','보고 싶었어요','I missed you / wanted to see you','好想见你'],
+  ['ずっと応援しています','zutto ouen shite imasu','계속 응원하고 있어요','I’ll always be cheering for you','我会一直为你加油']
+];
+// [pattern, example, explanation ko, en, zh, quiz sentence, options, answer]
+const JP_LESSON_GRAMMAR_EXTRA = [
+  ['〜たいです','推しに会いたいです。','「~하고 싶어요」 희망 표현','“I want to ~”','“想~”的愿望表达','うたを聞き＿＿です。',['たい','ください','へ','が'],0],
+  ['〜てもいいですか','写真を撮ってもいいですか。','「~해도 돼요?」 허락을 묻는 표현','“May I ~?” asking permission','“可以~吗？”询问许可','ここに座っ＿＿いいですか。',['ても','たい','から','へ'],0],
+  ['〜から','好きだから応援しています。','「~니까 / ~라서」 이유 표현','“because ~” giving a reason','“因为~”表示理由','嬉しい＿＿、笑顔になりました。',['から','たい','ください','へ'],0],
+  ['〜と思います','明日は晴れると思います。','「~라고 생각해요」 의견 표현','“I think ~” giving an opinion','“我觉得~”表达意见','この歌は素敵だ＿＿思います。',['と','が','へ','を'],0]
+];
+const JP_LESSON_GRAMMAR_QUIZ = {
+  '〜は〜です':['わたしは がくせい＿＿。',['です','ます','ください','へ'],0],
+  '〜が好きです':['うた＿＿すきです。',['が','を','へ','に'],0],
+  '〜へ行きます':['がっこう＿＿いきます。',['へ','が','を','です'],0],
+  '〜てください':['ゆっくり はなして＿＿。',['ください','です','ます','へ'],0]
+};
+// [short, long, meaning ko, meaning en, meaning zh]
+const JP_LESSON_SPEAK_EXTRA = [
+  ['会いたかったです。','ずっと会いたかったです。今日会えて本当に嬉しいです。','보고 싶었어요.','I missed you.','好想见你。'],
+  ['無理しないでください。','疲れたときは無理しないで、ゆっくり休んでください。','무리하지 마세요.','Please don’t push yourself.','请不要勉强。'],
+  ['思い出をありがとう。','素敵な思い出をありがとう。ずっと忘れません。','추억 고마워요.','Thank you for the memories.','谢谢这段回忆。'],
+  ['未来も一緒に応援します。','これからも未来まで、ずっと一緒に応援していきます。','미래에도 함께 응원할게요.','I’ll keep cheering into the future.','未来也会一直为你加油。']
+];
+const JP_LESSON_UI = {
+  ko:{lead:'처음 나오는 단어와 문법은 먼저 뜻을 설명한 뒤에 문제를 내요. 단어·문법·듣기 사이사이에 발음 문제도 들어가서 소리 내어 외울 수 있어요.',
+    chooseLevel:'레벨 고르기', levels:['입문','초급','중급','고급','믹스'],
+    new3:'새로 배우는 것 3개', new3desc:'새 단어·문법은 소개 카드로 뜻을 외운 뒤, 뒤쪽에서 퀴즈로 나와요',
+    speak3:'발음 3번', speak3desc:'녹음해서 AI 채점. 60점 이상 합격할 때까지 다음으로 못 가요. 재도전은 몇 번이든 돼요',
+    stats:(done,seen)=>`완료한 레슨: ${done}회. 지금까지 본 말: ${seen}개 (본 말은 다음부터 복습 문제가 돼요). 발음 채점은 기기 안의 AI로 하고, 녹음은 기기 밖으로 나가지 않아요. 처음에만 AI 모델 다운로드가 있어요 (Wi-Fi 추천).`,
+    start:'레슨 시작하기', steps:'단계', correctCount:(c,s)=>`정답 ${c} / ${s}문제`,
+    newWord:'새 단어', newGrammar:'새 문법', newNative:'새 표현', remind:'기억해 보자',
+    introPrompt:'먼저 뜻을 외우자', remindPrompt:'오랜만의 말이에요. 뜻을 기억해 봐요',
+    wordQuiz:'단어 퀴즈', listenQuiz:'듣고 고르기', grammarQuiz:'문법 퀴즈', nativeQuiz:'네이티브 표현 퀴즈',
+    writeQuiz:'쓰기 레슨', typingQuiz:'키보드 입력', speakLabel:'발음',
+    meaningQ:'이 단어의 뜻은?', reverseQ:m=>`「${m}」는 일본어로?`, listenPrompt:'들린 단어의 뜻은?',
+    grammarPrompt:'빈칸에 들어가는 것은?', nativePrompt:'이 표현의 뜻은?', nativeSub:'쓰는 장면에 주의',
+    writePrompt:'손가락으로 따라 써 보세요', typingPrompt:'히라가나 키보드로 입력해 보세요',
+    speakPrompt:'소리 내어 읽어 보세요', listenWord:'단어 듣기', listenExample:'예문 듣기', listenPron:'발음 듣기',
+    slow:'천천히 듣기', normal:'보통으로 듣기', model:'모범 듣기', usage:'쓰는 장면', caution:'주의: 장면에 맞게 써 보세요.',
+    optionalSpeak:'소리 내어 보기 (선택)', record:'녹음해서 AI 채점', gotIt:'외웠어요, 다음으로', remembered:'기억났어요, 다음으로',
+    next:'다음으로', result:'결과 보기', correct:'정답이에요.', wrong:'아쉬워요.',
+    dictLabel:'들은 일본어', dictPlaceholder:'여기에 일본어로 입력', grade:'채점하기', points:'점',
+    passLine:s=>`합격 라인 ${s}점`, speakStatus0:'합격할 때까지 다음으로 못 가요. 재도전은 몇 번이든 돼요.',
+    attempts:(a,b,s,p)=>`도전 ${a}회 / 최고 <strong>${b}점</strong> / 합격 라인 ${s}점${p?' / <strong>합격 완료</strong>':''}`,
+    speakPass:(score,s)=>`<strong>합격!</strong> ${score}점으로 합격 라인 (${s}점) 을 넘었어요. 피드백을 읽고 다음으로 가세요. 점수를 더 올리고 싶으면 다시 녹음해도 돼요.`,
+    speakFail:(rem,score,best)=>`앞으로 ${rem}점이면 합격이에요 (이번 ${score}점 / 최고 ${best}점). 합격할 때까지 다음으로 못 가니까, 모범을 듣고 다시 도전해 보세요. 몇 번이든 도전할 수 있어요.`,
+    hint:'힌트', hintBody:'「천천히 듣기」→ 단어별 버튼으로 한 단어씩 → 전체를 이어서 읽는 순서로 연습해 보세요. 위 피드백의 조언도 봐 보세요.',
+    wordByWord:'단어별로 듣고 연습할 수 있어요 (누르면 천천히 재생)',
+    dictExplain:(jp,m)=>`정답: ${jp} (${m})`, writeOk:'예쁘게 썼어요!', writeFirst:'먼저 가이드를 따라 써 보세요.',
+    typingOk:'정확히 입력했어요!', typingWrong:(jp,acc)=>`아쉬워요. 정답: ${jp} / 정확도 ${acc}%`,
+    clear:'지우기', check:'확인하기', back:'⌫',
+    finishTitle:'레슨 완료!', finishLead:'수고하셨어요!',
+    scoreLine:(c,s,xp,done)=>`정답 ${c} / ${s}문제 / 획득 XP: <strong>+${xp} XP</strong> / 완료한 레슨: ${done}회`,
+    newLearned:'오늘 새로 외운 말:', again:'한 번 더 레슨', oshiTalk:'최애와 모의 대화', home:'홈으로',
+    fanmade:'※ 팬메이드 연습용 메시지예요. 본인의 실제 발언이 아니에요.'},
+  en:{lead:'New words and grammar are explained first, then quizzed. Pronunciation questions are mixed in between words, grammar and listening, so you can learn out loud.',
+    chooseLevel:'Choose a level', levels:['Beginner','Elementary','Intermediate','Advanced','Mix'],
+    new3:'3 new items', new3desc:'New words and grammar appear on intro cards first, then come back as quizzes later',
+    speak3:'3 speaking turns', speak3desc:'Record for AI scoring. You cannot move on until you pass with 60+ points. Retry as many times as you like',
+    stats:(done,seen)=>`Lessons completed: ${done}. Words seen so far: ${seen} (seen words become review questions next time). Pronunciation is scored by on-device AI and recordings never leave your device. The AI model downloads once at first (Wi-Fi recommended).`,
+    start:'Start lesson', steps:'steps', correctCount:(c,s)=>`Correct ${c} / ${s}`,
+    newWord:'New word', newGrammar:'New grammar', newNative:'New phrase', remind:'Remember this?',
+    introPrompt:'First, learn the meaning', remindPrompt:'It has been a while. Try to recall the meaning',
+    wordQuiz:'Word quiz', listenQuiz:'Listen and choose', grammarQuiz:'Grammar quiz', nativeQuiz:'Native phrase quiz',
+    writeQuiz:'Writing lesson', typingQuiz:'Keyboard typing', speakLabel:'Pronunciation',
+    meaningQ:'What does this word mean?', reverseQ:m=>`How do you say “${m}” in Japanese?`, listenPrompt:'What does the word you heard mean?',
+    grammarPrompt:'What goes in the blank?', nativePrompt:'What does this phrase mean?', nativeSub:'Mind the situation',
+    writePrompt:'Trace it with your finger', typingPrompt:'Type it with the hiragana keyboard',
+    speakPrompt:'Read it out loud', listenWord:'Listen to the word', listenExample:'Listen to the example', listenPron:'Listen to pronunciation',
+    slow:'Listen slowly', normal:'Listen normally', model:'Listen to the model', usage:'When to use it', caution:'Note: use it in the right situation.',
+    optionalSpeak:'Try saying it (optional)', record:'Record & AI score', gotIt:'Got it, next', remembered:'Remembered, next',
+    next:'Next', result:'See results', correct:'Correct.', wrong:'Not quite.',
+    dictLabel:'Japanese you heard', dictPlaceholder:'Type in Japanese here', grade:'Score it', points:'pts',
+    passLine:s=>`Pass line: ${s} pts`, speakStatus0:'You cannot move on until you pass. Retry as many times as you like.',
+    attempts:(a,b,s,p)=>`Attempts ${a} / Best <strong>${b} pts</strong> / Pass line ${s} pts${p?' / <strong>Passed</strong>':''}`,
+    speakPass:(score,s)=>`<strong>Passed!</strong> ${score} pts clears the pass line (${s} pts). Read the feedback, then move on. Record again if you want a higher score.`,
+    speakFail:(rem,score,best)=>`${rem} more points to pass (this time ${score} pts / best ${best} pts). You cannot move on until you pass, so listen to the model and try again. Unlimited retries.`,
+    hint:'Hint', hintBody:'Practise in this order: “Listen slowly” → each word button one by one → read the whole sentence. Check the advice in the feedback above too.',
+    wordByWord:'Listen word by word to practise (tap for slow playback)',
+    dictExplain:(jp,m)=>`Answer: ${jp} (${m})`, writeOk:'Beautifully written!', writeFirst:'Trace the guide first.',
+    typingOk:'Typed it correctly!', typingWrong:(jp,acc)=>`Not quite. Answer: ${jp} / Accuracy ${acc}%`,
+    clear:'Clear', check:'Check', back:'⌫',
+    finishTitle:'Lesson complete!', finishLead:'Great work!',
+    scoreLine:(c,s,xp,done)=>`Correct ${c} / ${s} / XP earned: <strong>+${xp} XP</strong> / Lessons completed: ${done}`,
+    newLearned:'New words learned today:', again:'One more lesson', oshiTalk:'Mock chat with your bias', home:'Home',
+    fanmade:'* Fan-made practice message. Not the person’s actual words.'},
+  zh:{lead:'第一次出现的单词和语法会先讲解意思再出题。单词·语法·听力之间还会穿插发音题，可以出声记住。',
+    chooseLevel:'选择等级', levels:['入门','初级','中级','高级','混合'],
+    new3:'新学3个', new3desc:'新单词·语法先在介绍卡上记意思，后半段会作为测验出现',
+    speak3:'发音3次', speak3desc:'录音后AI评分。60分以上合格才能继续，可以无限次重试',
+    stats:(done,seen)=>`已完成课程：${done}次。至今见过的词：${seen}个（见过的词下次会变成复习题）。发音由设备内AI评分，录音不会离开设备。第一次需要下载AI模型（推荐Wi-Fi）。`,
+    start:'开始课程', steps:'步', correctCount:(c,s)=>`答对 ${c} / ${s}题`,
+    newWord:'新单词', newGrammar:'新语法', newNative:'新表达', remind:'回忆一下',
+    introPrompt:'先记住意思', remindPrompt:'好久不见的词，回忆一下意思',
+    wordQuiz:'单词测验', listenQuiz:'听后选择', grammarQuiz:'语法测验', nativeQuiz:'地道表达测验',
+    writeQuiz:'书写课程', typingQuiz:'键盘输入', speakLabel:'发音',
+    meaningQ:'这个单词是什么意思？', reverseQ:m=>`“${m}”用日语怎么说？`, listenPrompt:'听到的单词是什么意思？',
+    grammarPrompt:'空格里填什么？', nativePrompt:'这个表达是什么意思？', nativeSub:'注意使用场合',
+    writePrompt:'用手指描着写', typingPrompt:'用平假名键盘输入',
+    speakPrompt:'出声读出来', listenWord:'听单词', listenExample:'听例句', listenPron:'听发音',
+    slow:'慢速听', normal:'正常速度听', model:'听示范', usage:'使用场合', caution:'注意：在合适的场合使用。',
+    optionalSpeak:'出声试试（可选）', record:'录音AI评分', gotIt:'记住了，下一个', remembered:'想起来了，下一个',
+    next:'下一个', result:'看结果', correct:'答对了。', wrong:'差一点。',
+    dictLabel:'听到的日语', dictPlaceholder:'在这里用日语输入', grade:'评分', points:'分',
+    passLine:s=>`合格线 ${s}分`, speakStatus0:'合格之前不能继续，可以无限次重试。',
+    attempts:(a,b,s,p)=>`挑战 ${a}次 / 最高 <strong>${b}分</strong> / 合格线 ${s}分${p?' / <strong>已合格</strong>':''}`,
+    speakPass:(score,s)=>`<strong>合格！</strong> ${score}分超过了合格线（${s}分）。看完反馈再继续。想提高分数也可以再录一次。`,
+    speakFail:(rem,score,best)=>`还差${rem}分合格（这次${score}分 / 最高${best}分）。合格之前不能继续，听示范再挑战一次吧。可以无限次挑战。`,
+    hint:'提示', hintBody:'按这个顺序练习：「慢速听」→ 逐个点单词按钮 → 通读整句。也看看上面反馈的建议。',
+    wordByWord:'可以逐词听着练习（点击慢速播放）',
+    dictExplain:(jp,m)=>`正确答案：${jp}（${m}）`, writeOk:'写得很漂亮！', writeFirst:'先跟着指南写一写。',
+    typingOk:'输入正确！', typingWrong:(jp,acc)=>`差一点。正确答案：${jp} / 准确率 ${acc}%`,
+    clear:'清除', check:'确认', back:'⌫',
+    finishTitle:'课程完成！', finishLead:'辛苦了！',
+    scoreLine:(c,s,xp,done)=>`答对 ${c} / ${s}题 / 获得XP：<strong>+${xp} XP</strong> / 已完成课程：${done}次`,
+    newLearned:'今天新学的词：', again:'再来一次课程', oshiTalk:'和推模拟会话', home:'回主页',
+    fanmade:'※ 粉丝自制练习消息，并非本人实际发言。'}
+};
+// Companion bubble lines per scene: [Korean, English, Chinese, Japanese sub]
+const JP_LESSON_COMPANION = {
+  start:['자, 오늘은 어떤 일본어를 만나 볼까요?','So, what Japanese shall we meet today?','好，今天会遇到什么日语呢？','さあ、今日はどんな日本語に出会いましょうか？'],
+  streak:['꾸준함이 제일 어려운 건데, 그걸 해내고 있어요.','Consistency is the hardest part, and you are doing it.','坚持是最难的，而你做到了。','続けることが一番難しいのに、それをやっています。'],
+  intro:['새로운 말이에요. 뜻을 먼저 이해하면 오래 기억에 남아요.','A new word. Understanding the meaning first makes it stick.','新词。先理解意思，记得更久。','新しい言葉です。意味を先に理解すると長く記憶に残ります。'],
+  correct:['정답이에요. 정말 잘했어요!','Correct. Really well done!','答对了。做得真好！','正解です。本当によくできました！'],
+  wrong:['괜찮아요. 틀린 지점이 바로 배울 지점이에요.','It’s okay. The mistake is exactly where you learn.','没关系。错的地方正是学习的地方。','大丈夫です。間違えたところが、まさに学ぶところです。'],
+  hint:['힌트를 보고, 소리의 모양을 떠올려 보세요.','Look at the hint and picture the shape of the sound.','看看提示，想象声音的样子。','ヒントを見て、音の形を思い浮かべてみてください。'],
+  speakPass:['발음이 또렷하게 들렸어요. 정말 잘했어요.','Your pronunciation came through clearly. Well done.','发音听得很清楚，做得很好。','発音がはっきり聞こえました。本当によくできました。'],
+  speakFail:['조금만 다듬으면 돼요. 한 번 더, 천천히요.','Just a little polish. Once more, slowly.','稍微调整一下就好。再来一次，慢慢读。','少し整えれば大丈夫です。もう一度、ゆっくり。'],
+  complete:['오늘 레슨 완료예요. 스스로에게 박수 쳐 주세요.','Today’s lesson is complete. Give yourself a round of applause.','今天的课程完成了，给自己鼓掌吧。','今日のレッスン完了です。自分に拍手を送ってください。']
+};
+const JP_LESSON_CHEER = [
+  ['오늘도 한 걸음 나아갔어요. 그 걸음이 쌓이면 길이 돼요.','You took another step today. Those steps become a road.','今天又前进了一步。这些脚步会变成路。','今日も一歩進みました。その一歩が積もれば道になります。'],
+  ['일본어로 마음을 전하려는 그 마음이 제일 멋져요.','Wanting to share your feelings in Japanese is the loveliest part.','想用日语传达心情，这份心意最动人。','日本語で気持ちを伝えようとするその心が一番素敵です。'],
+  ['오늘 한 만큼이면 충분해요. 쉬어요.','What you did today is enough. Rest well.','今天做的已经足够了，好好休息。','今日やった分で十分です。休んでね。']
+];
+function mountJapaneseLesson(root){
+  if(!root) return;
+  const ui = JP_PREVIEW_UI[jpPreviewLang];
+  const L = JP_LESSON_UI[jpPreviewLang];
+  const mi = {ko:0, en:1, zh:2}[jpPreviewLang];
+  const meaningOf = item => item[2 + mi];
+  const STORE_KEY = 'hangul-life-jp-lesson';
+  let store = {seen:{}, done:0, level:0};
+  try{
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    if(saved && typeof saved === 'object'){
+      store.seen = (saved.seen && typeof saved.seen === 'object') ? saved.seen : {};
+      store.done = Math.max(0, Number(saved.done) || 0);
+      store.level = [0,1,2,3,4].includes(saved.level) ? saved.level : 0;
+    }
+  }catch{}
+  const persist = () => { try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); }catch{} };
+  let levelIdx = store.level;
+  let questions = [], idx = 0, correct = 0, xpEarned = 0, finished = false;
+  const gain = n => { xpEarned += n; addXp(n, ''); };
+
+  const wordItem = (item, tier) => {
+    const ex = JP_LESSON_WORD_EXAMPLES[item[0]];
+    return {kind:'word', jp:item[0], reading:item[1], meaning:meaningOf(item), tier,
+      kana:JP_LESSON_KANA_READING[item[0]] || item[0],
+      ex:ex ? ex[0] : item[0], exMeaning:ex ? ex[1 + mi] : meaningOf(item)};
+  };
+  const pools = () => {
+    const words = [
+      ...JP_PREVIEW_GREETINGS.map(g => wordItem(g, 0)),
+      ...JP_PREVIEW_WORDS.map((w,i) => wordItem(w, i < 6 ? 0 : 1)),
+      ...JP_LESSON_WORDS_EXTRA.map(w => ({kind:'word', jp:w[0], reading:w[1], meaning:w[2 + mi], tier:2,
+        kana:JP_LESSON_KANA_READING[w[0]] || w[0], ex:w[5], exMeaning:w[6 + mi]}))
+    ];
+    const grammar = [
+      ...JP_PREVIEW_GRAMMAR.map((g,i) => ({kind:'grammar', pattern:g[0], ex:g[1], meaning:g[2 + mi],
+        tier:i < 2 ? 0 : 1, quiz:JP_LESSON_GRAMMAR_QUIZ[g[0]][0],
+        options:JP_LESSON_GRAMMAR_QUIZ[g[0]][1], answer:JP_LESSON_GRAMMAR_QUIZ[g[0]][2]})),
+      ...JP_LESSON_GRAMMAR_EXTRA.map((g,i) => ({kind:'grammar', pattern:g[0], ex:g[1], meaning:g[2 + mi],
+        tier:i === 0 ? 1 : 2, quiz:g[5], options:g[6], answer:g[7]}))
+    ];
+    const native = [
+      ...JP_PREVIEW_NATIVE.map((n,i) => ({kind:'native', jp:n[0], reading:n[1], meaning:meaningOf(n), tier:i < 3 ? 1 : 2})),
+      ...JP_LESSON_NATIVE_EXTRA.map(n => ({kind:'native', jp:n[0], reading:n[1], meaning:meaningOf(n), tier:2}))
+    ];
+    const speakItems = [
+      ...JP_PREVIEW_SPEAK.map((s,i) => ({jp:jpSpeakSentence(i), meaning:s[1 + mi], tier:i < 2 ? 0 : 1})),
+      ...JP_LESSON_SPEAK_EXTRA.map(s => ({jp:sentenceLength() === 'long' ? s[1] : s[0], meaning:s[2 + mi], tier:2}))
+    ];
+    const tiers = [[0],[0,1],[1,2],[2],[0,1,2]][levelIdx];
+    const pick = pool => {
+      const filtered = pool.filter(x => tiers.includes(x.tier));
+      return filtered.length ? filtered : pool;
+    };
+    return {words:pick(words), grammar:pick(grammar), native:pick(native), speak:pick(speakItems),
+      allWords:words, allNative:native};
+  };
+  const itemId = (kind, item) => `jp:${kind}:${kind === 'grammar' ? item.pattern : item.jp}`;
+
+  // Same generation rules as buildLesson(): new items (max 3) get an
+  // intro card first and a quiz later; seen items become review;
+  // items unseen for 7+ days get a light remind card (max 2).
+  const buildSteps = () => {
+    const P = pools();
+    const seen = store.seen;
+    const now = Date.now();
+    const split = (kind, pool) => ({
+      fresh: pool.filter(item => !seen[itemId(kind, item)]),
+      review: pool.filter(item => seen[itemId(kind, item)])
+        .sort((a,b) => seen[itemId(kind,a)] - seen[itemId(kind,b)])
+    });
+    const W = split('word', P.words), G = split('grammar', P.grammar), N = split('native', P.native);
+    const preferGrammar = store.done % 2 === 0;
+    const newItems = [];
+    const addNew = (kind, item) => {
+      if(item && newItems.length < 3 && !newItems.some(x => x.id === itemId(kind, item)))
+        newItems.push({kind, item, id:itemId(kind, item)});
+    };
+    addNew('word', W.fresh[0]); addNew('word', W.fresh[1]);
+    if(preferGrammar){ addNew('grammar', G.fresh[0]); addNew('native', N.fresh[0]); }
+    else { addNew('native', N.fresh[0]); addNew('grammar', G.fresh[0]); }
+    addNew('word', W.fresh[2]); addNew('grammar', G.fresh[1]); addNew('native', N.fresh[1]); addNew('word', W.fresh[3]);
+    const newWordItems = newItems.filter(x => x.kind === 'word').map(x => x.item);
+    const newOther = newItems.find(x => x.kind !== 'word') || null;
+    const usedReview = new Set();
+    const takeReview = (kind, pool) => {
+      const item = pool.find(x => !usedReview.has(itemId(kind, x))) || pool[0] || null;
+      if(item) usedReview.add(itemId(kind, item));
+      return item;
+    };
+    const choices = (correctText, preferred, fallback) => {
+      const seenSet = new Set([correctText]), out = [{text:correctText, ok:true}];
+      for(const d of [...shuffle(preferred || []), ...shuffle(fallback || [])]){
+        if(seenSet.has(d)) continue;
+        seenSet.add(d); out.push({text:d, ok:false});
+        if(out.length >= 4) break;
+      }
+      return shuffle(out);
+    };
+    const introStep = (kind, item, isNew) => ({type:isNew ? 'intro' : 'remind', scored:false, isNew:!!isNew,
+      kind, item, itemId:itemId(kind, item),
+      label:isNew ? (kind === 'word' ? L.newWord : kind === 'grammar' ? L.newGrammar : L.newNative) : L.remind,
+      prompt:isNew ? L.introPrompt : L.remindPrompt,
+      sub:kind === 'word' ? L.wordQuiz : kind === 'grammar' ? L.grammarQuiz : L.nativeQuiz});
+    const wordQ = (w, reverse) => reverse
+      ? {type:'word', scored:true, kind:'word', item:w, itemId:itemId('word',w), label:L.wordQuiz,
+         prompt:L.reverseQ(w.meaning), sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning, reverse:true,
+         options:choices(w.jp, P.words.map(x => x.jp), P.allWords.map(x => x.jp)),
+         explain:`${w.jp}（${w.reading}）＝ ${w.meaning}。${w.ex}（${w.exMeaning}）`}
+      : {type:'word', scored:true, kind:'word', item:w, itemId:itemId('word',w), label:L.wordQuiz,
+         prompt:L.meaningQ, sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning, reading:w.reading,
+         options:choices(w.meaning, P.words.map(x => x.meaning), P.allWords.map(x => x.meaning)),
+         explain:`${w.jp}（${w.reading}）＝ ${w.meaning}。${w.ex}（${w.exMeaning}）`};
+    const listenQ = w => ({type:'listen', scored:true, kind:'word', item:w, itemId:itemId('word',w),
+      label:L.listenQuiz, prompt:L.listenPrompt, sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning,
+      options:choices(w.meaning, P.words.map(x => x.meaning), P.allWords.map(x => x.meaning)),
+      explain:`${w.jp}（${w.reading}）＝ ${w.meaning}`});
+    const grammarQ = g => ({type:'grammar', scored:true, kind:'grammar', item:g, itemId:itemId('grammar',g),
+      label:L.grammarQuiz, prompt:L.grammarPrompt, sub:L.levels[levelIdx], jp:g.quiz, meaning:g.meaning,
+      options:shuffle(g.options.map((text,i) => ({text, ok:i === g.answer}))),
+      explain:`${g.pattern}（${g.meaning}）：${g.ex}`});
+    const nativeQ = n => ({type:'native', scored:true, kind:'native', item:n, itemId:itemId('native',n),
+      label:L.nativeQuiz, prompt:L.nativePrompt, sub:L.nativeSub, jp:n.jp, meaning:n.meaning, reading:n.reading,
+      options:choices(n.meaning, P.native.map(x => x.meaning), P.allNative.map(x => x.meaning)),
+      explain:`${n.jp}（${n.reading}）＝ ${n.meaning}。${L.caution}`});
+    const otherQ = x => x.kind === 'grammar' ? grammarQ(x.item) : nativeQ(x.item);
+    const writeQ = w => ({type:'write', scored:true, kind:'word', item:w, itemId:itemId('word',w),
+      label:L.writeQuiz, prompt:L.writePrompt, sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning});
+    const typeQ = w => ({type:'typing', scored:true, kind:'word', item:w, itemId:itemId('word',w),
+      label:L.typingQuiz, prompt:L.typingPrompt, sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning, kana:w.kana});
+    const dictQ = w => ({type:'dictation', scored:true, kind:'word', item:w, itemId:itemId('word',w),
+      label:ui.dictation, prompt:ui.dictLead, sub:L.levels[levelIdx], jp:w.ex, meaning:w.exMeaning,
+      explain:L.dictExplain(w.ex, w.exMeaning)});
+    const speakWordQ = w => ({type:'speak', scored:true, kind:'word', item:w, itemId:itemId('word',w),
+      label:L.speakLabel, prompt:L.speakPrompt, sub:L.levels[levelIdx], target:w.ex, jp:w.ex, meaning:w.exMeaning});
+    const speakPracticeQ = p => ({type:'speak', scored:true, kind:'practice', item:p, itemId:`jp:p:${p.jp}`,
+      label:L.speakLabel, prompt:L.speakPrompt, sub:L.levels[levelIdx], target:p.jp, jp:p.jp, meaning:p.meaning});
+    const practices = shuffle(P.speak);
+    const reviewWord1 = takeReview('word', W.review);
+    const reviewWord2 = takeReview('word', W.review);
+    const reviewOtherKind = newOther && newOther.kind === 'grammar' ? 'native' : 'grammar';
+    const reviewOtherPool = reviewOtherKind === 'grammar' ? G.review : N.review;
+    const reviewOtherItem = takeReview(reviewOtherKind, reviewOtherPool)
+      || takeReview(reviewOtherKind === 'grammar' ? 'native' : 'grammar',
+           reviewOtherKind === 'grammar' ? N.review : G.review);
+    const reviewOther = reviewOtherItem
+      ? {kind:reviewOtherItem.pattern ? 'grammar' : 'native', item:reviewOtherItem} : null;
+    const w1 = newWordItems[0] || reviewWord1 || P.words[0];
+    const w2 = newWordItems[1] || reviewWord2 || reviewWord1 || P.words[1] || w1;
+    const slots = [
+      listenQ(reviewWord1 || w1),
+      speakPracticeQ(practices[0]),
+      wordQ(w1, false),
+      wordQ(w2, true),
+      speakWordQ(w1),
+      newOther ? otherQ(newOther) : (reviewOther ? otherQ(reviewOther) : listenQ(w2)),
+      (newOther && reviewOther) ? otherQ(reviewOther) : listenQ(w2),
+      speakPracticeQ(practices[1] || practices[0]),
+      writeQ(w1),
+      typeQ(w2),
+      dictQ(w2)
+    ];
+    const steps = [...newItems.map(x => introStep(x.kind, x.item, true)), ...slots];
+    const fillerMakers = [
+      () => { const w = takeReview('word', W.review); return w ? wordQ(w, false) : null; },
+      () => { const g = takeReview('grammar', G.review); return g ? grammarQ(g) : null; },
+      () => { const n = takeReview('native', N.review); return n ? nativeQ(n) : null; },
+      () => { const w = takeReview('word', W.review); return w ? listenQ(w) : null; },
+      () => speakPracticeQ(practices[2] || practices[0])
+    ];
+    for(const make of fillerMakers){
+      if(steps.length >= 12) break;
+      const q = make(); if(q) steps.push(q);
+    }
+    const reminded = new Set();
+    for(let i = 0; i < steps.length && reminded.size < 2; i++){
+      const s = steps[i];
+      if(!s.scored || !s.kind || s.kind === 'practice' || reminded.has(s.itemId)) continue;
+      const ts = seen[s.itemId] || 0;
+      if(ts && now - ts >= LESSON_STALE_MS){
+        steps.splice(i, 0, introStep(s.kind, s.item, false));
+        reminded.add(s.itemId);
+        i++;
+      }
+    }
+    return steps;
+  };
+
+  const setJpCompanion = (el, scene) => {
+    if(!el) return;
+    el.innerHTML = companionHtml(scene, idx + store.done);
+    const line = JP_LESSON_COMPANION[scene] || JP_LESSON_COMPANION.start;
+    const main = el.querySelector('.companion-ko');
+    if(main) main.textContent = line[mi];
+    const sub = el.querySelector('.companion-ja');
+    if(sub) sub.textContent = line[3];
+    mountCompanionsIn(el);
+  };
+  const speakBtn = (text, label, rate, cls) =>
+    `<button type="button" class="${cls || 'speak-btn'}" data-jp-lesson-speak="${esc(text)}" data-jp-lesson-rate="${rate || 0.92}">${esc(label)}</button>`;
+  const bindSpeakBtns = () => {
+    root.querySelectorAll('[data-jp-lesson-speak]').forEach(btn => btn.addEventListener('click', () =>
+      speak(btn.dataset.jpLessonSpeak, Number(btn.dataset.jpLessonRate || 0.92), state.ttsVoice, 'ja')));
+  };
+  const header = () => `
+    <div class="lesson-head">
+      <span class="chip active">${esc(L.levels[levelIdx])}</span>
+      <span class="muted small">${Math.min(idx + 1, questions.length)} / ${questions.length}${esc(L.steps)}</span>
+      <span class="muted small">${esc(L.correctCount(correct, questions.filter(q => q.scored).length))}</span>
+    </div>
+    <div class="progress" style="margin:10px 0 16px"><i style="width:${questions.length ? idx / questions.length * 100 : 0}%"></i></div>`;
+  const nextButton = label => `<p style="margin-top:14px"><button type="button" class="btn pink big-btn" id="jpLessonNextBtn">${esc(label || (idx + 1 >= questions.length ? L.result : L.next))}</button></p>`;
+  const bindNext = () => root.querySelector('#jpLessonNextBtn')?.addEventListener('click', () => { idx++; renderQ(); });
+  const markSeen = q => {
+    if(q.itemId && q.kind !== 'practice'){ store.seen[q.itemId] = Date.now(); persist(); }
+  };
+
+  const renderStart = () => {
+    root.innerHTML = `
+    <div class="eyebrow">Lesson</div><h1 id="jp-sec-lesson">${esc(ui.lesson)}</h1>
+    <p class="lead">${esc(L.lead)}</p>
+    <section class="card lesson-card">
+      <div id="jpLessonCompanion"></div>
+      <h3>${esc(L.chooseLevel)}</h3>
+      <div class="chips" id="jpLessonLevels">${L.levels.map((label,i) =>
+        `<button type="button" class="chip ${i === levelIdx ? 'active' : ''}" data-jp-lesson-level="${i}">${esc(label)}</button>`).join('')}</div>
+      <section class="card sentence-length-card">
+        <h3>${esc(ui.sentLen)}</h3>
+        <p class="muted small">${esc(ui.sentLenLead)}</p>
+        <div class="chips sentence-length-select">${[['short',ui.short],['long',ui.long]].map(([id,label]) =>
+          `<button type="button" class="chip ${sentenceLength() === id ? 'active' : ''}" data-jp-lesson-sentlen="${id}">${esc(label)}</button>`).join('')}</div>
+      </section>
+      <div class="grid2">
+        <article class="card soft"><div class="stat">${esc(L.new3)}</div><p class="muted small">${esc(L.new3desc)}</p></article>
+        <article class="card pink"><div class="stat">${esc(L.speak3)}</div><p class="muted small">${esc(L.speak3desc)}</p></article>
+      </div>
+      <p class="muted small">${esc(L.stats(store.done, Object.keys(store.seen).length))}</p>
+      <button type="button" class="btn pink big-btn" id="jpLessonStart">${esc(L.start)}</button>
+    </section>`;
+    setJpCompanion(root.querySelector('#jpLessonCompanion'), state.streak >= 2 ? 'streak' : 'start');
+    root.querySelectorAll('[data-jp-lesson-level]').forEach(ch => ch.addEventListener('click', () => {
+      levelIdx = Number(ch.dataset.jpLessonLevel);
+      store.level = levelIdx; persist();
+      root.querySelectorAll('[data-jp-lesson-level]').forEach(x => x.classList.toggle('active', x === ch));
+    }));
+    root.querySelectorAll('[data-jp-lesson-sentlen]').forEach(btn => btn.addEventListener('click', () => {
+      if(state.sentenceLength === btn.dataset.jpLessonSentlen) return;
+      state.sentenceLength = btn.dataset.jpLessonSentlen; save();
+      renderStart();
+    }));
+    root.querySelector('#jpLessonStart').addEventListener('click', start);
+    window.scrollTo({top:0, behavior:'smooth'});
+  };
+  const start = () => {
+    questions = buildSteps();
+    idx = 0; correct = 0; xpEarned = 0; finished = false;
+    renderQ();
+  };
+  const renderQ = () => {
+    if(idx >= questions.length) return renderFinish();
+    const q = questions[idx];
+    let answered = false;
+    let body = '';
+    if(q.type === 'intro' || q.type === 'remind'){
+      const it = q.item;
+      if(q.kind === 'word'){
+        body = `<div class="intro-box">
+          <p class="ko lesson-target">${esc(it.jp)}</p><p class="kana">${esc(it.reading)}</p>
+          <p class="intro-meaning">${esc(it.meaning)}</p>
+          <div class="intro-example"><p class="ko">${esc(it.ex)}</p><p class="muted small">${esc(it.exMeaning)}</p></div>
+          <div class="row">${speakBtn(it.jp, L.listenWord)}${speakBtn(it.ex, L.listenExample, 0.8)}</div>
+        </div>`;
+      }else if(q.kind === 'grammar'){
+        body = `<div class="intro-box">
+          <p class="ko lesson-target">${esc(it.pattern)}</p>
+          <p class="intro-meaning">${esc(it.meaning)}</p>
+          <div class="intro-example"><p class="ko">${esc(it.ex)}</p></div>
+          <div class="row">${speakBtn(it.ex, L.listenExample, 0.8)}</div>
+        </div>`;
+      }else{
+        body = `<div class="intro-box">
+          <p class="ko lesson-target">${esc(it.jp)}</p><p class="kana">${esc(it.reading)}</p>
+          <p class="intro-meaning">${esc(it.meaning)}</p>
+          <p><strong>${esc(L.usage)}：</strong>${esc(L.nativeSub)}</p>
+          <p class="muted small">${esc(L.caution)}</p>
+          <div class="row">${speakBtn(it.jp, L.listenPron)}</div>
+        </div>`;
+      }
+      if(q.type === 'intro'){
+        body += `<div class="row" style="margin-top:14px"><button type="button" class="btn secondary" id="jpLessonIntroSpeak">${esc(L.optionalSpeak)}</button></div>
+        <div id="jpLessonIntroMount" style="margin-top:12px"></div>`;
+      }
+    }else if(q.type === 'word' || q.type === 'native'){
+      body = `${q.reverse ? '' : `<p class="ko lesson-target">${esc(q.jp)}</p>${q.reading ? `<p class="kana">${esc(q.reading)}</p>` : ''}
+        <p>${speakBtn(q.jp, L.listenPron)}</p>`}
+        <div class="options">${q.options.map(o => `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+    }else if(q.type === 'listen'){
+      body = `<p class="muted">${esc(L.listenPrompt)}</p>
+        <div class="row">${speakBtn(q.jp, L.slow, 0.68, 'btn blue big-btn')}${speakBtn(q.jp, L.normal, 0.92, 'btn big-btn')}</div>
+        <div class="options">${q.options.map(o => `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+    }else if(q.type === 'grammar'){
+      body = `<p class="ko lesson-target">${esc(q.jp)}</p>
+        <div class="options">${q.options.map(o => `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+    }else if(q.type === 'dictation'){
+      body = `<div class="row">${speakBtn(q.jp, L.slow, 0.68, 'btn blue big-btn')}${speakBtn(q.jp, L.normal, 0.95, 'btn big-btn')}</div>
+        <label class="field">${esc(L.dictLabel)}<textarea id="jpLessonDictInput" placeholder="${esc(L.dictPlaceholder)}"></textarea></label>
+        <button type="button" class="btn pink big-btn" id="jpLessonDictCheck">${esc(L.grade)}</button>`;
+    }else if(q.type === 'write'){
+      const guide = [...q.jp][0] || 'あ';
+      body = `<p class="ko lesson-target">${esc(q.jp)}</p><p class="muted">${esc(q.meaning)}</p>
+        <div class="jp-write-wrap"><span id="jpLessonWriteGuide">${esc(guide)}</span><canvas id="jpLessonWriteCanvas" width="320" height="320"></canvas></div>
+        <div class="row"><button type="button" class="btn secondary" id="jpLessonWriteClear">${esc(L.clear)}</button>
+        <button type="button" class="btn pink" id="jpLessonWriteDone">${esc(L.check)}</button></div>
+        <p id="jpLessonWriteFeedback" class="muted" style="margin:12px 0 0"></p>`;
+    }else if(q.type === 'typing'){
+      const rows = [...JP_KANA_ROWS.map(([kana]) => [...kana]),
+        [...'ゃゅょっー'], [...'がぎぐげござじずぜぞ'], [...'だぢづでどばびぶべぼぱぴぷぺぽ']];
+      body = `<p class="ko lesson-target">${esc(q.jp)}</p><p class="muted">${esc(q.meaning)}</p>
+        <div class="jp-typing-display" id="jpLessonTypingDisplay">　</div>
+        <div class="jp-keyboard">${rows.map(row =>
+          `<div class="jp-key-row">${row.map(ch =>
+            `<button type="button" class="jp-key" data-jp-lesson-key="${esc(ch)}">${esc(ch)}</button>`).join('')}</div>`).join('')}</div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="btn secondary" id="jpLessonTypingBack">${esc(L.back)}</button>
+          <button type="button" class="btn secondary" id="jpLessonTypingClear">${esc(L.clear)}</button>
+          <button type="button" class="btn pink" id="jpLessonTypingCheck">${esc(L.check)}</button>
+        </div>`;
+    }else if(q.type === 'speak'){
+      const chunks = q.target.match(/[^、。]+[、。]?/g) || [q.target];
+      const words = chunks.flatMap(c => c.length > 8
+        ? (c.match(/.{1,6}/g) || [c]) : [c]);
+      body = `<p class="ko lesson-target">${esc(q.target)}</p><p class="muted">${esc(q.meaning)}</p>
+        <div class="row">${speakBtn(q.target, L.slow, 0.68)}${speakBtn(q.target, L.model, 0.95)}
+        <span class="chip active">${esc(L.passLine(LESSON_SPEAK_PASS_SCORE))}</span></div>
+        <p class="small muted" style="margin:14px 0 6px">${esc(L.wordByWord)}</p>
+        <div class="speak-words">${words.map(w => speakBtn(w.replace(/[、。]$/, ''), w, 0.68, 'speak-word')).join('')}</div>
+        <div id="jpLessonSpeakStatus" class="speak-status">${esc(L.speakStatus0)}</div>
+        <div id="jpLessonSpeakMount" style="margin-top:14px"></div>
+        <div id="jpLessonSpeakHint"></div>`;
+    }
+    root.innerHTML = `
+    <div class="eyebrow">Lesson</div><h1 id="jp-sec-lesson" style="font-size:clamp(28px,6vw,44px)">${esc(ui.lesson)}</h1>
+    ${header()}
+    <section class="card lesson-card">
+      <div class="lesson-type">${esc(q.label)}<span class="muted small">　${esc(q.sub || '')}</span></div>
+      <h2 style="margin:8px 0 14px">${esc(q.prompt)}</h2>
+      <div id="jpLessonCompanion"></div>
+      ${body}
+      <div id="jpLessonFeedback"></div>
+    </section>`;
+    setJpCompanion(root.querySelector('#jpLessonCompanion'),
+      q.type === 'intro' || q.type === 'remind' ? 'intro' : q.type === 'speak' ? 'hint' : 'start');
+    bindSpeakBtns();
+    window.scrollTo({top:0, behavior:'smooth'});
+    const feedback = (ok, html) => {
+      setJpCompanion(root.querySelector('#jpLessonCompanion'), ok ? 'correct' : 'wrong');
+      root.querySelector('#jpLessonFeedback').innerHTML =
+        `<div class="feedback ${ok ? 'good' : 'bad'}">${html}</div>${nextButton()}`;
+      bindNext();
+    };
+    if(q.type === 'intro' || q.type === 'remind'){
+      markSeen(q);
+      if(q.type === 'intro') gain(2);
+      root.querySelector('#jpLessonFeedback').innerHTML =
+        nextButton(q.type === 'intro' ? L.gotIt : L.remembered);
+      bindNext();
+      const speakBtnEl = root.querySelector('#jpLessonIntroSpeak');
+      if(speakBtnEl){
+        speakBtnEl.addEventListener('click', () => {
+          speakBtnEl.disabled = true;
+          const it = q.item;
+          const target = q.kind === 'word' ? it.ex : q.kind === 'grammar' ? it.ex : it.jp;
+          let rewarded = false;
+          mountAiPronunciation(root.querySelector('#jpLessonIntroMount'), {
+            target, lang:'ja', passScore:60, recordLabel:L.record,
+            onScore: score => {
+              setJpCompanion(root.querySelector('#jpLessonCompanion'), score >= 60 ? 'speakPass' : 'speakFail');
+              if(!rewarded && score >= 60){ rewarded = true; gain(5); }
+            }
+          });
+        });
+      }
+    }
+    if(q.options){
+      root.querySelectorAll('.option').forEach(btn => btn.addEventListener('click', () => {
+        if(answered) return; answered = true;
+        markSeen(q);
+        const ok = btn.dataset.ok === 'true';
+        btn.classList.add(ok ? 'correct' : 'wrong');
+        root.querySelectorAll('.option').forEach(b => {
+          b.disabled = true;
+          if(b.dataset.ok === 'true') b.classList.add('correct');
+        });
+        if(ok){ correct++; gain(5); }
+        feedback(ok, `${esc(ok ? L.correct : L.wrong)} ${esc(q.explain)}`);
+      }));
+    }
+    if(q.type === 'dictation'){
+      root.querySelector('#jpLessonDictCheck').addEventListener('click', () => {
+        if(answered) return; answered = true;
+        markSeen(q);
+        const input = jpNorm(root.querySelector('#jpLessonDictInput').value);
+        const target = jpNorm(q.jp);
+        // Longest-common-subsequence similarity, like the Korean
+        // dictation score but character-based for Japanese.
+        const dp = Array.from({length: input.length + 1}, () => new Array(target.length + 1).fill(0));
+        for(let i = 1; i <= input.length; i++)
+          for(let j = 1; j <= target.length; j++)
+            dp[i][j] = input[i-1] === target[j-1] ? dp[i-1][j-1] + 1 : Math.max(dp[i-1][j], dp[i][j-1]);
+        const score = target.length ? Math.round(dp[input.length][target.length] / target.length * 100) : 0;
+        const ok = score >= 80;
+        if(ok){ correct++; gain(10); } else gain(2);
+        root.querySelector('#jpLessonDictCheck').disabled = true;
+        feedback(ok, `<div class="score">${score}<span class="small">${esc(L.points)}</span></div>
+          <p>${esc(q.explain)}</p>`);
+      });
+    }
+    if(q.type === 'write'){
+      const canvas = root.querySelector('#jpLessonWriteCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#e83a4f';
+      let drawing = false, drew = false;
+      const pos = e => {
+        const r = canvas.getBoundingClientRect();
+        return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
+      };
+      canvas.addEventListener('pointerdown', e => {
+        drawing = true; drew = true;
+        const [x,y] = pos(e); ctx.beginPath(); ctx.moveTo(x,y);
+        canvas.setPointerCapture?.(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', e => {
+        if(!drawing) return;
+        const [x,y] = pos(e); ctx.lineTo(x,y); ctx.stroke();
+      });
+      const stop = () => { drawing = false; };
+      canvas.addEventListener('pointerup', stop);
+      canvas.addEventListener('pointercancel', stop);
+      root.querySelector('#jpLessonWriteClear').addEventListener('click', () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height); drew = false;
+      });
+      root.querySelector('#jpLessonWriteDone').addEventListener('click', () => {
+        if(answered) return;
+        if(!drew){
+          root.querySelector('#jpLessonWriteFeedback').textContent = L.writeFirst;
+          return;
+        }
+        answered = true;
+        markSeen(q);
+        correct++; gain(10);
+        feedback(true, `<p>${esc(L.writeOk)} ${esc(q.jp)}（${esc(q.meaning)}）</p>`);
+      });
+    }
+    if(q.type === 'typing'){
+      let value = '';
+      const display = root.querySelector('#jpLessonTypingDisplay');
+      const paint = () => { display.textContent = value || '　'; };
+      root.querySelectorAll('[data-jp-lesson-key]').forEach(btn => btn.addEventListener('click', () => {
+        if(answered) return;
+        value += btn.dataset.jpLessonKey; paint();
+      }));
+      root.querySelector('#jpLessonTypingBack').addEventListener('click', () => {
+        value = [...value].slice(0, -1).join(''); paint();
+      });
+      root.querySelector('#jpLessonTypingClear').addEventListener('click', () => { value = ''; paint(); });
+      root.querySelector('#jpLessonTypingCheck').addEventListener('click', () => {
+        if(answered) return; answered = true;
+        markSeen(q);
+        const ok = value === q.kana;
+        const acc = q.kana.length
+          ? Math.round([...q.kana].filter((ch,i) => value[i] === ch).length / q.kana.length * 100) : 0;
+        if(ok){ correct++; gain(10); } else gain(2);
+        feedback(ok, `<p>${esc(ok ? L.typingOk : L.typingWrong(q.kana, acc))} ${esc(q.jp)}（${esc(q.meaning)}）</p>`);
+      });
+    }
+    if(q.type === 'speak'){
+      let gate = {attempts:0, best:0, passed:false};
+      let counted = false;
+      const statusEl = root.querySelector('#jpLessonSpeakStatus');
+      const hintEl = root.querySelector('#jpLessonSpeakHint');
+      const renderStatus = () => {
+        statusEl.innerHTML = gate.attempts
+          ? L.attempts(gate.attempts, gate.best, LESSON_SPEAK_PASS_SCORE, gate.passed)
+          : esc(L.speakStatus0);
+      };
+      const renderHint = () => {
+        hintEl.innerHTML = `<div class="feedback speak-hint">
+          <p style="margin-top:0"><strong>${esc(L.hint)}</strong></p>
+          <p class="ko" style="margin:6px 0">${esc(q.target)}</p>
+          <p class="small muted" style="margin-bottom:0">${esc(L.hintBody)}</p>
+        </div>`;
+      };
+      mountAiPronunciation(root.querySelector('#jpLessonSpeakMount'), {
+        target:q.target, lang:'ja',
+        passScore:LESSON_SPEAK_PASS_SCORE,
+        recordLabel:L.record,
+        onScore: score => {
+          markSeen(q);
+          gate = evaluateLessonSpeakAttempt(gate, score);
+          renderStatus();
+          setJpCompanion(root.querySelector('#jpLessonCompanion'),
+            gate.isPass || gate.passed ? 'speakPass' : 'speakFail');
+          if(gate.isPass){
+            if(!counted){ counted = true; correct++; gain(15); }
+            hintEl.innerHTML = '';
+            root.querySelector('#jpLessonFeedback').innerHTML =
+              `<div class="feedback good">${L.speakPass(score, LESSON_SPEAK_PASS_SCORE)}</div>${nextButton()}`;
+            bindNext();
+          }else if(!gate.passed){
+            if(gate.showHint) renderHint();
+            root.querySelector('#jpLessonFeedback').innerHTML =
+              `<div class="feedback bad">${esc(L.speakFail(gate.remaining, score, gate.best))}</div>`;
+          }
+          root.querySelector('#jpLessonFeedback').scrollIntoView({behavior:'smooth', block:'nearest'});
+        }
+      });
+    }
+  };
+  const renderFinish = () => {
+    if(!finished){
+      finished = true;
+      store.done = (store.done || 0) + 1;
+      persist();
+      state.lessonsDone = (state.lessonsDone || 0) + 1;
+      if(state.missionDay !== todayKey()){ state.missionDay = todayKey(); state.missionDone = true; }
+      save();
+      gain(10);
+      syncRankingProfile().catch(() => {});
+    }
+    const scored = questions.filter(q => q.scored).length;
+    const newItems = questions.filter(q => q.type === 'intro');
+    const newLabel = q => q.kind === 'grammar'
+      ? `${q.item.pattern}（${q.item.meaning}）`
+      : `${q.item.jp}（${q.item.meaning}）`;
+    const cheer = JP_LESSON_CHEER[Math.abs(store.done || 0) % JP_LESSON_CHEER.length];
+    root.innerHTML = `
+    <div class="eyebrow">Lesson Complete</div><h1 id="jp-sec-lesson">${esc(L.finishTitle)}</h1>
+    <section class="card lesson-card">
+      <div id="jpLessonCompanion"></div>
+      <div class="feedback good"><strong>${esc(L.finishLead)}</strong>
+      <p>${L.scoreLine(correct, scored, xpEarned, store.done)}</p>
+      ${newItems.length ? `<p>${esc(L.newLearned)}${newItems.map(q =>
+        `<span class="chip active">${esc(newLabel(q))}</span>`).join(' ')}</p>` : ''}
+      </div>
+      <div class="oshi-cheer"><p class="ko" style="margin:0">${esc(cheer[mi])}</p>
+      <p class="muted small" style="margin:4px 0 0">${esc(cheer[3])}</p>
+      <p class="muted small" style="margin:8px 0 0">${esc(L.fanmade)}</p></div>
+      <div class="row">
+        <button type="button" class="btn pink big-btn" id="jpLessonAgain">${esc(L.again)}</button>
+        <button type="button" class="btn secondary big-btn" data-nav="oshi">${esc(L.oshiTalk)}</button>
+        <button type="button" class="btn secondary big-btn" data-nav="home">${esc(L.home)}</button>
+      </div>
+    </section>`;
+    setJpCompanion(root.querySelector('#jpLessonCompanion'), 'complete');
+    root.querySelector('#jpLessonAgain').addEventListener('click', renderStart);
+    window.scrollTo({top:0, behavior:'smooth'});
+  };
+  renderStart();
+}
+
 let jpOriginalTabLabels = null;
 function updateJapaneseTabLabels(){
   if(!HL_PREVIEW_JAPANESE) return;
@@ -813,9 +1561,7 @@ function viewJapanesePreview(section = 'home'){
     <p class="muted small" style="margin:10px 0 0">${esc(ui.sharedNote)}</p>
   </section>` : ''}
 
-  ${show('lesson') ? `<h2 id="jp-sec-lesson">${esc(ui.lesson)}</h2>
-  <section class="card"><div id="jpLesson"></div></section>
-` : ''}
+  ${show('lesson') ? `<div id="jpLessonRoot"></div>` : ''}
   ${show('hangul') ? `<h2 id="jp-sec-kana">${esc(ui.kanaTitle)}</h2>
   <section class="card">
     <p class="muted small" style="margin-top:0">${esc(ui.kana)}</p>
@@ -938,15 +1684,6 @@ function viewJapanesePreview(section = 'home'){
   </section>
 
 ` : ''}
-  ${show('lesson') ? `<h2>${esc(ui.quiz)}</h2>
-  <section class="card">
-    <p style="margin-top:0"><strong>${esc(ui.quizQ)}</strong></p>
-    <div class="jp-preview-choices">
-      ${['いただきます','ごちそうさまでした','こんばんは'].map(c =>
-        `<button type="button" class="btn secondary jp-preview-choice" data-jp-quiz="${esc(c)}">${esc(c)}</button>`).join('')}
-    </div>
-    <p id="jpQuizFeedback" class="muted" style="margin:12px 0 0"></p>
-  </section>` : ''}
   </div>`;
 
   // ---- shared bindings ----
@@ -971,49 +1708,9 @@ function viewJapanesePreview(section = 'home'){
     state.sentenceLength = btn.dataset.jpSentlen; save();
     viewJapanesePreview(jpSection); mountCompanionsIn($('#app'));
   }));
-  $$('[data-jp-quiz]').forEach(btn => btn.addEventListener('click', () => {
-    const ok = btn.dataset.jpQuiz === 'いただきます';
-    $('#jpQuizFeedback').textContent = ok ? ui.correct : ui.wrong + 'いただきます';
-  }));
 
-  // ---- lesson (5 questions, XP on completion) ----
-  const lessonQs = [
-    {q:'「ありがとうございます」', choices:JP_PREVIEW_GREETINGS.slice(0,4).map(g => g[meaningIdx]), answer:3},
-    {q:'「夢」', choices:[JP_PREVIEW_WORDS[1][meaningIdx], JP_PREVIEW_WORDS[2][meaningIdx], JP_PREVIEW_WORDS[3][meaningIdx]], answer:1},
-    {q:'わたしは がくせい＿＿。', choices:['です','ください','へ行きます'], answer:0},
-    {q:'「いただきます」', choices:[JP_PREVIEW_GREETINGS[6][meaningIdx], JP_PREVIEW_GREETINGS[5][meaningIdx], JP_PREVIEW_GREETINGS[2][meaningIdx]], answer:1},
-    {q:'うた＿＿すきです。', choices:['を','が','へ'], answer:1}
-  ];
-  let lessonIdx = 0, lessonScore = 0;
-  const renderLesson = () => {
-    const box = $('#jpLesson'); if(!box) return;
-    if(lessonIdx >= lessonQs.length){
-      box.innerHTML = `<p><strong>${esc(ui.lessonDone)}</strong> ${esc(ui.score)} ${lessonScore}/${lessonQs.length}</p>
-        <button type="button" class="btn pink" id="jpLessonAgain">${esc(ui.start)}</button>`;
-      $('#jpLessonAgain')?.addEventListener('click', () => { lessonIdx = 0; lessonScore = 0; renderLesson(); });
-      return;
-    }
-    const item = lessonQs[lessonIdx];
-    box.innerHTML = `<p class="muted small" style="margin-top:0">${lessonIdx + 1}/${lessonQs.length}</p>
-      <div class="progress" style="margin-bottom:12px"><i style="width:${lessonIdx / lessonQs.length * 100}%"></i></div>
-      <p class="jp-preview-jp">${esc(item.q)}</p>
-      <div class="jp-preview-choices">${item.choices.map((c,i) =>
-        `<button type="button" class="btn secondary" data-jp-lesson="${i}">${esc(c)}</button>`).join('')}</div>
-      <p id="jpLessonFeedback" class="muted" style="margin:12px 0 0"></p>`;
-    box.querySelectorAll('[data-jp-lesson]').forEach(btn => btn.addEventListener('click', () => {
-      const ok = Number(btn.dataset.jpLesson) === item.answer;
-      if(ok) lessonScore++;
-      $('#jpLessonFeedback').innerHTML = `${esc(ok ? ui.correct : ui.wrong + item.choices[item.answer])}
-        <button type="button" class="btn pink" id="jpLessonNext" style="margin-left:8px">${esc(ui.next)}</button>`;
-      box.querySelectorAll('[data-jp-lesson]').forEach(b => b.disabled = true);
-      $('#jpLessonNext')?.addEventListener('click', () => {
-        lessonIdx++;
-        if(lessonIdx >= lessonQs.length) addXp(20, 'Japanese lesson');
-        renderLesson();
-      });
-    }));
-  };
-  renderLesson();
+  // ---- lesson: same shape as the Korean lesson ----
+  if($('#jpLessonRoot')) mountJapaneseLesson($('#jpLessonRoot'));
 
   // ---- kana quiz ----
   const kanaPairs = JP_KANA_ROWS.flatMap(([kana, roma]) => {
