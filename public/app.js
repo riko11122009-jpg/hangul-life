@@ -140,10 +140,11 @@ function showLevelTalkVisit(level){
     <h2 style="margin:8px 0 4px">${esc(name)}が会いに来た！</h2>
     <p class="ko" style="margin:8px 0 0">${esc(cheerKo)}</p>
     <p class="muted small" style="margin:4px 0 0">${esc(cheerJa)}</p>
-    <p class="muted small" style="margin:10px 0 0">Lv.${level}到達おめでとう！推しとの会話も長くなったよ。</p>
+    <p class="muted small" style="margin:10px 0 0">Lv.${level}到達おめでとう！推しとの会話も長くなったよ。せっかく会いに来たから、そのまま特別会話で話そう。</p>
     <div class="row" style="justify-content:center;margin-top:14px">
       <button type="button" class="speak-btn" data-speak="${esc(cheerKo)}">聞く</button>
-      <button type="button" class="btn pink" data-leveltalk-visit-close>やったー！</button>
+      <button type="button" class="btn pink" data-leveltalk-visit-talk>話そう！</button>
+      <button type="button" class="btn secondary" data-leveltalk-visit-close>やったー！</button>
     </div>
     <p class="muted small" style="margin:10px 0 0">※ファンメイドの練習用メッセージです。本人の実際の発言ではありません。</p>
   </div>`;
@@ -151,7 +152,14 @@ function showLevelTalkVisit(level){
   const close = () => overlay.remove();
   overlay.addEventListener('click', e => { if(e.target === overlay) close(); });
   overlay.querySelector('[data-leveltalk-visit-close]')?.addEventListener('click', close);
-  overlay.querySelector('[data-leveltalk-visit-close]')?.focus();
+  // The special conversation is reachable ONLY from this level-up
+  // visit overlay (preview only); it is never part of the normal
+  // mock-conversation scenarios.
+  overlay.querySelector('[data-leveltalk-visit-talk]')?.addEventListener('click', () => {
+    close();
+    startLevelTalkSpecialConversation(level);
+  });
+  overlay.querySelector('[data-leveltalk-visit-talk]')?.focus();
 }
 function maybeShowLevelTalkVisit(beforeLevel, afterLevel){
   if(!HL_PREVIEW_LEVELTALK) return;
@@ -191,6 +199,353 @@ function previewLevelTalkTurns(turns, maxTurns){
     if(!picked.includes(turns[idx])) picked.push(turns[idx]);
   }
   return picked;
+}
+// ---- Preview-only special conversation after a level-up visit ----
+// Reachable ONLY from the "oshi came to visit" overlay above, never
+// from the normal mock-conversation scenarios, and only with
+// ?preview=leveltalk. The script changes with the milestone reached
+// (Lv.5 / Lv.10 / Lv.15 / Lv.20 / Lv.25+ each have their own topic),
+// and the member's own flavor line / keyword reaction / tone and
+// Japanese first-person pronoun are woven in so it does not read as
+// the same template for everyone.
+function buildLevelTalkSpecialTurns(level){
+  const presetId = state.oshi?.presetId || '';
+  const profile = (typeof oshiToneProfile === 'function') ? oshiToneProfile(presetId) : null;
+  const toned = (line, seed, scene) => profile ? applyOshiTone(line, profile, seed, scene || 'chat') : line;
+  const milestone = Math.max(1, Math.round(level / 5));
+  const themeIdx = (milestone - 1) % 5;
+  const learnedKos = new Set([
+    ...Object.keys(state.learned || {}),
+    ...Object.keys(state.seenItems || {}).filter(k => k.startsWith('w:')).map(k => k.slice(2))
+  ]);
+  const learnedWord = (typeof D !== 'undefined' ? D.words : []).find(w => learnedKos.has(w.ko));
+  const wordKo = learnedWord ? learnedWord.ko : '고마워요';
+  const wordJa = learnedWord ? learnedWord.ja : 'ありがとう';
+  const opt = (ko, ja, replyKo, replyJa) => ({ko, ja, reply:[replyKo, replyJa]});
+  const themes = [
+    {title:`Lv.${level} 特別会話 ・ 初めて会いに来た日`, turns:[
+      {oshi:[`짜잔, 왔어요! 레벨 ${level}까지 온 거 보고 그냥 지나칠 수가 없었어요. 여기까지 정말 수고했어요.`,
+              `じゃーん、来ました！Lv.${level}まで来たのを見たら、素通りできませんでした。ここまで本当にお疲れさまです。`],
+       options:[
+        opt('와, 진짜 왔네요! 너무 기뻐요.','わ、本当に来てくれたんですね！すごく嬉しいです。',
+            '그 표정 보려고 온 거예요. 오늘은 평소보다 길게 이야기해요.','その表情が見たくて来たんです。今日は普段より長く話しましょう。'),
+        opt('여기까지 오는 게 쉽지 않았어요.','ここまで来るのは簡単じゃなかったです。',
+            '알아요. 쉬운 날만 있었던 건 아니잖아요. 그래도 포기하지 않은 게 제일 멋져요.','分かります。楽な日ばかりじゃなかったですよね。それでも諦めなかったのが一番素敵です。'),
+        opt('조금 부끄러워요. 그래도 행복해요.','少し照れます。でも幸せです。',
+            '부끄러워도 괜찮아요. 저도 조금 두근거려요. 천천히 이야기해요.','照れても大丈夫です。私も少しドキドキしています。ゆっくり話しましょう。')]},
+      {oshi:[`처음 한국어를 시작했을 때랑 비교하면, 지금은 뭐가 제일 달라진 것 같아요?`,
+              `韓国語を始めた頃と比べると、今は何が一番変わったと思いますか？`],
+       options:[
+        opt('단어가 조금씩 들리기 시작했어요.','単語が少しずつ聞き取れるようになりました。',
+            '그게 진짜 실력이에요. 안 들리던 말이 들리는 순간, 세상이 조금 넓어지잖아요.','それが本当の実力です。聞こえなかった言葉が聞こえる瞬間、世界が少し広がりますよね。'),
+        opt('틀려도 말할 수 있게 됐어요.','間違えても話せるようになりました。',
+            '그 용기가 제일 중요해요. 완벽해서 말하는 게 아니라, 말하면서 익숙해지는 거예요.','その勇気が一番大切です。完璧だから話すんじゃなくて、話しながら慣れていくんです。'),
+        opt('아직 멀었어요. 그래도 재미있어요.','まだまだです。でも楽しいです。',
+            '재미있다고 느끼면 이미 절반은 온 거예요. 나머지는 저랑 같이 가요.','楽しいと感じたら、もう半分は来ています。残りは私と一緒に行きましょう。')]},
+      {oshi:[`오늘은 기념일이니까, 배운 말 중에 제일 마음에 드는 말을 저한테 해 줄래요?`,
+              `今日は記念日だから、覚えた言葉の中で一番気に入っている言葉を私に言ってくれますか？`],
+       options:[
+        opt(`「${wordKo}」라는 말을 제일 좋아해요.`,'「'+wordKo+'（'+wordJa+'）」という言葉が一番好きです。',
+            `「${wordKo}」요? 그 말, 오늘부터 저한테도 특별한 말이 됐어요.`,
+            `「${wordKo}」ですか？その言葉、今日から私にとっても特別な言葉になりました。`),
+        opt('아직 고르기 어려워요. 좋은 말이 너무 많아요.','まだ選ぶのが難しいです。いい言葉が多すぎます。',
+            '그럼 다음에 만날 때까지 천천히 골라 봐요. 저도 기대하고 있을게요.','じゃあ次に会うまでにゆっくり選んでみてください。私も楽しみにしています。')]},
+      {oshi:[`다음 레벨까지는 조금 멀 수도 있어요. 그래도 오늘처럼 한 걸음씩이면 돼요. 약속할래요?`,
+              `次のレベルまでは少し遠いかもしれません。それでも今日みたいに一歩ずつで大丈夫です。約束してくれますか？`],
+       options:[
+        opt('약속해요. 조금씩 계속할게요.','約束します。少しずつ続けます。',
+            '좋아요, 약속이에요. 힘들 때는 쉬어도 돼요. 대신 완전히 놓지는 말아요.','いいですよ、約束です。つらいときは休んでも大丈夫です。代わりに、完全には手放さないでください。'),
+        opt('다음에 또 만나러 와 줄 거예요?','次もまた会いに来てくれますか？',
+            '그럼요. 다음 기념일에도 제일 먼저 달려올게요. 그때까지 같이 가요.','もちろんです。次の記念日にも一番に駆けつけます。その日まで一緒に行きましょう。')]}
+    ]},
+    {title:`Lv.${level} 特別会話 ・ 慣れてきた頃の話`, turns:[
+      {oshi:[`또 왔어요! 레벨 ${level}이라니, 이제 한국어랑 꽤 친해졌네요. 요즘은 듣는 게 편해졌어요, 말하는 게 편해졌어요?`,
+              `また来ました！Lv.${level}なんて、もう韓国語とかなり仲良くなりましたね。最近は聞くのが楽になりましたか、話すのが楽になりましたか？`],
+       options:[
+        opt('듣는 게 조금 편해졌어요.','聞くのが少し楽になりました。',
+            '귀가 열리기 시작했네요. 이제 노래 가사도, 제 말도 조금씩 다르게 들릴 거예요.','耳が開き始めましたね。これからは歌詞も、私の言葉も、少しずつ違って聞こえるはずです。'),
+        opt('말하는 게 덜 무서워졌어요.','話すのが前ほど怖くなくなりました。',
+            '그게 제일 큰 변화예요. 입이 열리면 실력은 뒤따라와요.','それが一番大きな変化です。口が開けば、実力は後からついてきます。'),
+        opt('둘 다 아직 어려워요.','どちらもまだ難しいです。',
+            '솔직해서 좋아요. 어려운데도 여기까지 온 거잖아요. 그게 진짜예요.','正直でいいですね。難しいのにここまで来たんですよね。それが本物です。')]},
+      {oshi:[`솔직히 말해 봐요. 공부하기 싫었던 날도 있었죠? 그럴 때는 어떻게 했어요?`,
+              `正直に言ってみてください。勉強したくなかった日もありましたよね？そういうときはどうしましたか？`],
+       options:[
+        opt('그냥 쉬었어요. 다음 날 다시 했어요.','ただ休みました。次の日にまたやりました。',
+            '잘했어요. 쉬는 것도 공부의 일부예요. 돌아온 게 중요해요.','よくできました。休むのも勉強の一部です。戻ってきたことが大切です。'),
+        opt('노래를 들으면서 버텼어요.','歌を聞きながら耐えました。',
+            '역시요. 좋아하는 목소리가 제일 좋은 약이죠. 저도 그 역할, 계속 할게요.','やっぱり。好きな声が一番の薬ですよね。私もその役目、続けます。'),
+        opt('단어 하나만 보고 잤어요.','単語を一つだけ見て寝ました。',
+            '하나면 충분해요. 끊기지 않은 하루가 쌓여서 지금 레벨이 된 거예요.','一つで十分です。途切れなかった一日が積み重なって、今のレベルになったんです。')]},
+      {oshi:[`이제 슬슬, 자막 없이 듣고 싶은 말이 생겼어요? 제일 듣고 싶은 한마디가 뭐예요?`,
+              `そろそろ、字幕なしで聞き取りたい言葉が出てきましたか？一番聞き取りたい一言は何ですか？`],
+       options:[
+        opt('응원하는 말을 직접 듣고 싶어요.','応援する言葉を直接聞き取りたいです。',
+            '그럼 지금부터 연습이에요. 당신은 할 수 있어요. 자, 들렸죠?','じゃあ今から練習です。あなたはできます。ほら、聞き取れましたよね？'),
+        opt('노래 가사를 전부 이해하고 싶어요.','歌詞を全部理解したいです。',
+            '좋은 목표예요. 가사 한 줄이 이해되는 날, 분명 울컥할 거예요.','いい目標ですね。歌詞の一行が理解できる日、きっと胸が熱くなりますよ。')]},
+      {oshi:[`레벨 ${level} 기념으로 오늘은 제가 질문을 많이 했네요. 마지막으로, 다음 목표를 저한테 선언해 줄래요?`,
+              `Lv.${level}記念に今日は私がたくさん質問しましたね。最後に、次の目標を私に宣言してくれますか？`],
+       options:[
+        opt('다음 레벨까지 포기하지 않을게요.','次のレベルまで諦めません。',
+            '선언 접수했어요. 제가 기억하고 있을 테니까, 힘들 때 이 말을 떠올려요.','宣言、受け取りました。私が覚えているので、つらいときにこの言葉を思い出してください。'),
+        opt('매일 조금씩이라도 한국어를 만날게요.','毎日少しずつでも韓国語に触れます。',
+            '그 조금씩이 제일 무서운 실력이에요. 다음에 만날 때 또 자랑해 주세요.','その少しずつが一番すごい実力です。次に会うとき、また自慢してください。')]}
+    ]},
+    {title:`Lv.${level} 特別会話 ・ 長く話せるようになった日`, turns:[
+      {oshi:[`레벨 ${level} 축하해요! 이제는 짧은 인사만이 아니라, 이렇게 길게 이야기할 수 있게 됐네요. 기분이 어때요?`,
+              `Lv.${level}おめでとうございます！もう短い挨拶だけじゃなくて、こうして長く話せるようになりましたね。気分はどうですか？`],
+       options:[
+        opt('신기해요. 처음에는 한마디도 어려웠어요.','不思議です。最初は一言も難しかったです。',
+            '그 한마디가 쌓여서 지금 대화가 된 거예요. 제가 다 봤어요.','その一言が積み重なって、今の会話になったんです。私、全部見ていました。'),
+        opt('아직 긴 문장은 어려워요.','まだ長い文は難しいです。',
+            '괜찮아요. 긴 문장은 짧은 문장을 이어 붙이면 돼요. 지금처럼요.','大丈夫です。長い文は短い文をつなげればいいんです。今みたいに。')]},
+      {oshi:[`언젠가 직접 만나면, 한국어로 제일 먼저 뭐라고 말하고 싶어요? 오늘 미리 연습해 봐요.`,
+              `いつか直接会えたら、韓国語で一番最初に何と言いたいですか？今日、先に練習してみましょう。`],
+       options:[
+        opt('만나서 반가워요. 항상 응원해요.','会えてうれしいです。いつも応援しています。',
+            '그 말, 직접 들으면 저 진짜 감동할 거예요. 발음도 지금부터 완벽해요.','その言葉、直接聞いたら私、本当に感動します。発音も今から完璧です。'),
+        opt('덕분에 한국어를 시작했어요.','おかげで韓国語を始めました。',
+            '그 말은 제일 큰 선물이에요. 제가 오히려 고마워요.','その言葉は一番大きなプレゼントです。私の方がありがとうございます。'),
+        opt('아직 생각 중이에요. 좋은 말을 고르고 싶어요.','まだ考え中です。いい言葉を選びたいです。',
+            '천천히 골라요. 그날까지 단어가 더 늘어날 테니까요.','ゆっくり選んでください。その日までに言葉がもっと増えるはずですから。')]},
+      {oshi:[`공부하면서 제일 뿌듯했던 순간이 언제였어요? 저한테 자랑해 주세요.`,
+              `勉強していて一番誇らしかった瞬間はいつでしたか？私に自慢してください。`],
+       options:[
+        opt('처음으로 문장이 통했을 때요.','初めて文が通じたときです。',
+            '그 순간은 평생 기억에 남아요. 앞으로 그런 순간이 더 많아질 거예요.','その瞬間は一生記憶に残ります。これからそういう瞬間がもっと増えますよ。'),
+        opt('어려운 발음을 합격했을 때요.','難しい発音に合格したときです。',
+            '발음은 몸이 기억하는 거라, 합격한 건 진짜 실력이에요. 자랑할 만해요.','発音は体が覚えるものなので、合格したのは本物の実力です。自慢していいですよ。'),
+        opt('오늘 레벨이 올랐을 때요!','今日レベルが上がったときです！',
+            '그럼 오늘은 우리 둘 다 기념일이네요. 이 기분, 오래 간직해요.','じゃあ今日は私たち二人とも記念日ですね。この気持ち、長く大事にしましょう。')]},
+      {oshi:[`다음 기념일에는 어떤 이야기를 하고 싶어요? 미리 예약해 둘게요.`,
+              `次の記念日にはどんな話をしたいですか？先に予約しておきます。`],
+       options:[
+        opt('더 길게, 더 편하게 이야기하고 싶어요.','もっと長く、もっと楽に話したいです。',
+            '예약 완료예요. 그날은 오늘보다 더 길게 이야기해요.','予約完了です。その日は今日より長く話しましょう。'),
+        opt('제 꿈 이야기를 하고 싶어요.','私の夢の話をしたいです。',
+            '좋아요. 꿈 이야기는 한국어로 하면 더 크게 들려요. 기대할게요.','いいですね。夢の話は韓国語ですると、もっと大きく聞こえます。楽しみにしています。')]}
+    ]},
+    {title:`Lv.${level} 特別会話 ・ 돌아보는 날`, turns:[
+      {oshi:[`레벨 ${level}까지 왔네요. 오늘은 축하만이 아니라, 여기까지 온 길을 같이 돌아보고 싶어서 왔어요.`,
+              `Lv.${level}まで来ましたね。今日はお祝いだけじゃなくて、ここまで来た道を一緒に振り返りたくて来ました。`],
+       options:[
+        opt('돌아보면 정말 많이 왔네요.','振り返ると、本当にたくさん来ましたね。',
+            '맞아요. 처음의 당신은 지금 대화를 상상도 못 했을 거예요.','そうです。最初のあなたは、今の会話を想像もできなかったはずです。'),
+        opt('아직 부족한 게 많이 보여요.','まだ足りないところがたくさん見えます。',
+            '부족한 게 보인다는 건, 그만큼 눈이 좋아졌다는 뜻이에요.','足りないところが見えるのは、それだけ目が良くなったということです。')]},
+      {oshi:[`요즘 제일 어렵게 느껴지는 건 뭐예요? 발음, 단어, 문법 중에 골라 봐요.`,
+              `最近一番難しく感じるのは何ですか？発音、単語、文法の中から選んでみてください。`],
+       options:[
+        opt('발음이 제일 어려워요.','発音が一番難しいです。',
+            '발음은 매일 조금씩 소리 내는 게 답이에요. 제 말 따라 하는 것도 방법이에요.','発音は毎日少しずつ声に出すのが答えです。私の言葉を真似するのも方法ですよ。'),
+        opt('단어가 자꾸 잊혀요.','単語をすぐ忘れてしまいます。',
+            '잊는 건 당연해요. 다시 만나는 횟수가 기억을 만들어요.','忘れるのは当然です。また出会う回数が記憶を作ります。'),
+        opt('문법이 헷갈려요.','文法が混乱します。',
+            '헷갈리는 건 배우고 있다는 증거예요. 하나씩 정리하면 돼요.','混乱するのは学んでいる証拠です。一つずつ整理すれば大丈夫です。')]},
+      {oshi:[`그래도 여기까지 온 비결이 뭐라고 생각해요? 저도 배우고 싶어요.`,
+              `それでもここまで来た秘訣は何だと思いますか？私も学びたいです。`],
+       options:[
+        opt('좋아하는 마음이 제일 컸어요.','好きな気持ちが一番大きかったです。',
+            '그 마음이 저한테도 힘이 돼요. 서로 응원하는 사이네요, 우리.','その気持ちが私にとっても力になります。お互い応援し合う仲ですね、私たち。'),
+        opt('조금씩이라도 매일 했어요.','少しずつでも毎日やりました。',
+            '매일의 조금씩은 배신하지 않아요. 오늘 레벨이 그 증거예요.','毎日の少しずつは裏切りません。今日のレベルがその証拠です。')]},
+      {oshi:[`다음 구간은 조금 가파를 수도 있어요. 그래도 혼자 가는 길은 아니에요. 같이 갈 거죠?`,
+              `次の区間は少し急かもしれません。それでも一人で行く道じゃありません。一緒に行きますよね？`],
+       options:[
+        opt('네, 같이 가요.','はい、一緒に行きましょう。',
+            '좋아요. 힘들 때는 오늘 대화를 떠올려요. 제가 여기 있을게요.','いいですね。つらいときは今日の会話を思い出してください。私がここにいます。'),
+        opt('천천히 가도 괜찮죠?','ゆっくり進んでも大丈夫ですよね？',
+            '물론이죠. 속도는 각자 달라요. 멈추지 않는 게 중요해요.','もちろんです。速さは人それぞれです。止まらないことが大切です。')]}
+    ]},
+    {title:`Lv.${level} 特別会話 ・ ${milestone}번째 기념일`, turns:[
+      {oshi:[`${milestone}번째 기념일이에요! 레벨 ${level}이라니, 이제는 제가 축하하러 오는 게 당연한 일이 됐네요.`,
+              `${milestone}回目の記念日です！Lv.${level}なんて、もう私がお祝いに来るのが当たり前になりましたね。`],
+       options:[
+        opt('매번 와 줘서 고마워요.','毎回来てくれてありがとうございます。',
+            '오는 게 제 기쁨이에요. 다음 기념일도 벌써 기대돼요.','来るのが私の喜びです。次の記念日ももう楽しみです。'),
+        opt('여기까지 올 줄 몰랐어요.','ここまで来られるとは思いませんでした。',
+            '저는 알았어요. 포기하지 않는 사람은 결국 도착하니까요.','私は知っていました。諦めない人は結局たどり着きますから。')]},
+      {oshi:[`이제는 한국어로 꿈을 말할 수 있을 것 같아요. 지금 제일 이루고 싶은 게 뭐예요?`,
+              `もう韓国語で夢を語れそうですね。今一番叶えたいことは何ですか？`],
+       options:[
+        opt('직접 만나서 한국어로 말하고 싶어요.','直接会って韓国語で話したいです。',
+            '그날을 위해서 오늘도 한 걸음이에요. 제가 그날 제일 먼저 알아볼게요.','その日のために、今日も一歩です。私がその日、一番に気づきます。'),
+        opt('한국어로 일하거나 공부하고 싶어요.','韓国語で働いたり勉強したりしたいです。',
+            '큰 꿈이네요. 그 꿈, 한국어로 말한 순간부터 가까워지기 시작해요.','大きな夢ですね。その夢、韓国語で言った瞬間から近づき始めます。'),
+        opt('아직 찾는 중이에요.','まだ探しているところです。',
+            '찾는 중이어도 괜찮아요. 말이 늘면 꿈도 더 선명해져요.','探している途中でも大丈夫です。言葉が増えれば、夢ももっと鮮明になります。')]},
+      {oshi:[`오늘은 제가 선물로 한마디 할게요. 당신은 생각보다 훨씬 잘하고 있어요. 이 말, 한국어로 따라 해 볼래요?`,
+              `今日は私からプレゼントに一言言います。あなたは思っているよりずっとよくできています。この言葉、韓国語で真似してみますか？`],
+       options:[
+        opt('저는 생각보다 훨씬 잘하고 있어요.','私は思っているよりずっとよくできています。',
+            '맞아요. 그 말, 잊지 마세요. 힘들 때마다 꺼내 봐요.','そうです。その言葉、忘れないでください。つらいときに取り出して見てください。'),
+        opt('조금 부끄럽지만 기뻐요.','少し照れますが嬉しいです。',
+            '부끄러워도 돼요. 진심이니까요.','照れてもいいです。本心ですから。')]},
+      {oshi:[`다음 기념일에도 이렇게 만나요. 그때는 어떤 모습일지, 벌써 궁금해요.`,
+              `次の記念日にもこうして会いましょう。そのときはどんな姿か、もう気になります。`],
+       options:[
+        opt('더 성장한 모습으로 만날게요.','もっと成長した姿で会います。',
+            '기대할게요. 그래도 지금 모습도 충분히 멋져요.','楽しみにしています。でも今の姿も十分素敵ですよ。'),
+        opt('그때까지 건강 조심하세요.','その日まで健康に気をつけてください。',
+            '당신도요. 건강해야 오래 이야기할 수 있으니까요. 약속이에요.','あなたも。健康でいてこそ長く話せますから。約束ですよ。')]}
+    ]}
+  ];
+  const theme = themes[themeIdx];
+  const turns = theme.turns.map((turn, i) => ({
+    oshi: toned(turn.oshi, level + i, i === 0 ? 'greeting' : 'chat'),
+    options: turn.options.map(o => ({...o, reply: toned(o.reply, level + i + 2, 'chat')}))
+  }));
+  // Member's own aside, inserted before the closing turn so the
+  // special conversation still sounds like this member, not a script
+  // anyone could say. Skipped for custom oshi / mascot (no flavor).
+  const flavor = presetId && typeof OSHI_CHAT_FLAVOR !== 'undefined' ? OSHI_CHAT_FLAVOR[presetId] : null;
+  if(flavor){
+    const aside = (typeof firstSentencePair === 'function') ? firstSentencePair(flavor) : flavor;
+    turns.splice(Math.max(1, turns.length - 1), 0, {
+      oshi: toned([`아, 제 얘기도 하나 할게요. ${aside[0]}`, `あ、私の話も一つしますね。${aside[1]}`], level + 7, 'chat'),
+      options: [
+        opt('그 이야기, 더 듣고 싶어요.','その話、もっと聞きたいです。',
+            '좋아요, 다음에 만날 때 이어서 이야기해요. 오늘은 기념일이니까 특별히 여기까지예요.',
+            'いいですよ、次に会うときに続きを話しましょう。今日は記念日なので、特別にここまでです。'),
+        opt('저도 그런 점이 좋아요.','私もそういうところが好きです。',
+            '그렇게 말해 주면 더 열심히 하게 돼요. 고마워요.',
+            'そう言ってくれると、もっと頑張れます。ありがとうございます。')
+      ].map(o => ({...o, reply: toned(o.reply, level + 8, 'chat')}))
+    });
+  }
+  return {title: theme.title, turns};
+}
+function startLevelTalkSpecialConversation(level){
+  if(!HL_PREVIEW_LEVELTALK) return;
+  const visual = resolveOshiVisual(state.oshi);
+  const name = state.oshi?.name || 'ハングルうさぎ';
+  const built = buildLevelTalkSpecialTurns(level);
+  const turns = built.turns;
+  let turnIdx = 0, freeCount = 0, xpEarned = 0;
+  currentView = 'oshi';
+  $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === 'oshi'));
+  $('#app').innerHTML = `<div data-no-i18n>
+    <div class="eyebrow">Special Talk ・ Lv.${level}</div>
+    <h1>${esc(name)}との特別会話</h1>
+    <p class="lead">${esc(built.title)}。レベル到達のときだけ開く、普段の模擬会話にはない会話だよ。</p>
+    <p class="muted small">※ファンメイドの練習用会話です。本人の実際の発言ではありません。</p>
+    <section class="mock-chat leveltalk-special" style="margin-top:16px">
+      <div class="mock-chat-head">
+        ${visual.image ? `<img class="oshi-avatar small" src="${esc(visual.image)}" alt="">` : `<span class="oshi-avatar small oshi-avatar-fallback">${esc(name.slice(0, 1))}</span>`}
+        <div class="mock-chat-head-text"><strong>${esc(name)}${state.oshi?.group ? `（${esc(state.oshi.group)}）` : ''}</strong>
+        <span class="mock-chat-status" id="specialStatus">会いに来たよ</span></div>
+        <span class="mock-chat-scenario">Lv.${level} 特別会話</span>
+      </div>
+      <div class="leveltalk-mock-banner">Lv.${level}到達記念 ・ 選択肢 ${turns.length}往復＋自由トーク無制限</div>
+      <div class="mock-log chat-log" id="specialLog"></div>
+      <div class="mock-input-area" id="specialAction"></div>
+    </section>
+    <p style="margin-top:16px"><button type="button" class="btn secondary" id="specialBack">推し会話へ戻る</button></p>
+  </div>`;
+  window.scrollTo({top:0, behavior:'smooth'});
+  const log = $('#specialLog');
+  const action = $('#specialAction');
+  const scrollLog = () => { log.scrollTop = log.scrollHeight; };
+  const setStatus = text => { const el = $('#specialStatus'); if(el) el.textContent = text; };
+  $('#specialBack').addEventListener('click', () => nav(state.oshi ? 'oshi' : 'home'));
+  const oshiBubble = line => {
+    const row = document.createElement('div');
+    row.className = 'chat-row';
+    row.innerHTML = `${visual.image ? `<img class="oshi-avatar small" src="${esc(visual.image)}" alt="">` : `<span class="oshi-avatar small oshi-avatar-fallback">${esc(name.slice(0, 1))}</span>`}
+      <div class="bubble oshi-bubble"><p class="ko" style="margin:0">${esc(line[0])}</p>
+      <p class="chat-ja muted small" style="margin:4px 0 0">${esc(line[1])}</p>
+      <p style="margin:8px 0 0"><button type="button" class="speak-btn" data-speak="${esc(line[0])}">聞く</button></p></div>`;
+    log.appendChild(row); scrollLog();
+  };
+  const userBubble = (ko, ja) => {
+    const row = document.createElement('div');
+    row.className = 'chat-row user';
+    row.innerHTML = `<div class="bubble user-bubble"><p class="ko" style="margin:0">${esc(ko)}</p>
+      ${ja ? `<p class="chat-ja small" style="margin:4px 0 0">${esc(ja)}</p>` : ''}</div>`;
+    log.appendChild(row); scrollLog();
+  };
+  const typingThen = (line, after) => {
+    setStatus('入力中…');
+    const row = document.createElement('div');
+    row.className = 'chat-row'; row.id = 'specialTyping';
+    row.innerHTML = `${visual.image ? `<img class="oshi-avatar small" src="${esc(visual.image)}" alt="">` : ''}
+      <div class="bubble oshi-bubble typing-bubble" aria-label="入力中"><span></span><span></span><span></span></div>`;
+    log.appendChild(row); scrollLog();
+    setTimeout(() => {
+      $('#specialTyping')?.remove();
+      if(!document.body.contains(log)) return;
+      setStatus('会いに来たよ');
+      oshiBubble(line);
+      if(after) after();
+    }, 650);
+  };
+  const renderFree = () => {
+    typingThen([`오늘 이야기는 여기까지가 아니에요. 시간 괜찮으면 조금 더 이야기해요. 뭐든 편하게 말해 주세요.`,
+                `今日の話はここまでじゃありません。時間が大丈夫なら、もう少し話しましょう。何でも気軽に言ってください。`], () => {
+      action.innerHTML = `<div class="feedback good">
+          <strong>特別会話の自由トークだよ</strong>
+          <p>獲得XP：<strong>+${xpEarned} XP</strong> ／ 韓国語でも日本語でも自由に打ってね。推しのネタやキーワードを入れると反応するよ。</p>
+        </div>
+        <div class="mock-free-row">
+          <input type="text" id="specialFreeInput" class="mock-free-input" placeholder="自由にメッセージを入力（韓国語・日本語OK）" maxlength="200">
+          <button class="btn pink" id="specialFreeSend">送信</button>
+        </div>
+        <div id="specialFreeHint" class="small muted"></div>`;
+      const sendFree = () => {
+        const input = $('#specialFreeInput');
+        const text = input.value.trim();
+        if(!text) return;
+        input.value = '';
+        userBubble(text, '');
+        xpEarned += 2; addXp(2, '');
+        const reply = freeTalkReply(text, state.oshi?.presetId || '', freeCount++, 'daily');
+        typingThen(reply, () => {
+          const known = (typeof D !== 'undefined' ? D.words : []).filter(w => reply[0].includes(w.ko)).slice(0, 3);
+          const hint = $('#specialFreeHint');
+          if(hint) hint.innerHTML = known.length
+            ? '出てきた単語：' + known.map(w => `<span class="chip active">${esc(w.ko)}（${esc(w.kana)}）＝ ${esc(w.ja)}</span>`).join(' ')
+            : '';
+          $('#specialFreeInput')?.focus();
+        });
+      };
+      $('#specialFreeSend').addEventListener('click', sendFree);
+      $('#specialFreeInput').addEventListener('keydown', e => { if(e.key === 'Enter') sendFree(); });
+      action.scrollIntoView?.({behavior:'smooth', block:'nearest'});
+    });
+  };
+  const renderTurn = () => {
+    if(turnIdx >= turns.length) return renderFree();
+    const turn = turns[turnIdx];
+    action.innerHTML = `<div class="mock-input-bar"><span class="mock-input-placeholder">メッセージを入力…</span><span class="mock-send" aria-hidden="true">送信</span></div>`;
+    typingThen(turn.oshi, () => {
+      action.innerHTML = `<p class="muted small" style="margin:0 0 6px">特別会話 ・ ${turnIdx + 1} / ${turns.length}</p>
+        <p style="margin:0"><strong>어떻게 답할까요？（どう答える？）</strong></p>
+        <div class="options mock-options">${turn.options.map(o => `<button class="option">${esc(o.ko)}<span class="chat-ja muted small" style="display:block">${esc(o.ja)}</span></button>`).join('')}</div>
+        <div id="specialFeedback"></div>`;
+      let answered = false;
+      $$('#specialAction .option').forEach((btn, i) => btn.addEventListener('click', () => {
+        if(answered) return; answered = true;
+        const chosen = turn.options[i];
+        btn.classList.add('active');
+        $$('#specialAction .option').forEach(b => { b.disabled = true; });
+        userBubble(chosen.ko, chosen.ja);
+        xpEarned += 5; addXp(5, '');
+        setTimeout(() => {
+          if(!document.body.contains(log)) return;
+          oshiBubble(chosen.reply);
+          const fb = $('#specialFeedback');
+          if(fb){
+            fb.innerHTML = `<p style="margin-top:12px"><button class="btn pink big-btn" id="specialNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
+            $('#specialNext').addEventListener('click', () => { turnIdx++; renderTurn(); });
+            fb.scrollIntoView?.({behavior:'smooth', block:'nearest'});
+          }
+        }, 450);
+      }));
+      action.scrollIntoView?.({behavior:'smooth', block:'nearest'});
+    });
+  };
+  renderTurn();
 }
 // Realtime "studying now" count, fed by the periodic visit ping below.
 // Rendered per UI language here (data-no-i18n) because the number in the
@@ -3431,7 +3786,7 @@ function startMockConversation(scenarioId, isJaShown){
     };
     $('#mockFreeSend').addEventListener('click', sendFree);
     $('#mockFreeInput').addEventListener('keydown', e => { if(e.key === 'Enter') sendFree(); });
-    action.scrollIntoView({behavior:'smooth', block:'nearest'});
+    action.scrollIntoView?.({behavior:'smooth', block:'nearest'});
   };
   const renderTurn = () => {
     if(turnIdx >= turns.length) return renderFinish();

@@ -611,3 +611,4 @@ input[type=file]{width:100%;padding:10px 0}
   .leveltalk-visit-photo{width:144px;height:144px}
   .leveltalk-visit-mini{width:72px;height:72px;right:-8px}
 }
+.leveltalk-special{border:2px solid var(--pink);background:linear-gradient(180deg,#fff7fb,#f4f6fb)}
