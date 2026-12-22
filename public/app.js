@@ -10294,7 +10294,7 @@ function viewRanking(){
   }));
   $('#rankingRefresh')?.addEventListener('click', () => load());
   load();
-  // Keep the ranking fresh while it is open: refresh every 30s
+  // Keep the ranking fresh while it is open: refresh every 60s
   // (skipped while the tab is hidden, stopped when leaving the
   // screen). The server answer is a cached top-50, so this stays
   // cheap even with many viewers.
@@ -10302,7 +10302,7 @@ function viewRanking(){
     if(currentView !== 'ranking'){ clearInterval(autoTimer); return; }
     if(document.visibilityState === 'hidden') return;
     load(true);
-  }, 30000);
+  }, 60000);
 }
 
 function viewBoard(){
@@ -10739,7 +10739,9 @@ try{
 // ID is a random value kept only in this device's localStorage; no
 // personal data. The first ping of the day counts toward the
 // daily/total stats; after that, a light ping every 90s while the
-// page is visible keeps this device in the server's in-memory online
+// page is visible (every 4 minutes; metered free hosts charge per
+// request/egress, so this was relaxed from 90s) keeps this device in
+// the server's in-memory online
 // set (no database write). Hidden tabs stop pinging, so the count
 // reflects people actually looking at the site.
 (function pingVisit(){
@@ -10768,7 +10770,7 @@ try{
     // First ping soon (with jitter so a burst of visitors does not
     // hit the server in the same instant), then every 90 seconds.
     setTimeout(ping, 1000 + Math.random() * 3000);
-    setInterval(ping, 90_000);
+    setInterval(ping, 240_000);
     document.addEventListener('visibilitychange', () => {
       if(document.visibilityState === 'visible') ping();
     });
