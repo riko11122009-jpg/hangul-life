@@ -2203,12 +2203,27 @@ ${msg}。
       ? findKeywordHit(OSHI_KEYWORDS.members[jpPresetId], t)
       : null;
     if(kwHit && fresh(kwHit.ja)) return kwHit.ja;
-    const negated = /じゃない|くない|ではない/.test(t);
-    if(!negated && /だいすき|大好き|すき/.test(t))
+    const negated = /じゃない|じゃありません|くない|ではない|ではありません|てない|てません/.test(t);
+    // Bare 好き / すき must hit here too (the old pattern only had
+    // すき in kana, so 好き fell through to a generic line), but a
+    // question about the member's favourites is not a confession.
+    if(!negated && /好きな(もの|食べ物|人|タイプ)|すきな(もの|たべもの|ひと|たいぷ)|何が(好き|すき)|趣味/.test(t))
+      return fresh(jpFlavorJa) || '好きなものの話、ゆっくりしよう。まずは最近ハマってることからね。';
+    if(negated && /すき|好き|あいた|会いた|逢いた/.test(t))
+      return 'そっか、正直に言ってくれてありがとう。気持ちは無理に作るものじゃないからね。';
+    if(negated && /つかれ|疲れ|さみし|寂し|さびし|淋し|かなし|悲し|ねむ|眠|つら|辛/.test(t))
+      return 'よかった、元気なら安心したよ。その調子でいこう。';
+    if(!negated && /すき|好き|あいして|愛して|あいた|会いた|逢いた/.test(t))
       return fresh(jpFrame('love')) || `えっ…ありがとう。照れるけど、すごく嬉しい。${jpPronoun}も応援してるよ。`;
-    if(!negated && /つかれ|疲れ|さみしい|寂しい|かなしい|悲しい|ねむい|眠い/.test(t))
+    if(!negated && /つかれ|疲れ|さみし|寂し|さびし|淋し|かなし|悲し|ねむ|眠|つら|辛|しんどい/.test(t))
       return fresh(jpFrame('comfort')) || '今日は無理しないで、ゆっくり休んでね。';
-    if(/ありがとう/.test(t))
+    if(/かわい|可愛い|かっこい|かっこよ|きれい|綺麗|うたうまい|歌うまい|歌上手/.test(t))
+      return fresh(jpFrame('love')) || 'えっ、ありがとう。そう言われると照れるけど、すごく嬉しいよ。';
+    if(/応援|おうえん|がんば|頑張/.test(t))
+      return fresh(jpFrame('love')) || '応援ありがとう。その声で力が湧いてくるよ。';
+    if(/うれし|嬉し|たのし|楽し|幸せ|しあわせ|最高|さいこう/.test(t))
+      return '嬉しい気持ちが伝わってきたよ。何かいいことあった？聞かせて。';
+    if(/ありがと|ありがた|有難う|有り難う/.test(t))
       return fresh(jpFrame('greetReply')) || 'どういたしまして。また一緒に勉強しようね。';
     if(/こんにちは|おはよう|こんばんは/.test(t))
       return fresh(jpFrame('freeIntro')) || 'こんにちは！今日も日本語、頑張ろうね。';
@@ -2239,9 +2254,13 @@ ${msg}。
     controls.forEach(el => { el.disabled = true; });
     freeUsed++; updateFreeLeft();
     bubble(clean, true);
+    // Even one-word feelings go to the strong free AI first; the
+    // relevance gate inside freeTalkAiReply rejects replies that do
+    // not actually answer the feeling, and replyFor below is the
+    // member-specific fallback.
     const ai = await freeTalkAiReply({text:clean, presetId:state.oshi?.presetId || '',
-      history:talkHistory, mode:'ja', uiLang:jpPreviewLang,
-      scene:'Japanese study chat'});
+        history:talkHistory, mode:'ja', uiLang:jpPreviewLang,
+        scene:'Japanese study chat'});
     talkHistory.push({role:'user', text:clean});
     if(ai){
       bubble(ai[0], false, ai[1]);
@@ -2609,8 +2628,8 @@ function startLevelTalkSpecialConversation(level){
         xpEarned += 2; addXp(2, '');
         const fallback = freeTalkReply(text, state.oshi?.presetId || '', freeCount++, 'daily', chatHistory);
         const ai = await freeTalkAiReply({text, presetId:state.oshi?.presetId || '',
-          history:chatHistory.slice(0, -1), mode:'ko', scene:built.title,
-          uiLang:window.__HL_LANG || window.HL_LANG || 'ja'});
+            history:chatHistory.slice(0, -1), mode:'ko', scene:built.title,
+            uiLang:window.__HL_LANG || window.HL_LANG || 'ja'});
         const reply = ai || fallback;
         freeBusy = false;
         typingThen(reply, () => {
@@ -6912,8 +6931,8 @@ function freeTalkAiProfile(presetId, text = '', mode = 'ko'){
   // that match what the learner just said, plus the member's own
   // love/comfort/generic frame lines, instead of all twelve.
   const cardSamples = card?.samples || [];
-  const pickIdx = /だいすき|大好き|すき|사랑|좋아해|かわいい|可愛い|かっこいい|귀여|멋있/.test(lower) ? [2, 0]
-    : /つかれ|疲れ|さみしい|寂しい|かなしい|悲しい|힘들|슬퍼|피곤|泣/.test(lower) ? [1, 0]
+  const pickIdx = /すき|好き|사랑|좋아|かわいい|可愛い|かっこいい|귀여|멋있|예쁘|会いたい|逢いたい|보고\s*싶|만나고\s*싶|応援|응원|ありがと|고마|고맙|감사/.test(lower) ? [2, 0]
+    : /つかれ|疲れ|さみし|寂し|さびし|淋し|かなし|悲し|힘들|슬프|슬퍼|외로|피곤|졸리|졸려|泣/.test(lower) ? [1, 0]
     : /べんきょう|勉強|공부|한국어|韓国語|단어|単語/.test(lower) ? [4, 0]
     : /[?？]|教えて|知りたい|뭐|왜|어디|언제|누구|어떻게/.test(lower) ? [3, 5]
     : /こんにちは|おはよう|안녕|hello/.test(lower) ? [0, 5]
@@ -7008,6 +7027,29 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
     // Reject the old generic-idol stock phrases outright.
     if(/부끄럽지만 친근하게|친근하게 느껴져요|걱정해 줘서 고마워요|옆에 있을게요|기억할게요|약속이에요/.test(reply)
       && !['warm','bright','loud'].includes(profile.style)) return null;
+    // Relevance gate: a strong model can still deflect a one-word
+    // feeling into an unrelated line (2026-12-22: 「好き」 answered
+    // with 「時間が短いから、核心だけ…」). Reject replies that do
+    // not visibly react to the feeling that was actually expressed;
+    // the caller then uses the member's own frame line instead.
+    const said = clean.toLowerCase();
+    const answered = `${reply} ${trans}`;
+    if(/핵심만|核心だけ|시간이 짧으니까|時間が短いから/.test(answered)) return null;
+    const negatedFeeling = /じゃない|くない|ではない|てない|안\s|안좋아|안사랑|싫|지\s*않|지않/.test(clean);
+    if(!negatedFeeling && /すき|好き|あいして|愛して|사랑|좋아|최애|推し|おしです/.test(said)
+      && !/好きな(もの|食べ物|人|タイプ)|何が(好き|すき)|趣味/.test(clean)
+      && !/고마|좋아|사랑|부끄|마음|진심|그런 말|들었|기뻐|행복|응원|최애|ありがとう|照れ|嬉し|気持ち|好き|大好き|推し/.test(answered)) return null;
+    if(negatedFeeling && /すき|好き|사랑|좋아|あいた|会いた/.test(said)
+      && (/나도 좋아|나도 사랑|私も好き|私も大好き/.test(answered)
+        || !/솔직|괜찮|마음|억지|正直|大丈夫|気持ち|無理/.test(answered))) return null;
+    if(!negatedFeeling && /つかれ|疲れ|피곤|さみし|寂し|さびし|淋し|외로|かなし|悲し|슬프|슬퍼|泣|つら|辛|힘들/.test(said)
+      && !/쉬|괜찮|수고|힘들|울|옆|같이|천천|무리|休|大丈夫|お疲れ|そば|一緒|ゆっくり|泣/.test(answered)) return null;
+    if(/ありがと|有難う|고마|감사/.test(said)
+      && !/천만|고마|기뻐|どういたし|ありがとう|嬉し/.test(answered)) return null;
+    if(/かわい|可愛い|かっこい|귀여|멋있|예쁘|きれい|綺麗/.test(said)
+      && !/고마|부끄|기뻐|ありがとう|照れ|嬉し/.test(answered)) return null;
+    if(!negatedFeeling && /あいたい|会いたい|逢いたい|보고\s*싶|만나고\s*싶/.test(said)
+      && !/보고 싶|만나|会いた|会える/.test(answered)) return null;
     // Reject verbatim copies of a voice sample or the previous reply.
     const squish = s => String(s).replace(/[\s.!?。！？…~ㅋㅎ]/g, '');
     if(sampleLines.some(s => squish(s) && squish(reply) === squish(s))) return null;
@@ -7051,49 +7093,39 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
   });
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   try{
-    // Strongest keyless free model first: Reflection Beam with its
-    // reasoning turned down. Solar Mini is the fast safety net.
-    // Overall deadline ~9s, then the
-    // member-aware fallback answers. Groq co-running is still waiting
-    // on Riko's free account/key (a key must never ship in client
-    // code); no paid/card model is ever used.
-    const started = Date.now();
-    // Reasoning models return empty content when max_tokens is small
-    // (measured 2026-12-22: Beam/Nemotron at 320 tokens finish with
-    // length and no text; Beam at 1200 answers in ~5-8s with clearly
-    // member-specific tone, Solar Mini in ~1s but more generic).
-    // So Beam gets a real token budget and a head start; Solar only
-    // starts at 4s and its result is held until 6.5s to give Beam --
-    // the more person-like model -- a chance to land first.
-    const beam = kiloModel('reflection/beam-contributor', 1000, 0.7,
-      {reasoning:{effort:'low', exclude:true}});
-    const beamEarly = await Promise.race([
-      beam.promise.then(v => ({v, done:true})),
-      wait(4000).then(() => ({done:false}))
-    ]);
-    if(beamEarly.done && beamEarly.v) return beamEarly.v;
-    if(!beamEarly.done){
-      const solar = kiloModel('upstage/solar-mini-4-5-free', 300, 0.6);
-      const raced = await Promise.race([
-        beam.promise.then(v => ({v, who:'beam'})),
-        solar.promise.then(async v => {
-          if(!v) return {v, who:'solar'};
-          const hold = 6500 - (Date.now() - started);
-          if(hold > 0){
-            const late = await Promise.race([
-              beam.promise, wait(hold).then(() => null)]);
-            if(late){ solar.abort(); return {v:late, who:'beam'}; }
-          }
-          return {v, who:'solar'};
-        }),
-        wait(5000).then(() => ({v:null, who:'timeout'}))
-      ]);
-      if(raced.v){
-        if(raced.who === 'beam') solar.abort(); else beam.abort();
-        return raced.v;
-      }
-      beam.abort(); solar.abort();
-    }
+    // Strongest keyless free models, measured 2026-12-22 on the same
+    // Till/Jungkook prompts: NVIDIA Nemotron 3 Ultra 550B (free,
+    // reasoning low) answered in ~3-5s with a clear member split,
+    // Reflection Beam in ~4-7s and acknowledged feelings most
+    // reliably. INTELLECT-4 free was upstream rate-limited, Nemotron
+    // Super VL / Flint / Glyph / OpenRouter-free took 12-35s or
+    // returned empty, Solar Mini is fast (~1-2s) but more generic.
+    // So Ultra and Beam race in parallel and the first reply that
+    // passes the relevance gate wins; Solar is only the safety net.
+    // No paid/card/account model is ever used (Groq would need a key,
+    // which must never ship in client code).
+    const strong = [
+      kiloModel('nvidia/nemotron-3-ultra-550b-a55b:free', 1000, 0.7,
+        {reasoning:{effort:'low', exclude:true}}),
+      kiloModel('reflection/beam-contributor', 1000, 0.7,
+        {reasoning:{effort:'low', exclude:true}})
+    ];
+    const strongResult = await new Promise(resolve => {
+      let pending = strong.length, settled = false;
+      const finish = v => { if(!settled){ settled = true; resolve(v); } };
+      const timer = setTimeout(() => finish(null), 7000);
+      strong.forEach(a => a.promise.then(v => {
+        if(v){ clearTimeout(timer); finish(v); }
+        else if(--pending === 0){ clearTimeout(timer); finish(null); }
+      }));
+    });
+    strong.forEach(a => a.abort());
+    if(strongResult) return strongResult;
+    const solar = kiloModel('upstage/solar-mini-4-5-free', 300, 0.6);
+    const solarResult = await Promise.race([
+      solar.promise, wait(2500).then(() => null)]);
+    solar.abort();
+    if(solarResult) return solarResult;
     // Secondary: Pollinations anonymous text endpoint, also keyless,
     // with a compact prompt that actually fits (the old version sent
     // the full system prompt in a GET URL and truncated away the
@@ -7126,6 +7158,22 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
   }
 }
 
+// Short core-emotion messages (好き / 大好き / 사랑해 / ありがとう /
+// 疲れた / 寂しい / 会いたい / 応援してる and their negations, in
+// Japanese or Korean). These are answered deterministically with the
+// member's own frame / casual / flavor line (or their speaking-style
+// line) when the strong free AI is unavailable or its reply fails
+// the relevance gate: on 2026-12-22 a bare 「好き」 in the yonton
+// free talk fell through every intent (the love pattern only listed
+// すきだ / すきです / 大好き, never bare 好き・すき) and the scene
+// fallback answered 「時間が短いから、核心だけ…」.
+function isCoreEmotionText(text){
+  const t = String(text || '').trim().toLowerCase()
+    .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .replace(/[\s　]+/g, '');
+  if(!t || [...t].length > 16) return false;
+  return /すき|好き|あいして|愛して|사랑|좋아|최애|推し|おしです|あいたい|会いたい|逢いたい|보고싶|만나고싶|ありがと|ありがた|有難う|有り難う|고마|고맙|감사|つかれ|疲れ|피곤|졸리|졸려|ねむ|眠|しんどい|さみし|寂し|さびし|淋し|かなし|悲し|외로|슬프|슬퍼|우울|つら|辛|힘들|힘든|応援|おうえん|응원|がんば|頑張|화이팅|파이팅|かわい|可愛い|かっこい|かっこよ|きれい|綺麗|귀여|귀엽|멋있|멋져|예쁘|예뻐|잘생겼|うれし|嬉し|たのし|楽し|幸せ|행복|기뻐|기쁘|おめでとう|축하|ごめん|미안|죄송|趣味|취미/.test(t);
+}
 function freeTalkReply(text, presetId, count, scenarioId, history = []){
   const raw = String(text || '').trim();
   // Normalize so だいすき / ダイスキ / だいすきー / 大好き all hit the
@@ -7160,8 +7208,10 @@ function freeTalkReply(text, presetId, count, scenarioId, history = []){
   const flavorLine = presetId && typeof OSHI_CHAT_FLAVOR !== 'undefined'
     ? OSHI_CHAT_FLAVOR[presetId] : null;
   // Negated feelings must not trigger the positive intent
-  // (大好きじゃない / 疲れてない / 会いたくない).
-  const negated = /じゃない|くない|ではない|안\s|못\s|싫/.test(raw);
+  // (大好きじゃない / 疲れてない / 会いたくない / 안 좋아해 /
+  // 좋아하지 않아). てない and 지 않 were missing, so 疲れてない
+  // got a comfort reply and 좋아하지 않아 a generic one.
+  const negated = /じゃない|じゃありません|くない|ではない|ではありません|てない|てません|안\s|안좋아|안사랑|못\s|싫|지\s*않|지않/.test(raw);
   // The member's own line leads (2 of 3 times); shared pool lines only
   // rotate in occasionally for variety, so Till does not answer like
   // Jungkook in the fallback either.
@@ -7170,46 +7220,120 @@ function freeTalkReply(text, presetId, count, scenarioId, history = []){
       && lines[0][0] !== lastMember)
     ? naturalizeChatLine(lines[0], presetId, mood, count + textHash)
     : pick(lines, mood);
+  // Core emotions always lead with the member's own line (frame /
+  // casual / flavor) when there is one. The 1-in-3 shared rotation
+  // above made even 大好き answer with the identical shared sentence
+  // for Jungkook and Till depending on the text hash. Shared lines
+  // only rotate in when the member just said that exact line.
+  const pickMember = (lines, mood) => (lines.length > 1
+      && lines[0][0] !== lastMember)
+    ? naturalizeChatLine(lines[0], presetId, mood, count + textHash)
+    : pick(lines, mood);
+  // Emotions with no per-member frame line (会いたい / かわいい /
+  // 応援してる ...) answer in the member's speaking-style family --
+  // shy Jungkook and dry Till must not share one warm-idol sentence --
+  // with the Japanese first-person pronoun applied on top. The shared
+  // pool remains only as the repeat-avoidance rotation.
+  const styleFamily = {
+    shy:'soft', calm:'soft', dreamy:'soft',
+    dry:'dry', cool:'dry',
+    bright:'bright', loud:'bright', witty:'bright',
+    warm:'warm', leader:'warm', earnest:'warm'
+  }[presetId ? oshiChatStyle(presetId) : 'warm'] || 'warm';
+  const styled = (byFamily, shared, mood) =>
+    pickMember([byFamily[styleFamily] || byFamily.warm, ...shared], mood);
   const has = (...words) => words.some(w => norm.includes(w) || lower.includes(w));
   const isQ = /[?？]|ですか|かな|の？|教えて|知りたい|뭐|왜|어디|언제|누구|어떻게/.test(raw);
   // Ordered specific -> general, so the reply always answers what was
   // actually said (love / compliment / worry first, never a bare ack).
-  if(!negated && has('だいすき','大好き','すきだ','すきです','すきー','すき！','すき!','あいして','愛して','사랑해','좋아해','らぶ','love','최애','推しです','推しだ','おしです'))
-    return pickOwn([...(frame('love') ? [frame('love')] : []),['아, 갑자기 그렇게 말하면 부끄럽잖아… 나도, 진짜 고마워. 그 마음 오래오래 간직할게.','あ、急にそう言われると照れるじゃん…私も、本当にありがとう。その気持ち、ずっと大事にするね。'],
+  // Skill praise and favourite questions come before the love stem,
+  // so 声が好き is praise and 好きな食べ物は？ is a question, while a
+  // bare 好き / すき / スキ / 좋아 / 사랑 is a confession. (The old
+  // love list had すきだ / すきです / 大好き but never bare 好き・すき,
+  // which fell through to the scene fallback -- 2026-12-22 report.)
+  if(has('うたうまい','歌うまい','歌上手','노래잘','목소리좋','声がすき','声好き','声が好き','だんすうまい','ダンスうまい','춤잘'))
+    return styled({
+      soft:['와… 그 말 들으면 부끄러운데, 연습한 보람이 느껴져서 기뻐. 고마워.','わ…その言葉を聞くと照れるけど、練習した甲斐を感じて嬉しい。ありがとう。'],
+      dry:['…고마워. 그 부분, 신경 쓴 거 알아봐 줬네.','…ありがとう。その部分、気を使ってたの気づいてくれたんだね。'],
+      bright:['와, 그 말 제일 기뻐! 연습한 보람이 있네. 다음 무대도 기대해 줘!','わ、その言葉が一番うれしい！練習した甲斐があったね。次のステージも楽しみにしてて！'],
+      warm:['고마워! 사실 그 부분, 제일 신경 쓴 곳이야. 알아봐 줘서 감동이야.','ありがとう！実はそこ、一番気を使ったところなんだ。気づいてくれて感動だよ。']
+    }, [['와, 그 말 제일 기뻐. 연습한 보람이 있네. 다음 무대도 기대해 줘.','わ、その言葉が一番うれしい。練習した甲斐があったね。次のステージも楽しみにしてて。'],
+                 ['고마워! 사실 그 부분, 제일 신경 쓴 곳이야. 알아봐 줘서 감동이야.','ありがとう！実はそこ、一番気を使ったところなんだ。気づいてくれて感動だよ。']], 'compliment');
+  if(!negated && has('すきなたべもの','好きな食べ物','좋아하는음식','何が好き','なにがすき','何がすき','すきなもの','好きなもの','すきなひと','好きな人','すきなたいぷ','好きなタイプ','좋아하는사람','이상형','취미','趣味'))
+    return pickMember([...(flavorLine ? [flavorLine] : []),['음, 내 얘기 궁금해? 그럼 하나씩 알려 줄게. 먼저, 요즘 제일 자주 하는 거부터 말할까?','うーん、私の話が気になる？じゃあ一つずつ教えるね。まず、最近一番よくしてることから話そうか？'],
+                 ['그런 거 물어봐 주는 거 좋아. 내 취향 얘기하면 길어지는데, 괜찮아?','そういうの聞いてくれるの好き。私の好みの話をすると長くなるけど、大丈夫？']], 'happy');
+  if(negated && has('すき','好き','あいして','愛して','사랑','좋아','あいた','会いた','逢いた','보고싶','만나고싶'))
+    return styled({
+      soft:['아… 솔직하게 말해 줘서 고마워. 마음은 억지로 만드는 게 아니니까, 괜찮아.','あ…正直に言ってくれてありがとう。気持ちは無理に作るものじゃないから、大丈夫だよ。'],
+      dry:['…알겠어. 솔직한 게 나아. 억지로 맞출 필요 없어.','…分かった。正直なほうがいい。無理に合わせる必要はないよ。'],
+      bright:['괜찮아, 솔직하게 말해 줘서 고마워! 마음은 천천히 알아가면 돼!','大丈夫、正直に言ってくれてありがとう！気持ちはゆっくり知っていけばいいよ！'],
+      warm:['그렇게 솔직하게 말해 줘서 고마워. 마음은 억지로 만드는 게 아니니까, 편하게 있어 줘.','そう正直に言ってくれてありがとう。気持ちは無理に作るものじゃないから、気楽でいてね。']
+    }, [['솔직하게 말해 줘서 고마워. 마음은 억지로 만드는 게 아니야.','正直に言ってくれてありがとう。気持ちは無理に作るものじゃないよ。']], 'calm');
+  if(negated && has('さみし','寂し','さびし','淋し','かなし','悲し','외로','슬프','슬퍼','つかれ','疲れ','피곤','졸리','졸려','ねむ','眠','つら','辛','힘들','힘든'))
+    return styled({
+      soft:['다행이다, 괜찮다니까 안심했어. 그 기운 그대로 가자.','よかった、大丈夫なら安心したよ。その調子でいこう。'],
+      dry:['…다행이네. 그럼 오늘은 그대로 가면 돼.','…よかったね。じゃあ今日はそのままでいいよ。'],
+      bright:['다행이다! 괜찮다니까 나도 기운 나! 오늘도 신나게 가자!','よかった！大丈夫って聞いて元気が出た！今日も楽しくいこう！'],
+      warm:['다행이다, 괜찮다니 안심했어. 무리하지 않는 선에서 오늘도 같이 가자.','よかった、大丈夫なら安心したよ。無理しない範囲で今日も一緒にいこう。']
+    }, [['다행이다, 괜찮다니까 안심했어.','よかった、大丈夫なら安心したよ。']], 'happy');
+  if(!negated && has('すき','好き','あいして','愛して','사랑','좋아','らぶ','love','최애','推しです','推しだ','推してる','おしです','おしてる'))
+    return pickMember([...(frame('love') ? [frame('love')] : []),['아, 갑자기 그렇게 말하면 부끄럽잖아… 나도, 진짜 고마워. 그 마음 오래오래 간직할게.','あ、急にそう言われると照れるじゃん…私も、本当にありがとう。その気持ち、ずっと大事にするね。'],
                  ['헤헤, 들었어. 그 한마디로 오늘 하루가 다 좋아졌어. 나도 응원하고 있어, 알지?','へへ、聞いたよ。その一言で今日一日が全部いい日になった。私も応援してるよ、分かる？'],
                  ['그 말, 직접 들으니까 심장이 쿵 했어. 고마워, 나도 네 편이야.','その言葉、直接聞いたら心臓がドキッとした。ありがとう、私もあなたの味方だよ。'],
                  ['좋아해 줘서 고마워. 그 마음에 보답할 수 있게 더 열심히 할게.','好きでいてくれてありがとう。その気持ちに応えられるように、もっと頑張るね。']], 'love');
-  if(!negated && has('あいたい','会いたい','보고싶','보고 싶','miss'))
-    return pick([['나도 보고 싶어. 직접 만나는 날까지, 여기서 자주 이야기하자.','私も会いたいよ。直接会える日まで、ここでたくさん話そう。'],
+  if(!negated && has('あいた','会いた','逢いた','보고싶','만나고싶','miss'))
+    return styled({
+      soft:['나도… 보고 싶어. 직접 만나는 날까지, 여기서 자주 이야기하자.','こっちも…会いたいよ。直接会える日まで、ここでたくさん話そう。'],
+      dry:['…나도 그래. 만나는 날까지, 여기서 얘기하면 돼.','…こっちもそうだよ。会える日まで、ここで話せばいい。'],
+      bright:['나도 보고 싶어! 직접 만나는 날, 제일 크게 불러 줘. 그날까지 건강하게 지내줘!','こっちも会いたい！直接会える日、一番大きく呼んでね。その日まで元気でいてね！'],
+      warm:['나도 보고 싶어. 직접 만나는 날까지, 여기서 자주 이야기하면서 기다리자.','こっちも会いたいよ。直接会える日まで、ここでたくさん話しながら待とう。']
+    }, [['나도 보고 싶어. 직접 만나는 날까지, 여기서 자주 이야기하자.','私も会いたいよ。直接会える日まで、ここでたくさん話そう。'],
                  ['그 말 들으니까 더 보고 싶어졌어… 그날까지 건강하게 지내줘.','その言葉を聞いたらもっと会いたくなった…その日まで元気でいてね。'],
                  ['만나면 제일 먼저 뭐라고 말할 거야? 지금 연습해 봐.','会えたら一番最初に何て言う？今、練習してみて。']], 'love');
-  if(has('かわいい','可愛い','귀여워','귀엽','かっこいい','格好いい','멋있','멋져','잘생겼','예뻐','きれい','綺麗','うつくしい'))
-    return pick([['아… 그런 말 들으면 얼굴 빨개져. 그래도 고마워, 오늘은 그 말로 버틸게.','あ…そんなこと言われたら顔が赤くなる。でもありがとう、今日はその言葉で頑張れる。'],
+  if(has('かわい','可愛い','귀여','귀엽','かっこい','かっこよ','格好いい','멋있','멋져','잘생겼','예쁘','예뻐','きれい','綺麗','うつくしい'))
+    return styled({
+      soft:['아… 그런 말 들으면 얼굴 빨개져. 그래도 고마워, 오늘은 그 말로 버틸게.','あ…そんなこと言われたら顔が赤くなる。でもありがとう、今日はその言葉で頑張れる。'],
+      dry:['…그런 말, 익숙하진 않은데. 고마워, 나쁘지 않네.','…そういう言葉、慣れてないけど。ありがとう、悪くないね。'],
+      bright:['정말? 헤헤, 그렇게 봐 주니까 더 자신감이 생겨! 고마워!','本当に？へへ、そう見てくれるから、もっと自信がつくよ！ありがとう！'],
+      warm:['고마워. 그 말, 거울 볼 때마다 생각날 것 같아. 오늘 기분이 확 좋아졌어.','ありがとう。その言葉、鏡を見るたびに思い出しそう。今日の気分がぐっと良くなったよ。']
+    }, [['아… 그런 말 들으면 얼굴 빨개져. 그래도 고마워, 오늘은 그 말로 버틸게.','あ…そんなこと言われたら顔が赤くなる。でもありがとう、今日はその言葉で頑張れる。'],
                  ['정말? 헤헤, 네가 그렇게 봐 주니까 더 자신감이 생겨.','本当に？へへ、あなたがそう見てくれるから、もっと自信がつくよ。'],
                  ['고마워. 그 말, 거울 볼 때마다 생각날 것 같아.','ありがとう。その言葉、鏡を見るたびに思い出しそう。']], 'compliment');
-  if(has('うたうまい','歌うまい','歌上手','노래잘','노래 잘','목소리좋','声がすき','声好き','声が好き','だんす','ダンスうまい','춤잘','춤 잘'))
-    return pick([['와, 그 말 제일 기뻐. 연습한 보람이 있네. 다음 무대도 기대해 줘.','わ、その言葉が一番うれしい。練習した甲斐があったね。次のステージも楽しみにしてて。'],
-                 ['고마워! 사실 그 부분, 제일 신경 쓴 곳이야. 알아봐 줘서 감동이야.','ありがとう！実はそこ、一番気を使ったところなんだ。気づいてくれて感動だよ。']], 'compliment');
   if(has('おめでとう','축하','생일','誕生日','데뷔','デビュー'))
-    return pick([['고마워! 축하해 주는 사람이 있어서 오늘은 진짜 특별한 날이야.','ありがとう！祝ってくれる人がいて、今日は本当に特別な日だよ。'],
+    return styled({
+      soft:['고마워… 축하해 주는 사람이 있어서 오늘은 진짜 특별한 날이야.','ありがとう…祝ってくれる人がいて、今日は本当に特別な日だよ。'],
+      dry:['…고마워. 기억해 줬네. 그걸로 충분해.','…ありがとう。覚えててくれたんだね。それで十分だよ。'],
+      bright:['와, 고마워! 축하해 줘서 오늘 텐션 최고야!','わ、ありがとう！祝ってくれて今日はテンション最高だよ！'],
+      warm:['고마워! 기억해 줬구나. 그 마음이 제일 큰 선물이야.','ありがとう！覚えててくれたんだね。その気持ちが一番大きなプレゼントだよ。']
+    }, [['고마워! 축하해 주는 사람이 있어서 오늘은 진짜 특별한 날이야.','ありがとう！祝ってくれる人がいて、今日は本当に特別な日だよ。'],
                  ['와, 기억해 줬구나. 그 마음이 제일 큰 선물이야.','わ、覚えててくれたんだ。その気持ちが一番大きなプレゼントだよ。']], 'happy');
-  if(!negated && has('さみしい','寂しい','외로워','외롭','かなしい','悲しい','슬퍼','泣','なきたい','우울','つらい','辛い','힘들'))
-    return pickOwn([...(frame('comfort') ? [frame('comfort')] : []),['괜찮아, 울어도 돼. 말 안 해도 돼, 그냥 여기 같이 있을게.','大丈夫、泣いてもいいよ。話さなくてもいい、ただここに一緒にいるね。'],
+  if(!negated && has('さみし','寂し','さびし','淋し','외로','かなし','悲し','슬프','슬퍼','泣','なきたい','눈물','우울','つら','辛','힘들','힘든'))
+    return pickMember([...(frame('comfort') ? [frame('comfort')] : []),['괜찮아, 울어도 돼. 말 안 해도 돼, 그냥 여기 같이 있을게.','大丈夫、泣いてもいいよ。話さなくてもいい、ただここに一緒にいるね。'],
                  ['오늘 마음이 무겁구나… 천천히, 네 속도로 가도 돼. 내가 옆에 있을게.','今日は心が重いんだね…ゆっくり、自分のペースで進んでいいよ。私がそばにいるね。'],
                  ['무슨 일 있었어? 말하고 싶어지면 그때 들려줘. 기다릴게.','何かあった？話したくなったら、そのとき聞かせて。待ってるね。']], 'calm');
-  if(!negated && has('つかれ','疲れ','피곤','ねむい','眠い','졸려','しんどい'))
-    return pickOwn([...(frame('comfort') ? [frame('comfort')] : []),['오늘도 정말 수고했어. 무리하지 말고, 따뜻한 거 마시고 푹 쉬어.','今日も本当にお疲れさま。無理しないで、温かいもの飲んでゆっくり休んで。'],
+  if(!negated && has('つかれ','疲れ','피곤','지쳤','지쳐','ねむ','眠','졸리','졸려','しんどい','へとへと','くたくた'))
+    return pickMember([...(frame('comfort') ? [frame('comfort')] : []),['오늘도 정말 수고했어. 무리하지 말고, 따뜻한 거 마시고 푹 쉬어.','今日も本当にお疲れさま。無理しないで、温かいもの飲んでゆっくり休んで。'],
                  ['피곤할 땐 쉬는 게 제일 중요해. 내일은 내가 응원할게, 오늘은 자자.','疲れたときは休むのが一番大事。明日は私が応援するから、今日は寝よう。'],
                  ['어디가 제일 피곤해? 어깨? 눈? 오늘은 일찍 자는 거 어때?','どこが一番疲れてる？肩？目？今日は早く寝るのはどう？']], 'calm');
-  if(has('がんば','頑張','화이팅','파이팅','応援して','おうえん'))
-    return pick([['응원 고마워! 그 목소리 덕분에 힘이 확 나. 너도 오늘 화이팅이야.','応援ありがとう！その声のおかげで力がぐっと湧くよ。あなたも今日ファイティンだよ。'],
+  if(has('がんば','頑張','화이팅','파이팅','応援','おうえん','응원','힘내'))
+    return styled({
+      soft:['응원 고마워… 그 목소리 덕분에 힘이 나. 오늘은 무리하지 않고 해낼게.','応援ありがとう…その声のおかげで力が湧くよ。今日は無理せずやりきるね。'],
+      dry:['…응원, 받았어. 말보다 결과로 보여 줄게.','…応援、受け取ったよ。言葉より結果で見せるね。'],
+      bright:['응원 고마워! 그 목소리 덕분에 힘이 확 나! 오늘도 화이팅이야!','応援ありがとう！その声のおかげで力がぐっと湧くよ！今日もファイティンだよ！'],
+      warm:['좋아, 그 응원 안고 갈게. 무리하지 말고, 같이 힘내자.','よし、その応援を抱えて行くね。無理しないで、一緒に頑張ろう。']
+    }, [['응원 고마워! 그 목소리 덕분에 힘이 확 나. 너도 오늘 화이팅이야.','応援ありがとう！その声のおかげで力がぐっと湧くよ。あなたも今日ファイティンだよ。'],
                  ['좋아, 그 응원 안고 갈게. 너도 무리하지 말고, 같이 힘내자.','よし、その応援を抱えて行くね。あなたも無理しないで、一緒に頑張ろう。']], 'happy');
-  if(has('ありがとう','ありがと','고마워','감사','thank'))
-    return pickOwn([...(casual('thanks') ? [casual('thanks')] : []),['천만에! 나야말로, 말해 줘서 고마워.','どういたしまして！私こそ、言ってくれてありがとう。'],
+  if(has('ありがと','ありがた','有難う','有り難う','고마','고맙','감사','thank'))
+    return pickMember([...(casual('thanks') ? [casual('thanks')] : []),['천만에! 나야말로, 말해 줘서 고마워.','どういたしまして！私こそ、言ってくれてありがとう。'],
                  ['헤헤, 고맙다는 말 들으면 나도 기분이 좋아져.','へへ、ありがとうって言われると私も気分が良くなるよ。'],
                  ['그 말 한마디면 충분해. 오늘도 잘 부탁해.','その一言で十分だよ。今日もよろしくね。']], 'happy');
   if(has('ごめん','미안','죄송','sorry'))
-    return pick([['괜찮아, 사과 안 해도 돼. 무슨 일인지 천천히 말해 줘.','大丈夫、謝らなくていいよ。何があったかゆっくり話して。'],
+    return styled({
+      soft:['괜찮아, 사과 안 해도 돼. 무슨 일인지 천천히 말해 줘.','大丈夫、謝らなくていいよ。何があったかゆっくり話して。'],
+      dry:['…괜찮아. 그럴 수도 있지. 신경 쓰지 마.','…大丈夫。そういうこともあるよ。気にしないで。'],
+      bright:['에이, 괜찮아! 그럴 수도 있지. 마음 쓰지 말고 웃자!','えー、大丈夫！そういうこともあるよ。気にしないで笑おう！'],
+      warm:['괜찮아, 사과 안 해도 돼. 우리 사이인데, 편하게 말해 줘.','大丈夫、謝らなくていいよ。私たちの仲じゃん、気楽に話してね。']
+    }, [['괜찮아, 사과 안 해도 돼. 무슨 일인지 천천히 말해 줘.','大丈夫、謝らなくていいよ。何があったかゆっくり話して。'],
                  ['에이, 그럴 수도 있지. 마음 쓰지 마, 우리 사인데.','えー、そんなこともあるよ。気にしないで、私たちの仲じゃん。']], 'calm');
   if(has('おはよう','굿모닝','아침','起きた','おきた','일어났'))
     return pick([['좋은 아침! 잘 잤어? 오늘 하루도 같이 힘내자.','おはよう！よく眠れた？今日一日も一緒に頑張ろう。'],
@@ -7224,9 +7348,6 @@ function freeTalkReply(text, presetId, count, scenarioId, history = []){
   if(has('ばいばい','バイバイ','안녕히','또봐','またね','じゃあね','bye'))
     return pick([['벌써 가? 아쉽지만, 오늘 이야기 즐거웠어. 또 와 줘.','もう行くの？名残惜しいけど、今日の話楽しかったよ。また来てね。'],
                  ['응, 조심히 가. 내일 또 만나자, 약속.','うん、気をつけて帰ってね。明日また会おう、約束。']], 'calm');
-  if(has('すきなたべもの','好きな食べ物','좋아하는음식','좋아하는 음식','何が好き','なにがすき','취미','趣味','すきなもの','好きなもの'))
-    return pickOwn([...(flavorLine ? [flavorLine] : []),['음, 내 얘기 궁금해? 그럼 하나씩 알려 줄게. 먼저, 요즘 제일 자주 하는 거부터 말할까?','うーん、私の話が気になる？じゃあ一つずつ教えるね。まず、最近一番よくしてることから話そうか？'],
-                 ['그런 거 물어봐 주는 거 좋아. 내 취향 얘기하면 길어지는데, 괜찮아?','そういうの聞いてくれるの好き。私の好みの話をすると長くなるけど、大丈夫？']], 'happy');
   if(has('べんきょう','勉強','공부','한국어','韓国語','れっすん','レッスン','단어','単語'))
     return pick([['한국어 공부하는 거, 진짜 대단해. 오늘 배운 단어 하나만 나한테 말해 줄래?','韓国語を勉強してるの、本当にすごいね。今日覚えた単語を一つだけ私に言ってくれる？'],
                  ['어려운 부분 있었어? 같이 천천히 보면 금방 풀릴 거야.','難しいところあった？一緒にゆっくり見たらすぐ解けるよ。'],
@@ -7243,7 +7364,7 @@ function freeTalkReply(text, presetId, count, scenarioId, history = []){
     return pick([['노래 얘기 좋아! 요즘 제일 자주 듣는 곡이 뭐야? 나도 들어 볼게.','歌の話好き！最近一番よく聞く曲は何？私も聞いてみるね。'],
                  ['그 곡 들으면 어떤 기분이 들어? 가사 중에 마음에 드는 부분 있어?','その曲を聞くとどんな気持ちになる？歌詞の中で気に入ってる部分ある？']], 'happy');
   if(has('おなか','お腹','はらへ','배고파','ごはん','ご飯','밥','たべたい','食べたい','먹고싶','먹고 싶','おいしい','맛있'))
-    return pickOwn([...(casual('meal') ? [casual('meal')] : []),['밥 얘기 하니까 나도 배고파졌어. 오늘은 뭐 먹고 싶어?','ご飯の話をしたら私もお腹空いてきた。今日は何が食べたい？'],
+    return pickMember([...(casual('meal') ? [casual('meal')] : []),['밥 얘기 하니까 나도 배고파졌어. 오늘은 뭐 먹고 싶어?','ご飯の話をしたら私もお腹空いてきた。今日は何が食べたい？'],
                  ['맛있는 거 먹으면 기분이 확 좋아지잖아. 메뉴 정했어? 추천해 줄까?','おいしいもの食べると気分がぐっと良くなるよね。メニュー決めた？おすすめしようか？'],
                  ['밥은 먹었어? 안 먹었으면 나랑 같이 메뉴 고르자.','ご飯は食べた？食べてなかったら私と一緒にメニュー選ぼう。']], 'happy');
   if(has('こーひー','コーヒー','커피','かふぇ','カフェ','카페','あまい','甘い','すいーつ','スイーツ'))
@@ -7258,16 +7379,23 @@ function freeTalkReply(text, presetId, count, scenarioId, history = []){
   if(has('げーむ','ゲーム','게임','えいが','映画','영화','どらま','ドラマ','드라마','あにめ','アニメ'))
     return pick([['그거 재미있어? 나도 요즘 볼 거 찾고 있었는데, 추천해 줘.','それ面白い？私も最近見るものを探してたんだけど、おすすめして。'],
                  ['좋아하는 거 얘기할 때 표정이 제일 밝아. 어디가 제일 좋았어?','好きなものの話をするとき、顔が一番明るいね。どこが一番良かった？']], 'happy');
-  if(has('うれしい','嬉しい','행복','たのしい','楽しい','신나','재밌','やった','さいこう','最高'))
-    return pick([['행복하다니 나도 기뻐! 무슨 좋은 일 있었어? 자랑해 줘.','幸せだなんて私も嬉しい！何かいいことあった？自慢して。'],
+  if(has('うれし','嬉し','행복','기뻐','기쁘','たのし','楽し','즐거워','신나','재밌','やった','さいこう','最高','しあわせ','幸せ'))
+    return styled({
+      soft:['행복하다니 나도 기뻐. 무슨 좋은 일 있었어? 천천히 자랑해 줘.','幸せだなんてこっちも嬉しい。何かいいことあった？ゆっくり自慢してね。'],
+      dry:['…그 웃음이면 됐네. 무슨 일인지, 짧게 말해 봐.','…その笑顔なら十分だね。何があったか、短く言ってみて。'],
+      bright:['행복하다니 나도 기뻐! 무슨 좋은 일 있었어? 자랑해 줘!','幸せだなんてこっちも嬉しい！何かいいことあった？自慢して！'],
+      warm:['그 웃음, 오늘 제일 좋은 소식이네. 그 기분 오래 간직해 줘.','その笑顔、今日一番のいい知らせだね。その気持ち、長く大事にしてね。']
+    }, [['행복하다니 나도 기뻐! 무슨 좋은 일 있었어? 자랑해 줘.','幸せだなんて私も嬉しい！何かいいことあった？自慢して。'],
                  ['그 웃음, 오늘 제일 좋은 소식이네. 그 기분 오래 간직해 줘.','その笑顔、今日一番のいい知らせだね。その気持ち、長く大事にしてね。']], 'happy');
   if(has('わら','笑','www','ㅋㅋ','ㅎㅎ','へへ','おもしろい','面白い','웃겨'))
     return pick([['뭐야, 그렇게 웃으면 나도 웃기잖아. 무슨 일이야, 나도 알려 줘.','何それ、そんなに笑ったら私も笑っちゃうじゃん。何があったの、私にも教えて。'],
                  ['웃는 얼굴 보니까 나도 기분이 좋아졌어. 오늘은 웃는 날로 하자.','笑顔を見たら私も気分が良くなった。今日は笑う日にしよう。']], 'funny');
-  if(has('うん','はい','そうだね','そうそう','응','네','맞아'))
+  const ackNorm = norm.replace(/[.!?。！？…~♡♥]/g, '');
+  if(['うん','はい','そうだね','そうそう','응','네','맞아','맞아요','그래','그래요'].includes(ackNorm))
     return pick([['응, 그렇게 생각해 줘서 고마워. 그럼 다음 얘기도 해 줄래? 오늘 뭐 했어?','うん、そう思ってくれてありがとう。じゃあ次の話もしてくれる？今日は何した？'],
                  ['좋아, 마음이 통했네. 그럼 오늘 제일 기억에 남는 일은 뭐야?','よし、心が通じたね。じゃあ今日一番記憶に残ってることは何？']], 'calm');
-  if(has('やだ','いや','嫌','싫어','だめ','ダメ','안돼','안 돼','ちがう','違う','아니'))
+  if(['やだ','いや','嫌','싫어','だめ','ダメ','안돼','ちがう','違う','아니','아니야','아니에요'].includes(ackNorm)
+    || has('やだよ','いやだ','싫어요'))
     return pick([['알았어, 그럼 다른 쪽으로 가자. 네가 편한 대로 해도 돼.','分かった、じゃあ別の方向に行こう。あなたの楽なようにしていいよ。'],
                  ['음, 그럴 수도 있지. 왜 그렇게 느꼈는지 조금만 말해 줄래?','うーん、そういうこともあるよね。どうしてそう感じたか、少しだけ話してくれる？']], 'calm');
   if(has('わからない','分からない','모르겠','몰라','むずかしい','難しい','어려워'))
@@ -7660,8 +7788,8 @@ function startMockConversation(scenarioId, isJaShown){
       typingBubble();
       const fallback = freeTalkReply(text, state.oshi?.presetId || '', freeCount++, scenarioId, freeHistory);
       const ai = await freeTalkAiReply({text, presetId:state.oshi?.presetId || '',
-        history:freeHistory.slice(0, -1), mode:'ko', scene:scenario.title,
-        uiLang:window.__HL_LANG || window.HL_LANG || 'ja'});
+          history:freeHistory.slice(0, -1), mode:'ko', scene:scenario.title,
+          uiLang:window.__HL_LANG || window.HL_LANG || 'ja'});
       const reply = ai || fallback;
       setTimeout(() => {
         $('#mockTyping')?.remove();
