@@ -1843,7 +1843,7 @@ async function warmStaticCache(){
   // loads lazily for en/zh and warming it just burned CPU.
   // oshi-chat-data.js (lazy, opened with oshi talk) is warmed last so
   // its first open does not pay the compression cost either.
-  for(const name of ['index.html','styles.css','data.js','app.js','sw.js','manifest.webmanifest','oshi-chat-data.js']){
+  for(const name of ['index.html','styles.css','data.js','app.js','sw.js','manifest.webmanifest','oshi-chat-data.js','oshi-music-data.js']){
     try{
       const file = join(root, name);
       const entry = await staticEntry(file, await stat(file));
