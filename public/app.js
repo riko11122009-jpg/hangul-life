@@ -100,8 +100,7 @@ function previewLevelTalkInfo(){
     maxTurns: Math.min(6, 2 + level),
     // Free talk is capped at low levels and becomes unlimited at
     // Lv.5, the first "oshi comes to visit" milestone.
-    freeLimit: level >= 5 ? Infinity : level * 2,
-    nextMilestone: Math.floor(level / 5) * 5 + 5
+    freeLimit: level >= 5 ? Infinity : level * 2
   };
 }
 function previewLevelTalkCardHtml(context){
@@ -115,7 +114,7 @@ function previewLevelTalkCardHtml(context){
     </div>
     <p class="muted small" style="margin:4px 0 0">XP ${info.xp.toLocaleString('ja-JP')}${HL_PREVIEW_LEVELTALK ? `（本番XP ${info.realXp.toLocaleString('ja-JP')} ＋ テストXP ${info.bonus.toLocaleString('ja-JP')}）` : ''}／ 次のレベルまであと ${info.remainingXp.toLocaleString('ja-JP')} XP</p>
     <div class="progress" style="margin:12px 0 8px"><i style="width:${info.progress}%"></i></div>
-    <p class="muted small" style="margin:0">レベルが上がると推しとの会話が長くなります（今は${info.maxTurns}往復・${freeText}）。Lv.${info.nextMilestone}になると推しが会いに来てくれます。会話の長さは、話し始めた時点のレベルで決まります。</p>
+    <p class="muted small" style="margin:0">レベルが上がると推しとの会話が長くなります（今は${info.maxTurns}往復・${freeText}）。一定レベルになると推しが会いに来てくれます。会話の長さは、話し始めた時点のレベルで決まります。</p>
     ${HL_PREVIEW_LEVELTALK ? `<div class="row" style="margin-top:12px">
       <button type="button" class="btn pink" data-preview-leveltalk-xp="100">テストXP +100</button>
       <button type="button" class="btn pink" data-preview-leveltalk-xp="500">テストXP +500</button>
