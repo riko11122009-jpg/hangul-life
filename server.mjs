@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
-import { gzipSync, gzip as gzipAsync, brotliCompressSync, brotliCompress as brotliAsync, constants as zlibConstants } from 'node:zlib';
+import { gzip as gzipAsync, brotliCompress as brotliAsync, constants as zlibConstants } from 'node:zlib';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -162,11 +162,11 @@ async function sendJson(res, status, obj, req = null, extraHeaders = null) {
     'X-Content-Type-Options': 'nosniff'
   };
   const accept = req?.headers['accept-encoding'] || '';
-  if (req && body.length > 1024 && /\bbr\b/.test(accept)) {
-    const compressed = await brotliP(body, 4).catch(() => null);
+  if (req && body.length > 65536 && /\bbr\b/.test(accept)) {
+    const compressed = await brotliP(body, 3).catch(() => null);
     if (compressed) { body = compressed; headers['Content-Encoding'] = 'br'; headers['Vary'] = 'Accept-Encoding'; }
-  } else if (req && body.length > 1024 && /\bgzip\b/.test(accept)) {
-    const compressed = await gzipP(body, 6).catch(() => null);
+  } else if (req && body.length > 4096 && /\bgzip\b/.test(accept)) {
+    const compressed = await gzipP(body, 5).catch(() => null);
     if (compressed) { body = compressed; headers['Content-Encoding'] = 'gzip'; headers['Vary'] = 'Accept-Encoding'; }
   }
   headers['Content-Length'] = body.length;
@@ -592,10 +592,45 @@ const authMemUsers = new Map(); // id(lower) -> user row
 const authMemSessions = new Map(); // tokenHash -> {userId, expiresAt}
 const authRate = new Map(); // ip|id -> [failure timestamps]
 let authTablesReady = null;
+const authSessionCache = new Map(); // tokenHash -> {userId, expiresAt, cachedAt}
+let authLastCleanupAt = 0;
 
-const scryptP = (password, salt) => new Promise((resolve, reject) =>
-  scrypt(password, salt, 64, {N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024},
-    (e, key) => e ? reject(e) : resolve(key)));
+// scrypt is deliberately expensive (CPU + ~16MB each) and runs on the
+// libuv threadpool shared with zlib/fs. Unbounded, a burst of sign-ups
+// (743 concurrent users measured) saturated every thread and stalled
+// the whole site (502 / 16.8s home). Cap concurrency at 2 with a
+// bounded FIFO queue; beyond that, ask the user to retry shortly
+// instead of letting everyone else wait.
+const SCRYPT_MAX_CONCURRENT = 2;
+const SCRYPT_MAX_QUEUE = 24;
+const SCRYPT_QUEUE_TIMEOUT_MS = 15_000;
+let scryptRunning = 0;
+const scryptQueue = [];
+function scryptP(password, salt){
+  return new Promise((resolve, reject) => {
+    const job = {password, salt, resolve, reject, timer: null};
+    if(scryptRunning < SCRYPT_MAX_CONCURRENT) runScrypt(job);
+    else if(scryptQueue.length < SCRYPT_MAX_QUEUE){
+      job.timer = setTimeout(() => {
+        const i = scryptQueue.indexOf(job);
+        if(i >= 0) scryptQueue.splice(i, 1);
+        reject(new Error('auth_busy'));
+      }, SCRYPT_QUEUE_TIMEOUT_MS);
+      job.timer.unref?.();
+      scryptQueue.push(job);
+    } else reject(new Error('auth_busy'));
+  });
+}
+function runScrypt(job){
+  scryptRunning++;
+  scrypt(job.password, job.salt, 64, {N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024},
+    (e, key) => {
+      scryptRunning--;
+      const next = scryptQueue.shift();
+      if(next){ clearTimeout(next.timer); runScrypt(next); }
+      if(e) job.reject(e); else job.resolve(key);
+    });
+}
 
 async function authEnsureTables(){
   if(!boardPersistEnabled) return;
@@ -654,10 +689,17 @@ async function authCreateSession(idLower){
     authMemSessions.set(tokenHash, {userId: idLower, expiresAt});
   }else{
     await authEnsureTables();
-    await d1Query('DELETE FROM auth_sessions WHERE expires_at < ?', [Date.now()]).catch(() => {});
+    // Expired-session cleanup at most hourly, in the background:
+    // doing a D1 DELETE on every login doubled its round-trips.
+    if(Date.now() - authLastCleanupAt > 3600_000){
+      authLastCleanupAt = Date.now();
+      d1Query('DELETE FROM auth_sessions WHERE expires_at < ?', [Date.now()]).catch(() => {});
+    }
     await d1Query('INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
       [tokenHash, idLower, expiresAt, Date.now()]);
   }
+  if(authSessionCache.size > 5000) authSessionCache.clear();
+  authSessionCache.set(tokenHash, {userId: idLower, expiresAt, cachedAt: Date.now()});
   return token;
 }
 function authCookieToken(req){
@@ -668,10 +710,15 @@ function authCookieToken(req){
   }
   return '';
 }
-async function authSessionUser(req){
+// Resolve only the user id (60s in-memory cache). Data saves happen on
+// every learning action; they used to cost two D1 round-trips and a
+// full user-row (up to 600KB) fetch each time.
+async function authSessionUserId(req){
   const token = authCookieToken(req);
   if(!token || token.length > 200) return null;
   const tokenHash = authTokenHash(token);
+  const hit = authSessionCache.get(tokenHash);
+  if(hit && Date.now() - hit.cachedAt < 60_000 && hit.expiresAt > Date.now()) return hit.userId;
   let session = null;
   if(!boardPersistEnabled){
     session = authMemSessions.get(tokenHash) || null;
@@ -682,16 +729,23 @@ async function authSessionUser(req){
       [tokenHash]);
     session = rows[0] || null;
   }
-  if(!session) return null;
-  if(session.expiresAt < Date.now()){
-    await authDeleteSession(token).catch(() => {});
+  if(!session || session.expiresAt < Date.now()){
+    authSessionCache.delete(tokenHash);
+    if(session) await authDeleteSession(token).catch(() => {});
     return null;
   }
-  return authGetUser(session.userId);
+  if(authSessionCache.size > 5000) authSessionCache.clear();
+  authSessionCache.set(tokenHash, {userId: session.userId, expiresAt: session.expiresAt, cachedAt: Date.now()});
+  return session.userId;
+}
+async function authSessionUser(req){
+  const userId = await authSessionUserId(req);
+  return userId ? authGetUser(userId) : null;
 }
 async function authDeleteSession(token){
   if(!token) return;
   const tokenHash = authTokenHash(token);
+  authSessionCache.delete(tokenHash);
   if(!boardPersistEnabled){ authMemSessions.delete(tokenHash); return; }
   await authEnsureTables();
   await d1Query('DELETE FROM auth_sessions WHERE token_hash = ?', [tokenHash]);
@@ -707,7 +761,7 @@ function authRateCheck(key){
   const now = Date.now();
   const arr = (authRate.get(key) || []).filter(t => now - t < 10 * 60_000);
   authRate.set(key, arr);
-  if(authRate.size > 5000) authRate.clear();
+  if(authRate.size > 5000){ let n = 1000; for(const k of authRate.keys()){ authRate.delete(k); if(--n <= 0) break; } }
   return arr.length >= 10;
 }
 function authRateFail(key){
@@ -752,13 +806,13 @@ async function handleAuth(req, res, url){
     return sendJson(res, 200, {ok: true}, req, {'Set-Cookie': authSessionCookie(req, '')});
   }
   if((req.method === 'PUT' || req.method === 'POST') && url.pathname === '/api/auth/data'){
-    const user = await authSessionUser(req).catch(() => null);
-    if(!user) return sendJson(res, 401, {error:'not_logged_in', message:'ログインしていません。'});
+    const userId = await authSessionUserId(req).catch(() => null);
+    if(!userId) return sendJson(res, 401, {error:'not_logged_in', message:'ログインしていません。'});
     let body; try{ body = await readJsonBody(req, 1024 * 1024); }
     catch{ return sendJson(res, 400, {error:'bad_body', message:'保存できませんでした。'}); }
     const json = authCleanData(body.data);
     if(json === null) return sendJson(res, 400, {error:'bad_data', message:'保存できませんでした。'});
-    const updatedAt = await authSaveUserData(user.userId, json);
+    const updatedAt = await authSaveUserData(userId, json);
     return sendJson(res, 200, {ok: true, dataUpdatedAt: updatedAt});
   }
   if(req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')){
@@ -792,7 +846,12 @@ async function handleAuth(req, res, url){
         return sendJson(res, 409, {error:'id_taken', message:'そのIDはもう使われています。別のIDにしてください。'});
       }
       const salt = randomBytes(16).toString('hex');
-      const hash = (await scryptP(password, salt)).toString('hex');
+      let hash;
+      try{ hash = (await scryptP(password, salt)).toString('hex'); }
+      catch(e){
+        if(e.message === 'auth_busy') return sendJson(res, 503, {error:'busy', message:'今混み合っています。少し待ってからもう一度試してください。'});
+        throw e;
+      }
       const user = {userId: idLower, displayId, pwSalt: salt, pwHash: hash,
         data: json, dataUpdatedAt: Date.now()};
       try{ await authCreateUser(user); }
@@ -811,7 +870,12 @@ async function handleAuth(req, res, url){
     const user = await authGetUser(idLower).catch(() => null);
     // Hash even for unknown IDs so timing does not reveal which IDs exist.
     const salt = user ? user.pwSalt : 'hangul-life-dummy-salt';
-    const candidate = await scryptP(password, salt);
+    let candidate;
+    try{ candidate = await scryptP(password, salt); }
+    catch(e){
+      if(e.message === 'auth_busy') return sendJson(res, 503, {error:'busy', message:'今混み合っています。少し待ってからもう一度試してください。'});
+      throw e;
+    }
     const expected = user ? Buffer.from(user.pwHash, 'hex') : Buffer.alloc(64);
     const ok = Boolean(user) && expected.length === candidate.length &&
       timingSafeEqual(candidate, expected);
@@ -842,16 +906,22 @@ const onlineVisitors = new Map();            // hash -> last ping (ms), realtime
 const ONLINE_WINDOW_MS = 180_000;            // pinged within the last 3 minutes = online
 let statsTablesReady = false;
 
+let onlinePrunedAt = 0;
 function onlineCount(now = Date.now()){
-  // Lazily drop stale entries so the map stays bounded by real traffic.
-  for(const [hash, seen] of onlineVisitors){
-    if(now - seen > ONLINE_WINDOW_MS) onlineVisitors.delete(hash);
+  // Prune at most every 5s: every visit ping used to scan the whole
+  // map (743+ entries) just to report the count.
+  if(now - onlinePrunedAt > 5_000){
+    onlinePrunedAt = now;
+    for(const [hash, seen] of onlineVisitors){
+      if(now - seen > ONLINE_WINDOW_MS) onlineVisitors.delete(hash);
+    }
   }
   return onlineVisitors.size;
 }
 
+const jstDayFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'});
 function jstDay(date = new Date()){
-  return new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(date);
+  return jstDayFormat.format(date);
 }
 async function statsEnsureTables(){
   if(statsTablesReady || !boardPersistEnabled) return;
@@ -880,7 +950,13 @@ async function handleVisit(req, res){
   // not send the field keep the previous persist-once behaviour.
   const countDaily = body.countDaily !== false;
   if(countDaily && boardPersistEnabled && !statsPingedToday.has(day + '|' + hash)){
-    if(statsPingedToday.size > 200000) statsPingedToday.clear();
+    if(statsPingedToday.size > 200000){
+      for(const k of statsPingedToday) if(!k.startsWith(day + '|')) statsPingedToday.delete(k);
+    }
+    // Keep only today/yesterday in memory; D1 holds the real counts.
+    if(statsMemoryDaily.size > 2){
+      for(const d of statsMemoryDaily.keys()) if(d < day) statsMemoryDaily.delete(d);
+    }
     statsPingedToday.add(day + '|' + hash);
     (async () => {
       try{
@@ -1133,7 +1209,7 @@ function boardRateLimited(key){
   if(arr.length >= 6) return '投稿が多すぎます。1分ほど待ってください。';
   arr.push(now);
   boardRate.set(key, arr);
-  if(boardRate.size > 2000) boardRate.clear();
+  if(boardRate.size > 2000){ let n = 500; for(const k of boardRate.keys()){ boardRate.delete(k); if(--n <= 0) break; } }
   return '';
 }
 async function readJsonBody(req, limit = 96 * 1024){
@@ -1733,18 +1809,29 @@ async function staticEntry(file, info){
   // synchronously on the first hit (app.js 760KB, i18n-data.js 960KB)
   // blocked the event loop for every concurrent visitor right after
   // each deploy. Warm-up below pre-computes brotli for the main assets.
-  const entry = { size: info.size, mtimeMs: Math.floor(info.mtimeMs), raw, gz: null, br: null };
+  const entry = { size: info.size, mtimeMs: Math.floor(info.mtimeMs), raw, gz: null, br: null, gzP: null, brP: null };
   if(staticCache.size > 64) staticCache.clear();
   staticCache.set(file, entry);
   return entry;
 }
-function staticBody(entry, encoding){
+// Async + coalesced compression at moderate quality. The old
+// synchronous brotli-9/gzip-9 on first hit (app.js 859KB) blocked the
+// event loop for every concurrent visitor after each deploy.
+async function staticBody(entry, encoding){
   if(encoding === 'br'){
-    if(!entry.br) entry.br = brotliCompressSync(entry.raw, {params: {[zlibConstants.BROTLI_PARAM_QUALITY]: 9}});
+    if(!entry.br){
+      entry.brP = entry.brP || brotliP(entry.raw, 5)
+        .then(b => { entry.br = b; return b; }).catch(() => entry.raw);
+      return entry.brP;
+    }
     return entry.br;
   }
   if(encoding === 'gzip'){
-    if(!entry.gz) entry.gz = gzipSync(entry.raw, {level: 9});
+    if(!entry.gz){
+      entry.gzP = entry.gzP || gzipP(entry.raw, 6)
+        .then(b => { entry.gz = b; return b; }).catch(() => entry.raw);
+      return entry.gzP;
+    }
     return entry.gz;
   }
   return entry.raw;
@@ -1752,12 +1839,14 @@ function staticBody(entry, encoding){
 // Warm the main assets after listen so the first visitor does not pay
 // the read/compression cost; sequential with yields to stay responsive.
 async function warmStaticCache(){
-  for(const name of ['index.html','styles.css','data.js','app.js','i18n.js','i18n-data.js','sw.js','manifest.webmanifest']){
+  // Only what the default (Japanese) first paint needs; i18n-data.js
+  // (940KB) loads lazily for en/zh and warming it just burned CPU.
+  for(const name of ['index.html','styles.css','data.js','app.js','sw.js','manifest.webmanifest']){
     try{
       const file = join(root, name);
       const entry = await staticEntry(file, await stat(file));
       staticByPath.set('/' + name, entry);
-      staticBody(entry, 'br');
+      await staticBody(entry, 'br');
     }catch{ /* missing file: served (or 404s) on demand as before */ }
     await new Promise(r => setImmediate(r));
   }
@@ -1855,8 +1944,8 @@ createServer(async (req, res) => {
     if (compressible) {
       const entry = cachedEntry || await staticEntry(file, info);
       if (url.searchParams.has('v')) staticByPath.set(path, entry);
-      const body = staticBody(entry, encoding);
-      if (encoding) headers['Content-Encoding'] = encoding;
+      const body = await staticBody(entry, encoding);
+      if (body !== entry.raw && encoding) headers['Content-Encoding'] = encoding;
       headers['Content-Length'] = body.length;
       res.writeHead(200, headers);
       return res.end(req.method === 'HEAD' ? undefined : body);
@@ -1871,12 +1960,12 @@ createServer(async (req, res) => {
       const entry = staticByPath.get('/index.html') || await staticEntry(file, await stat(file));
       const accept = req.headers['accept-encoding'] || '';
       const encoding = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
-      const body = staticBody(entry, encoding);
+      const body = await staticBody(entry, encoding);
       res.writeHead(200, {
         'Content-Type': types['.html'],
         'Cache-Control': 'no-cache',
         'Content-Length': body.length,
-        ...(encoding ? {'Content-Encoding': encoding, 'Vary': 'Accept-Encoding'} : {})
+        ...(body !== entry.raw && encoding ? {'Content-Encoding': encoding, 'Vary': 'Accept-Encoding'} : {})
       });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch {
