@@ -646,3 +646,14 @@ input[type=file]{width:100%;padding:10px 0}
 .jp-key-row{display:flex;gap:6px}
 .jp-key{flex:1;padding:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:var(--text);font-size:17px;font-weight:700;cursor:pointer}
 .jp-letter-out{width:100%;margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;line-height:1.7;background:var(--surface,#fff);color:var(--text)}
+
+.jp-mode-toggle-wrap{display:flex;justify-content:center;padding:8px 16px 0}
+.jp-mode-toggle{border-radius:999px;font-weight:800}
+
+/* Account (ID + password) card */
+.auth-card{margin:14px 0}
+.auth-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.auth-form .field{margin:12px 0 0}
+.auth-form input[type=password]{width:100%;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;outline:none}
+.auth-form input:focus{border-color:var(--lav);box-shadow:0 0 0 4px var(--lav-soft)}
+@media(max-width:640px){.auth-form{grid-template-columns:1fr}}
