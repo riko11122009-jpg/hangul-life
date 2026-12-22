@@ -438,8 +438,14 @@ function boardSerializePost(p, parentId = ''){
   const { replies, likes, ...rest } = p;
   return JSON.stringify({ ...rest, parentId, likes: [...likes] });
 }
+function boardIsSeedPost(p){
+  // Guide ("seed") posts are no longer shown (2026-12-22 request).
+  // Existing rows stay in D1 untouched; they are only filtered out.
+  return /^seed\d+$/.test(String(p?.id || '')) || p?.authorId === 'mascot';
+}
 function boardPersistPost(p, parentId = '', delayMs = 1_200){
   boardVersion++;
+  boardScheduleSnapshot();
   boardQueueWrite('post:' + p.id,
     'INSERT INTO board_posts (id, parent_id, created_at, data) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id, created_at=excluded.created_at, data=excluded.data',
     [p.id, parentId, p.createdAt, boardSerializePost(p, parentId)], delayMs);
@@ -449,20 +455,189 @@ function boardPersistPost(p, parentId = '', delayMs = 1_200){
   // unique even if the sequence restarts).
 }
 function boardDeletePostRow(id){
-  // Never delete stored rows we have not loaded yet: while the first
-  // D1 load is failing, memory only holds seeds/new posts, and
-  // trimming that must not erase the real board in D1.
-  if(!boardLoaded) return;
-  boardQueueWrite('post:' + id, 'DELETE FROM board_posts WHERE id = ?', [id]);
+  // Stored rows are never deleted. Trimming only drops the oldest
+  // posts from memory; every post stays in D1.
 }
 function boardPersistProfile(profile){
+  boardScheduleSnapshot();
   boardQueueWrite('profile:' + profile.authorId,
     'INSERT INTO board_profiles (author_id, updated_at, data) VALUES (?, ?, ?) ON CONFLICT(author_id) DO UPDATE SET updated_at=excluded.updated_at, data=excluded.data',
     [profile.authorId, profile.updatedAt, JSON.stringify(profile)], 45_000);
 }
 function boardDeleteProfileRow(authorId){
-  if(!boardLoaded) return; // see boardDeletePostRow
-  boardQueueWrite('profile:' + authorId, 'DELETE FROM board_profiles WHERE author_id = ?', [authorId]);
+  // Stored rows are never deleted (see boardDeletePostRow).
+}
+
+// ---- Board snapshot (always-visible board) ----
+// 2026-12-22: the D1 daily rows-read quota ran out and, after a
+// redeploy, the board could only show guide posts until the quota
+// reset the next morning. Everyone's posts must stay visible, so the
+// board is also kept as one snapshot row in board_meta: loading it
+// costs a single row read instead of thousands, and it is refreshed
+// (coalesced) whenever posts/profiles change. When a Cloudflare KV
+// namespace is available (env CLOUDFLARE_KV_NAMESPACE_ID, or one this
+// token can find/create), the same snapshot is mirrored to KV, whose
+// free quota is separate from D1's, so the board still loads even
+// while D1 reads are paused. KV writes are coalesced to at most one
+// per 150s (free plan: 1k writes/day). All of this is best-effort:
+// any failure leaves the normal D1 board untouched, and no stored
+// post/profile/login data is ever deleted by snapshot handling.
+const BOARD_SNAPSHOT_KEY = 'board_snapshot_v1';
+const KV_NAMESPACE_ID = process.env.CLOUDFLARE_KV_NAMESPACE_ID || '';
+const KV_API_TOKEN = process.env.CLOUDFLARE_KV_API_TOKEN || D1_API_TOKEN;
+let boardSnapshotTimer = null;
+let boardKvTimer = null;
+let boardSnapshotAt = 0; // savedAt of the snapshot we loaded/wrote
+let kvNamespaceCache = '';
+let kvUnavailableUntil = 0;
+function boardSnapshotJson(){
+  const icons = {};
+  const stripIcon = (entry) => {
+    if(typeof entry.icon === 'string' && entry.icon.startsWith('data:')){
+      if(entry.authorId && !icons[entry.authorId]) icons[entry.authorId] = entry.icon;
+      entry.icon = '';
+    }
+    return entry;
+  };
+  let posts = [...boardPosts].filter(p => !boardIsSeedPost(p))
+    .sort((a, b) => a.createdAt - b.createdAt).slice(-BOARD_MAX_POSTS);
+  const build = () => {
+    const flat = [];
+    for(const p of posts){
+      flat.push(stripIcon(JSON.parse(boardSerializePost(p))));
+      for(const r of p.replies || []) flat.push(stripIcon(JSON.parse(boardSerializePost(r, p.id))));
+    }
+    const profiles = [...boardProfiles.values()]
+      .filter(p => p && p.authorId && p.authorId !== 'mascot')
+      .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0)).slice(-1000)
+      .map(p => stripIcon({ ...p }));
+    return JSON.stringify({ v: 1, savedAt: Date.now(), seq: boardSeq, posts: flat, profiles, icons });
+  };
+  let json = build();
+  // Keep the snapshot row bounded; newest posts win.
+  while(json.length > 900_000 && posts.length > 100){
+    posts = posts.slice(Math.ceil(posts.length / 4));
+    json = build();
+  }
+  return json;
+}
+function boardApplySnapshot(json){
+  try{
+    const snap = typeof json === 'string' ? JSON.parse(json) : json;
+    if(!snap || !Array.isArray(snap.posts)) return false;
+    const icons = snap.icons || {};
+    const loadedPosts = [];
+    const byId = new Map();
+    const replies = [];
+    for(const raw of snap.posts){
+      if(!raw || boardIsSeedPost(raw)) continue;
+      const post = { ...raw, likes: new Set(raw.likes || []), replies: [] };
+      const parentId = raw.parentId || '';
+      delete post.parentId;
+      if(!post.icon && icons[post.authorId]) post.icon = icons[post.authorId];
+      byId.set(post.id, post);
+      if(parentId) replies.push([parentId, post]); else loadedPosts.push(post);
+    }
+    for(const [parentId, reply] of replies){
+      const parent = byId.get(parentId);
+      if(parent) parent.replies.push(reply);
+    }
+    for(const post of loadedPosts) post.replies.sort((a, b) => a.createdAt - b.createdAt);
+    const localIds = new Set(boardPosts.map(p => p.id));
+    const loadedIds = new Set(loadedPosts.map(p => p.id));
+    for(const post of loadedPosts) if(!localIds.has(post.id)) boardPosts.push(post);
+    // Posts that only existed in memory / the snapshot (e.g. posted
+    // while D1 writes were paused) are saved to D1 now, so a new
+    // post is never lost just because storage was unavailable.
+    for(const post of boardPosts){
+      if(!loadedIds.has(post.id) && !boardIsSeedPost(post)){
+        boardPersistPost(post);
+        for(const reply of post.replies || []) boardPersistPost(reply, post.id);
+      }
+    }
+    boardPosts.sort((a, b) => a.createdAt - b.createdAt);
+    while(boardPosts.length > BOARD_MAX_POSTS) boardPosts.shift();
+    for(const profile of snap.profiles || []){
+      if(!profile?.authorId || profile.authorId === 'mascot') continue;
+      if(!profile.icon && icons[profile.authorId]) profile.icon = icons[profile.authorId];
+      if(!boardProfiles.has(profile.authorId)) boardProfiles.set(profile.authorId, profile);
+    }
+    boardSeq = Math.max(boardSeq, Number(snap.seq) || 0);
+    boardSnapshotAt = Number(snap.savedAt) || Date.now();
+    boardLoaded = true;
+    boardVersion++;
+    return true;
+  }catch{ return false; }
+}
+async function kvNamespaceId(){
+  if(KV_NAMESPACE_ID) return KV_NAMESPACE_ID;
+  if(kvNamespaceCache) return kvNamespaceCache;
+  if(!boardPersistEnabled || Date.now() < kvUnavailableUntil) return '';
+  try{
+    const headers = { 'Authorization': `Bearer ${KV_API_TOKEN}` };
+    const list = await fetch(`${D1_API_BASE}/accounts/${D1_ACCOUNT_ID}/storage/kv/namespaces?per_page=100`,
+      { headers, signal: AbortSignal.timeout(10_000) });
+    const listData = await list.json().catch(() => null);
+    if(!list.ok || !listData?.success) throw new Error('kv list unavailable');
+    const found = (listData.result || []).find(ns => ns.title === 'hangul-life-board-snapshot');
+    if(found){ kvNamespaceCache = found.id; return kvNamespaceCache; }
+    const created = await fetch(`${D1_API_BASE}/accounts/${D1_ACCOUNT_ID}/storage/kv/namespaces`, {
+      method: 'POST', signal: AbortSignal.timeout(10_000),
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'hangul-life-board-snapshot' })
+    });
+    const createdData = await created.json().catch(() => null);
+    if(!created.ok || !createdData?.success || !createdData.result?.id) throw new Error('kv create unavailable');
+    kvNamespaceCache = createdData.result.id;
+    return kvNamespaceCache;
+  }catch{
+    // Token may be D1-only; the D1 snapshot row still applies.
+    kvUnavailableUntil = Date.now() + 6 * 3600_000;
+    return '';
+  }
+}
+async function kvReadSnapshot(){
+  const ns = await kvNamespaceId();
+  if(!ns) return '';
+  try{
+    const r = await fetch(`${D1_API_BASE}/accounts/${D1_ACCOUNT_ID}/storage/kv/namespaces/${ns}/values/${BOARD_SNAPSHOT_KEY}`,
+      { headers: { 'Authorization': `Bearer ${KV_API_TOKEN}` }, signal: AbortSignal.timeout(10_000) });
+    if(!r.ok) return '';
+    return await r.text();
+  }catch{ return ''; }
+}
+async function kvWriteSnapshot(json){
+  const ns = await kvNamespaceId();
+  if(!ns) return;
+  try{
+    await fetch(`${D1_API_BASE}/accounts/${D1_ACCOUNT_ID}/storage/kv/namespaces/${ns}/values/${BOARD_SNAPSHOT_KEY}`, {
+      method: 'PUT', signal: AbortSignal.timeout(15_000),
+      headers: { 'Authorization': `Bearer ${KV_API_TOKEN}`, 'Content-Type': 'text/plain' },
+      body: json
+    });
+  }catch{ /* mirror is best-effort */ }
+}
+function boardScheduleSnapshot(){
+  if(!boardPersistEnabled || !boardLoaded) return;
+  if(!boardSnapshotTimer){
+    boardSnapshotTimer = setTimeout(() => {
+      boardSnapshotTimer = null;
+      if(!boardLoaded) return;
+      const json = boardSnapshotJson();
+      boardSnapshotAt = Date.now();
+      boardQueueWrite('meta:snapshot',
+        'INSERT INTO board_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',
+        [BOARD_SNAPSHOT_KEY, json], 0);
+    }, 30_000);
+    boardSnapshotTimer.unref?.();
+  }
+  if(!boardKvTimer){
+    boardKvTimer = setTimeout(() => {
+      boardKvTimer = null;
+      if(boardLoaded) kvWriteSnapshot(boardSnapshotJson());
+    }, 150_000);
+    boardKvTimer.unref?.();
+  }
 }
 
 // JST week (Monday start) for the weekly XP ranking. The key is the
@@ -545,26 +720,6 @@ let boardVersion = 0; // bumped on every post/reply/like; keys the GET cache
 const boardGetCache = new Map(); // group|clientId -> {version, at, body, gz}
 const translateCache = new Map();
 
-function boardSeed(persist = false){
-  const now = Date.now();
-  const seeds = [
-    {name:'ハングルうさぎ', groupId:'', groupName:'', oshiName:'', icon:'/oshi/mini-mascot.png',
-     text:'안녕하세요! 여기는 같은 그룹을 좋아하는 친구들과 한국어로 이야기하는 게시판이에요. 틀려도 괜찮으니까 편하게 써 보세요!',
-     createdAt: now - 1000*60*60*5},
-    {name:'ハングルうさぎ', groupId:'', groupName:'', oshiName:'', icon:'/oshi/mini-mascot.png',
-     text:'韓国語で投稿すると日本語訳が、日本語で投稿すると韓国語訳が自動で付きます。韓国語の単語をタップすると意味も見られます。推しを登録すると、同じグループ推しの投稿だけに絞り込むこともできます。',
-     createdAt: now - 1000*60*60*4},
-    {name:'ハングルうさぎ', groupId:'', groupName:'', oshiName:'', icon:'/oshi/mini-mascot.png',
-     text:'오늘 배운 단어를 써 보세요. 예를 들면 최애, 응원, 무대 같은 단어예요. 짧은 문장부터 시작하면 돼요!',
-     createdAt: now - 1000*60*60*3}
-  ];
-  for(const s of seeds){
-    const post = {id:'seed'+(++boardSeq), ...s, authorId:'mascot', mini:'/oshi/mini-mascot.png', xp:0, level:1, streak:0, likes:new Set(), replies:[]};
-    boardPosts.push(post);
-    if(persist) boardPersistPost(post);
-  }
-}
-
 let boardTablesReady = false;
 async function boardLoadFromD1(probe = false){
   if(!boardTablesReady){
@@ -593,6 +748,7 @@ async function boardLoadFromD1(probe = false){
   for(const row of postRows){
     try{
       const raw = JSON.parse(row.data);
+      if(boardIsSeedPost(raw)) continue; // guide posts are not shown
       const post = { ...raw, likes: new Set(raw.likes || []), replies: [] };
       const parentId = raw.parentId || '';
       delete post.parentId;
@@ -623,7 +779,17 @@ async function boardLoadFromD1(probe = false){
     // Posts arrived while the first load was failing/pending: merge the
     // stored board in instead of overwriting either side.
     const localIds = new Set(boardPosts.map(p => p.id));
+    const loadedIds = new Set(loadedPosts.map(p => p.id));
     for(const post of loadedPosts) if(!localIds.has(post.id)) boardPosts.push(post);
+    // Posts that only existed in memory / the snapshot (e.g. posted
+    // while D1 writes were paused) are saved to D1 now, so a new
+    // post is never lost just because storage was unavailable.
+    for(const post of boardPosts){
+      if(!loadedIds.has(post.id) && !boardIsSeedPost(post)){
+        boardPersistPost(post);
+        for(const reply of post.replies || []) boardPersistPost(reply, post.id);
+      }
+    }
     boardPosts.sort((a, b) => a.createdAt - b.createdAt);
     while(boardPosts.length > BOARD_MAX_POSTS) boardPosts.shift();
     for(const profile of loadedProfiles){
@@ -631,27 +797,70 @@ async function boardLoadFromD1(probe = false){
     }
   }
   boardLoaded = true;
-  if(!boardPosts.length){
-    boardSeed(true);
-  }
+  boardVersion++;
+  boardScheduleSnapshot();
   console.log(`[board] loaded from D1: ${boardPosts.length} posts, ${boardProfiles.size} profiles`);
 }
 
-// Board requests wait for the first load attempt so a restart never serves
-// an empty board that then gets overwritten. A failed load falls back to
-// memory (seeded) and retries in the background; saves keep queueing.
+// Board requests wait for the first load attempt so a restart never
+// serves an empty board. Load order keeps everyone's posts visible
+// even while the D1 daily read quota is exhausted: KV snapshot
+// mirror first (separate free quota), then the one-row D1 snapshot,
+// then the bounded full load. A stale snapshot is served right away
+// and refreshed from D1 in the background with backoff; new posts
+// keep queueing for save either way. Guide posts are never shown.
 const boardReady = (async () => {
   if(!boardPersistEnabled){
     console.log('[board] D1 env vars not set (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN): board is in-memory only and posts will disappear on restart.');
-    boardSeed();
     boardLoaded = true;
     return;
   }
+  let haveSnapshot = false;
   try{
-    await boardLoadFromD1();
+    const kvJson = await kvReadSnapshot();
+    if(kvJson && boardApplySnapshot(kvJson)){
+      haveSnapshot = true;
+      console.log(`[board] loaded snapshot from KV: ${boardPosts.length} posts`);
+    }
+  }catch{ /* fall through to D1 */ }
+  if(!haveSnapshot){
+    try{
+      const rows = await d1Query('SELECT v FROM board_meta WHERE k = ?', [BOARD_SNAPSHOT_KEY]);
+      if(rows[0]?.v && boardApplySnapshot(rows[0].v)){
+        haveSnapshot = true;
+        console.log(`[board] loaded snapshot from D1: ${boardPosts.length} posts`);
+      }
+    }catch{ /* table may not exist yet, or read quota is paused */ }
+  }
+  const snapshotFresh = haveSnapshot && Date.now() - boardSnapshotAt < 15 * 60_000;
+  const refresh = async () => {
+    // Merge instead of replace when a snapshot is already serving, so
+    // posts that only exist in the snapshot are kept and re-saved.
+    if(haveSnapshot) boardMutatedBeforeLoad = true;
+    await boardLoadFromD1(haveSnapshot);
+  };
+  if(haveSnapshot){
+    // Serve the snapshot now; refresh behind the scenes (a fresh
+    // snapshot waits a little so deploys do not burst D1 reads, but
+    // posts saved after the snapshot still appear without a restart).
+    (async () => {
+      if(snapshotFresh) await new Promise(r => setTimeout(r, 30_000).unref?.());
+      let delay = 60_000;
+      for(;;){
+        try{ await refresh(); return; }
+        catch(err){
+          console.error('[board] D1 refresh failed, serving snapshot:', err.message);
+          await new Promise(r => setTimeout(r, delay).unref?.());
+          delay = Math.min(delay * 2, 30 * 60_000);
+        }
+      }
+    })();
+    return;
+  }
+  try{
+    await refresh();
   }catch(e){
     console.error('[board] initial D1 load failed, serving from memory and retrying:', e.message);
-    if(!boardPosts.length) boardSeed();
     // Exponential backoff (1min -> 30min). The old fixed 30s retry
     // re-scanned the tables ~2,880 times a day and kept the D1
     // rows-read quota exhausted, so the board never recovered.
@@ -668,7 +877,6 @@ const boardReady = (async () => {
     setTimeout(retry, delay).unref?.();
   }
 })();
-
 
 // ---- Accounts (ID + password) ----
 // Optional login so learning data (oshi, level/XP, settings, board
@@ -1527,7 +1735,7 @@ async function handleBoard(req, res, url){
     const cacheKey = group + '|' + limit + '|' + (preview ? 'p' : 'f');
     let entry = boardGetCache.get(cacheKey);
     if(!entry || entry.version !== boardVersion){
-      let posts = [...boardPosts].sort((a,b) => b.createdAt - a.createdAt);
+      let posts = boardPosts.filter(p => !boardIsSeedPost(p)).sort((a,b) => b.createdAt - a.createdAt);
       if(group) posts = posts.filter(p => p.groupId === group);
       posts = posts.slice(0, limit);
       let payload;
@@ -1596,7 +1804,7 @@ async function handleBoard(req, res, url){
   if(req.method === 'GET' && url.pathname === '/api/board/profile'){
     const authorId = String(url.searchParams.get('authorId') || '').slice(0, 64);
     const profile = boardProfiles.get(authorId);
-    const mine = boardPosts.filter(p => p.authorId === authorId).sort((a,b) => b.createdAt - a.createdAt);
+    const mine = boardPosts.filter(p => p.authorId === authorId && !boardIsSeedPost(p)).sort((a,b) => b.createdAt - a.createdAt);
     if(!profile && !mine.length) return sendJson(res, 404, {error:'not_found', message:'プロフィールが見つかりませんでした。'});
     const base = profile || {authorId, name:mine[0].name, groupId:mine[0].groupId, groupName:mine[0].groupName, oshiName:mine[0].oshiName, icon:mine[0].icon, mini:mine[0].mini || '', xp:mine[0].xp || 0, level:mine[0].level || 1, streak:mine[0].streak || 0};
     return sendJson(res, 200, {profile:{...base, postCount:mine.length, recentPosts:mine.slice(0,10).map(p => boardPublicPost(p, clientId))}});
