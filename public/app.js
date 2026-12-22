@@ -51,6 +51,10 @@ function touchStreak(){
 }
 function addXp(n, msg){
   touchStreak(); state.xp += n; save();
+  // Reflect the gain in the XP ranking right away (debounced and
+  // throttled inside scheduleRankingSync so a burst of gains in one
+  // lesson becomes one profile write, not one per question).
+  scheduleRankingSync();
   if(msg) toast(`${msg} +${n} XP`);
 }
 let toastTimer;
@@ -3497,6 +3501,9 @@ function viewLesson(){
       if(state.missionDay !== todayKey()){ state.missionDay = todayKey(); state.missionDone = true; }
       save();
       gain(10);
+      // Lesson complete: push the new XP to the ranking immediately
+      // instead of waiting for the debounced sync.
+      syncRankingProfile().catch(() => {});
     }
     const scored = questions.filter(q => q.scored).length;
     const newItems = questions.filter(q => q.type === 'intro');
@@ -4809,26 +4816,84 @@ function boardWordMeaning(word){
 }
 async function boardSaveProfileRemote(){
   try{
-    await fetch('/api/board/profile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(boardMyMeta())});
-  }catch{ /* profile also rides along with the next post */ }
+    const r = await fetch('/api/board/profile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(boardMyMeta()), keepalive:true});
+    return r.ok;
+  }catch{ return false; /* profile also rides along with the next post */ }
 }
 
 /* ---- XP ranking (ランキング) ---- */
 // Built on the board profile (nickname / icon / oshi / XP already
-// public there). The profile is synced when XP changed (throttled),
-// so the ranking stays fresh without a write on every visit; the
-// server caches the sorted list for 60s.
-async function syncRankingProfile(){
-  if(!state.boardSetupDone) return;
-  if(state.xp === state.rankSyncXp && Date.now() - state.rankSyncAt < 6 * 3600000) return;
-  await boardSaveProfileRemote();
-  state.rankSyncXp = state.xp;
-  state.rankSyncAt = Date.now();
-  save();
+// public there). XP gains sync to the ranking right away: addXp()
+// schedules a debounced sync (a burst of gains in one lesson becomes
+// one profile write), lesson completion and opening the ranking sync
+// immediately, and the ranking screen auto-refreshes while open.
+// The server drops its sorted-list cache on every profile save, so a
+// synced gain is visible on the next ranking fetch.
+let rankSyncTimer = null;
+let rankSyncInFlight = null;
+const RANK_SYNC_DEBOUNCE_MS = 2500;
+const RANK_SYNC_MIN_INTERVAL_MS = 15000;
+function scheduleRankingSync(){
+  if(!state.boardSetupDone || state.xp === state.rankSyncXp) return;
+  clearTimeout(rankSyncTimer);
+  // Debounce bursts, but also keep at least 15s between writes so a
+  // long study session does not write the profile every few seconds
+  // (free-tier D1 write budget). Lesson completion bypasses this.
+  const sinceLast = Date.now() - (state.rankSyncAt || 0);
+  const wait = Math.max(RANK_SYNC_DEBOUNCE_MS, RANK_SYNC_MIN_INTERVAL_MS - sinceLast);
+  rankSyncTimer = setTimeout(() => { syncRankingProfile().catch(() => {}); }, wait);
 }
+async function syncRankingProfile(){
+  if(!state.boardSetupDone) return false;
+  clearTimeout(rankSyncTimer);
+  if(rankSyncInFlight) return rankSyncInFlight;
+  if(state.xp === state.rankSyncXp && Date.now() - state.rankSyncAt < 6 * 3600000) return true;
+  const xpAtSend = state.xp;
+  rankSyncInFlight = (async () => {
+    const ok = await boardSaveProfileRemote();
+    if(ok){
+      state.rankSyncXp = xpAtSend;
+      state.rankSyncAt = Date.now();
+      save();
+    }
+    return ok;
+  })();
+  try{
+    const ok = await rankSyncInFlight;
+    if(!ok){
+      // Retry later instead of marking the XP as synced (the old code
+      // recorded success even when the request had failed).
+      clearTimeout(rankSyncTimer);
+      rankSyncTimer = setTimeout(() => { syncRankingProfile().catch(() => {}); }, 20000);
+    }else if(state.xp !== state.rankSyncXp){
+      // More XP arrived while the sync was in flight.
+      scheduleRankingSync();
+    }
+    return ok;
+  }finally{
+    rankSyncInFlight = null;
+  }
+}
+// If the tab is closed/hidden right after gaining XP, flush the
+// pending sync with sendBeacon so the ranking still gets it.
+function flushRankingSyncBeacon(){
+  if(!state.boardSetupDone || state.xp === state.rankSyncXp) return;
+  try{
+    const body = JSON.stringify(boardMyMeta());
+    if(navigator.sendBeacon && navigator.sendBeacon('/api/board/profile', new Blob([body], {type:'application/json'}))){
+      state.rankSyncXp = state.xp;
+      state.rankSyncAt = Date.now();
+      save();
+    }
+  }catch{ /* next visit syncs instead */ }
+}
+window.addEventListener('pagehide', flushRankingSyncBeacon);
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'hidden') flushRankingSyncBeacon();
+});
 async function fetchRanking(period){
   const q = `period=${encodeURIComponent(period)}&clientId=${encodeURIComponent(state.boardSetupDone ? boardClientId() : '')}`;
-  const r = await fetch('/api/board/ranking?' + q);
+  const r = await fetch('/api/board/ranking?' + q, {cache:'no-store'});
   const data = await r.json().catch(() => null);
   if(!r.ok || !data || !Array.isArray(data.top)) throw new Error('ranking_failed');
   return data;
@@ -4859,9 +4924,12 @@ function rankingHomeCardHtml(){
 }
 function loadHomeRanking(){
   // Delayed + server-cached, so the home screen adds almost no load.
-  setTimeout(() => {
+  setTimeout(async () => {
     if(currentView !== 'home') return;
-    syncRankingProfile().catch(() => {});
+    // Wait for the XP sync first, otherwise the card can show the
+    // rank from before the latest gain.
+    await syncRankingProfile().catch(() => {});
+    if(currentView !== 'home') return;
     fetchRanking('all').then(data => {
       const el = $('#rankingHomeList');
       if(!el || currentView !== 'home') return;
@@ -4918,10 +4986,10 @@ function viewRanking(){
       </section>`;
     }
   };
-  const load = async () => {
+  const load = async (auto = false) => {
     const seq = ++loadSeq;
     const status = $('#rankingStatus');
-    if(status) status.textContent = 'ランキングを読み込み中…';
+    if(status && !auto) status.textContent = 'ランキングを読み込み中…';
     try{
       await syncRankingProfile();
       const data = await fetchRanking(period);
@@ -4930,15 +4998,24 @@ function viewRanking(){
       const list = $('#rankingList');
       if(list) list.innerHTML = data.top.length ? data.top.map(rankingRowHtml).join('')
         : '<section class="card"><p class="muted" style="margin:0">まだランキングに載っている人がいません。最初の1人になろう！</p></section>';
-      if(status) status.textContent = `${data.total}人`;
+      if(status){
+        const t = new Date(data.updatedAt || Date.now());
+        const hh = String(t.getHours()).padStart(2, '0');
+        const mm = String(t.getMinutes()).padStart(2, '0');
+        const ss = String(t.getSeconds()).padStart(2, '0');
+        status.textContent = `${data.total}人 ・ ${hh}:${mm}:${ss}`;
+      }
     }catch{
       if(seq !== loadSeq || currentView !== 'ranking') return;
+      // A failed auto-refresh keeps the list already on screen; the
+      // next tick retries.
+      if(auto) return;
       if(status) status.textContent = 'ランキングを取得できませんでした。';
       const list = $('#rankingList');
       if(list) list.innerHTML = `<section class="card">
         <p style="margin:0 0 10px">ランキングを取得できませんでした。</p>
         <button type="button" class="btn pink" id="rankingRetry">再試行</button></section>`;
-      $('#rankingRetry')?.addEventListener('click', load);
+      $('#rankingRetry')?.addEventListener('click', () => load());
       renderMine({top: [], me: null, total: 0});
     }
   };
@@ -4950,8 +5027,17 @@ function viewRanking(){
     if(note) note.textContent = period === 'week' ? '今週（月曜から）に増えたXPのランキングです。' : '';
     load();
   }));
-  $('#rankingRefresh')?.addEventListener('click', load);
+  $('#rankingRefresh')?.addEventListener('click', () => load());
   load();
+  // Keep the ranking fresh while it is open: refresh every 30s
+  // (skipped while the tab is hidden, stopped when leaving the
+  // screen). The server answer is a cached top-50, so this stays
+  // cheap even with many viewers.
+  const autoTimer = setInterval(() => {
+    if(currentView !== 'ranking'){ clearInterval(autoTimer); return; }
+    if(document.visibilityState === 'hidden') return;
+    load(true);
+  }, 30000);
 }
 
 function viewBoard(){
