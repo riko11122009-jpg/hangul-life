@@ -573,9 +573,9 @@ const JP_PREVIEW_UI = {
 // JP_PREVIEW_UI so every feature label follows the chosen body
 // language (Korean / English / Chinese).
 const JP_PREVIEW_UI_EXTRA = {
-  ko: {home:'홈', features:'모든 기능', lesson:'레슨', kanaTitle:'히라가나·가타카나', native:'네이티브 표현', dictation:'받아쓰기', write:'쓰기 연습', typing:'키보드', board:'게시판', ranking:'랭킹', news:'최애 뉴스', test:'레벨 판정', letter:'편지 도우미', search:'검색', oshiReg:'최애 등록·변경', level:'당신의 레벨', voice:'읽어주는 목소리', voiceLead:'일본어 읽어주는 목소리를 고를 수 있어요. 누르면 들어볼 수 있어요.', sentLen:'문장 길이', sentLenLead:'짧은 문장과 긴 문장 중에서 고를 수 있어요. 난이도는 바뀌지 않아요.', short:'짧게', long:'길게', start:'시작하기', next:'다음', check:'확인하기', flip:'뜻 보기', know:'알아요', dontKnow:'아직 몰라요', play:'듣기', answer:'정답 보기', clear:'지우기', copy:'복사하기', copied:'복사했어요', searchPh:'일본어·뜻으로 검색', letterName:'최애 이름', letterMsg:'전하고 싶은 말', letterMake:'편지 만들기', testStart:'레벨 판정 시작', score:'점수', remaining:'남은 자유 대화', unlimited:'무제한', sharedNote:'게시판·랭킹·뉴스·최애 등록은 한국어 모드와 같은 화면을 함께 써요.', lessonDone:'레슨 완료!', kanaQuiz:'이 가나의 읽기는?', dictLead:'듣고 일본어로 입력해 보세요.', writeLead:'가이드를 따라 손가락으로 써 보세요.', typingLead:'히라가나 키보드로 입력해 보세요.', speakLead:'녹음하면 기기 안의 AI가 일본어로 듣고 채점해요. 녹음은 기기 밖으로 나가지 않아요.', recog:'음성 인식으로 확인', freeTalk:'자유 대화', turns:'왕복', nextLevel:'다음 레벨까지', xpUnit:'XP', levelLead:'레벨이 오르면 최애와의 대화가 길어져요. 일정 레벨이 되면 최애가 만나러 와요.', defaultVoice:'기본', today:'오늘의 학습', community:'최애와 모두', settings:'설정과 계정', menuNote:'위 탭에서도 열 수 있어요. 여기서는 목적별로 모았어요.', male1:'남성1', male2:'남성2', female1:'여성1', female2:'여성2'},
-  en: {home:'Home', features:'All features', lesson:'Lesson', kanaTitle:'Hiragana & Katakana', native:'Native phrases', dictation:'Dictation', write:'Writing', typing:'Keyboard', board:'Board', ranking:'Ranking', news:'Bias news', test:'Level test', letter:'Letter helper', search:'Search', oshiReg:'Register / change bias', level:'Your level', voice:'Reading voice', voiceLead:'Choose the Japanese reading voice. Tap to preview.', sentLen:'Sentence length', sentLenLead:'Choose short or long sentences. The difficulty does not change.', short:'Short', long:'Long', start:'Start', next:'Next', check:'Check', flip:'Show meaning', know:'I know it', dontKnow:'Not yet', play:'Play', answer:'Show answer', clear:'Clear', copy:'Copy', copied:'Copied', searchPh:'Search Japanese or meanings', letterName:'Bias name', letterMsg:'Your message', letterMake:'Make letter', testStart:'Start level test', score:'Score', remaining:'Free talk left', unlimited:'Unlimited', sharedNote:'Board, ranking, news and bias registration share the same screens as Korean mode.', lessonDone:'Lesson complete!', kanaQuiz:'How is this kana read?', dictLead:'Listen and type in Japanese.', writeLead:'Trace the guide with your finger.', typingLead:'Type with the hiragana keyboard.', speakLead:'Record and the on-device AI transcribes your Japanese and scores it. Recordings never leave your device.', recog:'Check with speech recognition', freeTalk:'Free talk', turns:'turns', nextLevel:'to next level', xpUnit:'XP', levelLead:'As your level rises, conversations with your bias get longer. At a certain level, your bias will come to visit you.', defaultVoice:'Default', today:'Today', community:'Your bias & everyone', settings:'Settings & account', menuNote:'You can also open these from the tabs above, grouped here by purpose.', male1:'Male 1', male2:'Male 2', female1:'Female 1', female2:'Female 2'},
-  zh: {home:'主页', features:'全部功能', lesson:'课程', kanaTitle:'平假名·片假名', native:'地道表达', dictation:'听写', write:'书写练习', typing:'键盘', board:'留言板', ranking:'排行榜', news:'推的新闻', test:'等级判定', letter:'信件助手', search:'搜索', oshiReg:'登记·更换推', level:'你的等级', voice:'朗读声音', voiceLead:'可以选择日语朗读声音，点击可以试听。', sentLen:'句子长度', sentLenLead:'可以选择短句或长句，难度不变。', short:'短', long:'长', start:'开始', next:'下一个', check:'确认', flip:'看意思', know:'我会了', dontKnow:'还不会', play:'听', answer:'看答案', clear:'清除', copy:'复制', copied:'已复制', searchPh:'用日语或意思搜索', letterName:'推的名字', letterMsg:'想传达的话', letterMake:'生成信件', testStart:'开始等级判定', score:'分数', remaining:'剩余自由对话', unlimited:'无限制', sharedNote:'留言板·排行榜·新闻·登记推与韩语模式共用同一画面。', lessonDone:'课程完成！', kanaQuiz:'这个假名怎么读？', dictLead:'听一听，用日语输入。', writeLead:'跟着指南用手指写一写。', typingLead:'用平假名键盘输入。', speakLead:'录音后，设备内的AI会用日语识别并评分。录音不会离开你的设备。', recog:'用语音识别确认', freeTalk:'自由对话', turns:'轮', nextLevel:'到下一等级还差', xpUnit:'XP', levelLead:'等级上升后，和推的对话会变长。达到一定等级时，推会来见你。', defaultVoice:'默认', today:'今天的学习', community:'推和大家', settings:'设置与账号', menuNote:'也可以从上面的标签打开，这里按目的分组。', male1:'男性1', male2:'男性2', female1:'女性1', female2:'女性2'}
+  ko: {home:'홈', features:'모든 기능', lesson:'레슨', kanaTitle:'히라가나·가타카나', native:'네이티브 표현', dictation:'받아쓰기', write:'쓰기 연습', typing:'키보드', board:'게시판', ranking:'랭킹', news:'최애 뉴스', test:'레벨 판정', letter:'편지 도우미', search:'검색', oshiReg:'최애 등록·변경', level:'당신의 레벨', voice:'읽어주는 목소리', voiceLead:'일본어 읽어주는 목소리를 고를 수 있어요. 누르면 들어볼 수 있어요.', sentLen:'문장 길이', sentLenLead:'짧은 문장과 긴 문장 중에서 고를 수 있어요. 난이도는 바뀌지 않아요.', short:'짧게', long:'길게', start:'시작하기', next:'다음', check:'확인하기', flip:'뜻 보기', know:'알아요', dontKnow:'아직 몰라요', play:'듣기', answer:'정답 보기', clear:'지우기', copy:'복사하기', copied:'복사했어요', searchPh:'일본어·뜻으로 검색', letterName:'최애 이름', letterMsg:'전하고 싶은 말', letterMake:'편지 만들기', testStart:'레벨 판정 시작', score:'점수', remaining:'남은 자유 대화', unlimited:'무제한', sharedNote:'게시판·랭킹·뉴스·최애 등록은 한국어 모드와 같은 화면을 함께 써요.', lessonDone:'레슨 완료!', kanaQuiz:'이 가나의 읽기는?', dictLead:'듣고 일본어로 입력해 보세요.', writeLead:'가이드를 따라 손가락으로 써 보세요.', typingLead:'히라가나 키보드로 입력해 보세요.', speakLead:'녹음하면 기기 안의 AI가 일본어로 듣고 채점해요. 녹음은 기기 밖으로 나가지 않아요.', recog:'음성 인식으로 확인', freeTalk:'자유 대화', turns:'왕복', nextLevel:'다음 레벨까지', xpUnit:'XP', levelLead:'레벨이 오르면 최애와의 대화가 길어져요. 일정 레벨이 되면 최애가 만나러 와요.', defaultVoice:'기본', today:'오늘의 학습', community:'최애와 모두', settings:'설정과 계정', menuNote:'위 탭에서도 열 수 있어요. 여기서는 목적별로 모았어요.', male1:'남성1', male2:'남성2', female1:'여성1', female2:'여성2', jlpt:'JLPT 기준', jlptNote:'레벨은 일본어능력시험(JLPT) N5~N1을 참고한 학습 기준이에요. 공식 시험 급수를 보장하지는 않아요.', jlptStage:(lv,n,t)=>`JLPT ${lv} 단계 ${n}/${t}`, jlptPass:'3문제 이상 맞히면 다음 단계로 가요.', jlptResult:lv=>`지금 실력은 JLPT ${lv} 정도를 목표로 공부하면 좋아요.`, jlptStart:'JLPT N5부터 시작해 보세요.', jlptGuide:'N5(기초) → N4(일상) → N3(일상에서 조금 더) → N2(폭넓은 장면) → N1(복잡한 내용)'},
+  en: {home:'Home', features:'All features', lesson:'Lesson', kanaTitle:'Hiragana & Katakana', native:'Native phrases', dictation:'Dictation', write:'Writing', typing:'Keyboard', board:'Board', ranking:'Ranking', news:'Bias news', test:'Level test', letter:'Letter helper', search:'Search', oshiReg:'Register / change bias', level:'Your level', voice:'Reading voice', voiceLead:'Choose the Japanese reading voice. Tap to preview.', sentLen:'Sentence length', sentLenLead:'Choose short or long sentences. The difficulty does not change.', short:'Short', long:'Long', start:'Start', next:'Next', check:'Check', flip:'Show meaning', know:'I know it', dontKnow:'Not yet', play:'Play', answer:'Show answer', clear:'Clear', copy:'Copy', copied:'Copied', searchPh:'Search Japanese or meanings', letterName:'Bias name', letterMsg:'Your message', letterMake:'Make letter', testStart:'Start level test', score:'Score', remaining:'Free talk left', unlimited:'Unlimited', sharedNote:'Board, ranking, news and bias registration share the same screens as Korean mode.', lessonDone:'Lesson complete!', kanaQuiz:'How is this kana read?', dictLead:'Listen and type in Japanese.', writeLead:'Trace the guide with your finger.', typingLead:'Type with the hiragana keyboard.', speakLead:'Record and the on-device AI transcribes your Japanese and scores it. Recordings never leave your device.', recog:'Check with speech recognition', freeTalk:'Free talk', turns:'turns', nextLevel:'to next level', xpUnit:'XP', levelLead:'As your level rises, conversations with your bias get longer. At a certain level, your bias will come to visit you.', defaultVoice:'Default', today:'Today', community:'Your bias & everyone', settings:'Settings & account', menuNote:'You can also open these from the tabs above, grouped here by purpose.', male1:'Male 1', male2:'Male 2', female1:'Female 1', female2:'Female 2', jlpt:'JLPT-based', jlptNote:'Levels follow the Japanese-Language Proficiency Test (JLPT) N5–N1 as a study guide. They do not guarantee an official test result.', jlptStage:(lv,n,t)=>`JLPT ${lv} stage ${n}/${t}`, jlptPass:'Get 3 or more right to move to the next stage.', jlptResult:lv=>`Aim your study around JLPT ${lv} for now.`, jlptStart:'Start from JLPT N5.', jlptGuide:'N5 (basics) → N4 (everyday) → N3 (beyond everyday) → N2 (wide range) → N1 (complex topics)'},
+  zh: {home:'主页', features:'全部功能', lesson:'课程', kanaTitle:'平假名·片假名', native:'地道表达', dictation:'听写', write:'书写练习', typing:'键盘', board:'留言板', ranking:'排行榜', news:'推的新闻', test:'等级判定', letter:'信件助手', search:'搜索', oshiReg:'登记·更换推', level:'你的等级', voice:'朗读声音', voiceLead:'可以选择日语朗读声音，点击可以试听。', sentLen:'句子长度', sentLenLead:'可以选择短句或长句，难度不变。', short:'短', long:'长', start:'开始', next:'下一个', check:'确认', flip:'看意思', know:'我会了', dontKnow:'还不会', play:'听', answer:'看答案', clear:'清除', copy:'复制', copied:'已复制', searchPh:'用日语或意思搜索', letterName:'推的名字', letterMsg:'想传达的话', letterMake:'生成信件', testStart:'开始等级判定', score:'分数', remaining:'剩余自由对话', unlimited:'无限制', sharedNote:'留言板·排行榜·新闻·登记推与韩语模式共用同一画面。', lessonDone:'课程完成！', kanaQuiz:'这个假名怎么读？', dictLead:'听一听，用日语输入。', writeLead:'跟着指南用手指写一写。', typingLead:'用平假名键盘输入。', speakLead:'录音后，设备内的AI会用日语识别并评分。录音不会离开你的设备。', recog:'用语音识别确认', freeTalk:'自由对话', turns:'轮', nextLevel:'到下一等级还差', xpUnit:'XP', levelLead:'等级上升后，和推的对话会变长。达到一定等级时，推会来见你。', defaultVoice:'默认', today:'今天的学习', community:'推和大家', settings:'设置与账号', menuNote:'也可以从上面的标签打开，这里按目的分组。', male1:'男性1', male2:'男性2', female1:'女性1', female2:'女性2', jlpt:'JLPT标准', jlptNote:'等级参考日本语能力考试（JLPT）N5～N1，是学习参考，不保证官方考试等级。', jlptStage:(lv,n,t)=>`JLPT ${lv} 阶段 ${n}/${t}`, jlptPass:'答对3题以上进入下一阶段。', jlptResult:lv=>`现在以 JLPT ${lv} 左右为目标学习比较好。`, jlptStart:'先从 JLPT N5 开始吧。', jlptGuide:'N5（基础）→ N4（日常）→ N3（日常以上）→ N2（广泛场景）→ N1（复杂内容）'}
 };
 for(const lang of Object.keys(JP_PREVIEW_UI_EXTRA)) Object.assign(JP_PREVIEW_UI[lang], JP_PREVIEW_UI_EXTRA[lang]);
 
@@ -605,13 +605,30 @@ const JP_PREVIEW_SPEAK_LONG = [
   '推しの歌が大好きです。歌詞の意味を理解しながら聞くと、もっと感動します。',
   '明日も一緒に頑張りましょう。少しずつでも続ければ、きっと話せるようになります。'
 ];
+// Level test: JLPT-referenced stages N5 -> N1, 4 questions each.
+// Passing a stage (3+/4) unlocks the next; the result is the highest
+// stage passed. It is a study guide, not an official JLPT result.
 const JP_TEST_QUESTIONS = [
-  {q:'「ありがとう」の意味は？', choices:['감사합니다','안녕하세요','죄송합니다','잘 먹겠습니다'], answer:0},
-  {q:'「水」の読み方は？', choices:['みず','ゆめ','うた','そら'], answer:0},
-  {q:'わたしは がくせい＿＿。', choices:['です','ます','ください','へ'], answer:0},
-  {q:'「明日」の読み方は？', choices:['きょう','あした','きのう','あさ'], answer:1},
-  {q:'うた＿＿すきです。', choices:['を','が','へ','に'], answer:1},
-  {q:'「頑張ってください」の意味は？', choices:['힘내세요','잘 자요','배고파요','추워요'], answer:0}
+  {level:'N5', q:'「水」の読み方は？', choices:['みず','ゆめ','うた','そら'], answer:0},
+  {level:'N5', q:'わたしは がくせい＿＿。', choices:['です','ます','ください','へ'], answer:0},
+  {level:'N5', q:'「明日」の読み方は？', choices:['きょう','あした','きのう','あさ'], answer:1},
+  {level:'N5', q:'うた＿＿すきです。', choices:['を','が','へ','に'], answer:1},
+  {level:'N4', q:'「旅行」の読み方は？', choices:['りょこう','りょうこ','たびこう','りょか'], answer:0},
+  {level:'N4', q:'日本へ行ったことが＿＿。', choices:['あります','います','します','なります'], answer:0},
+  {level:'N4', q:'音楽を聞き＿＿勉強します。', choices:['ながら','ばかり','ように','からには'], answer:0},
+  {level:'N4', q:'明日の準備をしてお＿＿。', choices:['きます','あります','なります','みます'], answer:0},
+  {level:'N3', q:'「経験」の読み方は？', choices:['けいけん','けんけい','きょうけん','けいげん'], answer:0},
+  {level:'N3', q:'忘れない＿＿メモします。', choices:['ように','ばかり','わけ','ところ'], answer:0},
+  {level:'N3', q:'彼は文句＿＿言っている。', choices:['ばかり','ながら','にとって','に伴って'], answer:0},
+  {level:'N3', q:'「場合」の読み方は？', choices:['ばあい','ばごう','はあい','ばかい'], answer:0},
+  {level:'N2', q:'「影響」の読み方は？', choices:['えいきょう','えいこう','ようきょう','えいぎょう'], answer:0},
+  {level:'N2', q:'人口が増える＿＿、問題も増えた。', choices:['に伴って','をめぐって','ばかりに','からには'], answer:0},
+  {level:'N2', q:'その計画＿＿議論した。', choices:['をめぐって','に伴って','にとっては','ばかりか'], answer:0},
+  {level:'N2', q:'「傾向」の読み方は？', choices:['けいこう','けいきょう','きょうこう','けいごう'], answer:0},
+  {level:'N1', q:'「概念」の読み方は？', choices:['がいねん','がいね','かねん','がいれん'], answer:0},
+  {level:'N1', q:'計画の変更＿＿。', choices:['を余儀なくされた','に伴われた','をめぐられた','ばかりされた'], answer:0},
+  {level:'N1', q:'結果＿＿対応が変わる。', choices:['いかんによって','ばかりによって','ながらによって','ところによって'], answer:0},
+  {level:'N1', q:'「顕著」の読み方は？', choices:['けんちょ','けんしょ','げんちょ','けんじょ'], answer:0}
 ];
 function jpSpeakSentence(i){
   const long = (typeof sentenceLength === 'function' && sentenceLength() === 'long');
@@ -793,9 +810,121 @@ const JP_LESSON_SPEAK_EXTRA = [
   ['思い出をありがとう。','素敵な思い出をありがとう。ずっと忘れません。','추억 고마워요.','Thank you for the memories.','谢谢这段回忆。'],
   ['未来も一緒に応援します。','これからも未来まで、ずっと一緒に応援していきます。','미래에도 함께 응원할게요.','I’ll keep cheering into the future.','未来也会一直为你加油。']
 ];
+// ---- JLPT-referenced levels for Japanese mode ----
+// Difficulty follows JLPT N5 (index 0) -> N1 (index 4) as a study
+// guide (JLPT does not publish official word/grammar lists, and this
+// does not guarantee an official result). Korean mode keeps its own
+// TOPIK-based levels; nothing here affects it.
+const JP_JLPT_LABELS = ['JLPT N5','JLPT N4','JLPT N3','JLPT N2','JLPT N1'];
+// Extra words for N3-N1 so every JLPT level has its own pool.
+// [level, Japanese, reading, meaning ko, en, zh, example, ex ko, en, zh]
+const JP_JLPT_WORDS = [
+  [2,'経験','けいけん · keiken','경험','experience','经验','いい経験になりました。','좋은 경험이 됐어요.','It was a good experience.','这是一次很好的经验。'],
+  [2,'習慣','しゅうかん · shuukan','습관','habit','习惯','毎朝歩く習慣があります。','매일 아침 걷는 습관이 있어요.','I have a habit of walking every morning.','我有每天早上散步的习惯。'],
+  [2,'準備','じゅんび · junbi','준비','preparation','准备','旅行の準備をしています。','여행 준비를 하고 있어요.','I am preparing for a trip.','我正在准备旅行。'],
+  [2,'連絡','れんらく · renraku','연락','contact','联系','あとで連絡します。','나중에 연락할게요.','I will contact you later.','我稍后联系你。'],
+  [2,'関係','かんけい · kankei','관계','relationship','关系','友達との関係を大切にします。','친구와의 관계를 소중히 해요.','I value my relationships with friends.','我珍惜和朋友的关系。'],
+  [2,'場合','ばあい · baai','경우','case / situation','情况','雨の場合は中止です。','비 오는 경우에는 중지예요.','In case of rain, it is cancelled.','下雨的情况下取消。'],
+  [2,'必要','ひつよう · hitsuyou','필요','necessary','必要','予約が必要です。','예약이 필요해요.','A reservation is necessary.','需要预约。'],
+  [2,'増える','ふえる · fueru','늘어나다','to increase','增加','ファンが増えています。','팬이 늘고 있어요.','The number of fans is increasing.','粉丝在增加。'],
+  [3,'影響','えいきょう · eikyou','영향','influence','影响','音楽は心に影響を与えます。','음악은 마음에 영향을 줘요.','Music influences the heart.','音乐会影响心灵。'],
+  [3,'対象','たいしょう · taishou','대상','target / subject','对象','学生が対象の割引です。','학생 대상 할인예요.','It is a discount for students.','这是面向学生的折扣。'],
+  [3,'状況','じょうきょう · joukyou','상황','situation','状况','今の状況を説明します。','지금 상황을 설명할게요.','I will explain the current situation.','我来说明现在的状况。'],
+  [3,'判断','はんだん · handan','판단','judgment','判断','自分で判断してください。','스스로 판단해 주세요.','Please judge for yourself.','请自己判断。'],
+  [3,'傾向','けいこう · keikou','경향','tendency','倾向','若い人に人気の傾向があります。','젊은 사람들에게 인기 있는 경향이 있어요.','It tends to be popular with young people.','它有受年轻人欢迎的倾向。'],
+  [3,'対応','たいおう · taiou','대응','response / handling','应对','問題に対応しました。','문제에 대응했어요.','We dealt with the problem.','我们应对了问题。'],
+  [3,'価値','かち · kachi','가치','value','价值','この経験には価値があります。','이 경험에는 가치가 있어요.','This experience has value.','这次经验有价值。'],
+  [3,'実現','じつげん · jitsugen','실현','realization','实现','夢を実現したいです。','꿈을 실현하고 싶어요.','I want to make my dream come true.','我想实现梦想。'],
+  [4,'概念','がいねん · gainen','개념','concept','概念','その概念は理解が難しいです。','그 개념은 이해하기 어려워요.','That concept is hard to understand.','那个概念很难理解。'],
+  [4,'妥当','だとう · datou','타당하다','valid / reasonable','妥当','妥当な判断だと思います。','타당한 판단이라고 생각해요.','I think it is a reasonable judgment.','我认为这是妥当的判断。'],
+  [4,'顕著','けんちょ · kencho','현저하다','remarkable / striking','显著','顕著な変化が見られます。','현저한 변화가 보여요.','A remarkable change can be seen.','可以看到显著的变化。'],
+  [4,'抽象','ちゅうしょう · chuushou','추상','abstract','抽象','抽象的な表現が多いです。','추상적인 표현이 많아요.','There are many abstract expressions.','抽象的表达很多。'],
+  [4,'遂行','すいこう · suikou','수행','execution / carrying out','执行','任務を遂行しました。','임무를 수행했어요.','We carried out the mission.','我们执行了任务。'],
+  [4,'懸念','けねん · kenen','우려','concern','担忧','影響が懸念されています。','영향이 우려되고 있어요.','There is concern about the impact.','人们担忧其影响。'],
+  [4,'普遍','ふへん · fuhen','보편','universal','普遍','普遍的な価値観です。','보편적인 가치관이에요.','It is a universal set of values.','这是普遍的价值观。'],
+  [4,'促進','そくしん · sokushin','촉진','promotion / facilitation','促进','交流を促進します。','교류를 촉진해요.','It promotes exchange.','它促进交流。']
+];
+// [level, pattern, example, explanation ko, en, zh, quiz, options, answer]
+const JP_JLPT_GRAMMAR = [
+  [1,'〜たことがある','日本へ行ったことがあります。','「~한 적이 있어요」 경험 표현','“I have done ~ before” (experience)','“曾经~过”的经验表达','日本へ行ったことが＿＿。',['あります','います','します','なります'],0],
+  [1,'〜ながら','音楽を聞きながら勉強します。','「~하면서」 동시 동작','“while doing ~” (two actions at once)','“一边~一边~”','音楽を聞き＿＿勉強します。',['ながら','ばかり','ように','からには'],0],
+  [1,'〜ておく','明日の準備をしておきます。','「미리 ~해 두다」 준비 표현','“do ~ in advance” (preparation)','“事先~好”的准备表达','明日の準備をしてお＿＿。',['きます','あります','なります','みます'],0],
+  [1,'〜そうです（様態）','雨が降りそうです。','「~할 것 같아요」 겉모습으로 판단','“looks like ~” judging from appearance','“看起来要~”根据样子判断','雨が降り＿＿です。',['そう','たい','ばかり','ところ'],0],
+  [2,'〜ようにする','忘れないようにメモします。','「~하도록 해요」 노력·목적 표현','“make sure to ~ / so that ~”','“为了~而努力”的表达','忘れない＿＿メモします。',['ように','ばかり','わけ','ところ'],0],
+  [2,'〜ばかり','彼は文句ばかり言っている。','「~만」 그것뿐이라는 표현','“nothing but ~”','“只~、光~”的表达','彼は文句＿＿言っている。',['ばかり','ながら','にとって','に伴って'],0],
+  [2,'〜わけではない','嫌いなわけではありません。','「~인 것은 아니에요」 부분 부정','“it is not that ~” (partial negation)','“并不是~”的部分否定','嫌いな＿＿ではありません。',['わけ','ばかり','ところ','ながら'],0],
+  [2,'〜にとって','私にとって大切な歌です。','「~에게」 입장·관점 표현','“for ~” (from one’s standpoint)','“对~来说”的立场表达','私＿＿大切な歌です。',['にとって','に伴って','をめぐって','ばかりに'],0],
+  [3,'〜に伴って','人口が増えるに伴って、問題も増えた。','「~에 따라」 함께 변화하는 표현','“along with / as ~” (accompanying change)','“随着~”一起变化的表达','人口が増える＿＿、問題も増えた。',['に伴って','をめぐって','ばかりに','からには'],0],
+  [3,'〜をめぐって','その計画をめぐって議論した。','「~를 둘러싸고」 논쟁의 중심','“concerning ~” (center of debate)','“围绕~”争论的中心','その計画＿＿議論した。',['をめぐって','に伴って','にとっては','ばかりか'],0],
+  [3,'〜ざるを得ない','計画を変更せざるを得なかった。','「~할 수밖에 없어요」 어쩔 수 없음','“have no choice but to ~”','“不得不~”','計画を変更せ＿＿なかった。',['ざるを得','ばかりで','ようにし','ところで'],0],
+  [3,'〜からには','約束したからには、守ります。','「~한 이상」 결의 표현','“now that ~” (resolve)','“既然~就”的决心表达','約束した＿＿、守ります。',['からには','ばかりに','に伴って','をめぐって'],0],
+  [4,'〜を余儀なくされる','計画の変更を余儀なくされた。','「어쩔 수 없이 ~하게 되다」 격식 표현','“be forced to ~” (formal)','“被迫~”的正式表达','計画の変更＿＿。',['を余儀なくされた','に伴われた','をめぐられた','ばかりされた'],0],
+  [4,'〜いかんによって','結果いかんによって対応が変わる。','「~에 따라」 격식적인 조건 표현','“depending on ~” (formal)','“取决于~”的正式条件表达','結果＿＿対応が変わる。',['いかんによって','ばかりによって','ながらによって','ところによって'],0],
+  [4,'〜ずにはいられない','笑わずにはいられなかった。','「~하지 않을 수 없어요」 감정을 참을 수 없음','“cannot help doing ~”','“忍不住~”','笑わ＿＿いられなかった。',['ずには','ばかりに','ように','ところに'],0],
+  [4,'〜にほかならない','努力の結果にほかならない。','「바로 ~이다」 강한 단정','“nothing other than ~” (strong assertion)','“正是~”的强断定','努力の結果＿＿。',['にほかならない','に伴わない','をめぐらない','ばかりならない'],0]
+];
+// [level, Japanese, reading, meaning ko, en, zh]
+const JP_JLPT_NATIVE = [
+  [2,'なるべく','narubeku','되도록','as much as possible','尽量'],
+  [2,'せっかく','sekkaku','모처럼','with much effort / specially','特意 / 好不容易'],
+  [2,'むしろ','mushiro','오히려','rather','反而 / 不如'],
+  [3,'あえて','aete','굳이','daringly / intentionally','特意 / 敢于'],
+  [3,'かえって','kaette','오히려','on the contrary','反而'],
+  [3,'決して〜ない','kesshite ~nai','결코 ~않다','never ~','绝不~'],
+  [4,'あくまで','akumade','끝까지 / 어디까지나','to the very end / strictly','始终 / 无论如何'],
+  [4,'いかにも','ikanimo','정말 ~답게','indeed / truly like','确实很像 / 真是'],
+  [4,'さぞ','sazo','얼마나 ~일까','surely / how ~ must be','想必一定很~']
+];
+// [level, short, long, meaning ko, en, zh]
+const JP_JLPT_SPEAK = [
+  [2,'経験が大切だと思います。','言葉だけではなく、実際に経験することが大切だと思います。','경험이 중요하다고 생각해요.','I think experience is important.','我认为经验很重要。'],
+  [2,'準備ができたら連絡してください。','準備ができたら、忘れずに連絡してください。待っています。','준비가 되면 연락해 주세요.','Please contact me when you are ready.','准备好了请联系我。'],
+  [2,'場合によっては中止になります。','雨の場合によっては、イベントは中止になるかもしれません。','경우에 따라서는 중지돼요.','Depending on the case, it may be cancelled.','根据情况可能会取消。'],
+  [3,'状況を判断して対応します。','今の状況をよく判断して、落ち着いて対応していきます。','상황을 판단해서 대응할게요.','I will judge the situation and respond.','我会判断状况并应对。'],
+  [3,'この経験には価値があります。','この経験には大きな価値があり、将来にも影響すると思います。','이 경험에는 가치가 있어요.','This experience has value.','这次经验有价值。'],
+  [3,'夢を実現するために努力します。','夢を実現するために、毎日少しずつ努力を続けていきます。','꿈을 실현하기 위해 노력할게요.','I will work hard to realize my dream.','为了实现梦想我会努力。'],
+  [4,'その概念は抽象的で難しいです。','その概念は抽象的で、具体例なしには理解が難しいと言えます。','그 개념은 추상적이라 어려워요.','That concept is abstract and difficult.','那个概念很抽象，很难。'],
+  [4,'顕著な変化が見られます。','近年、若者の価値観に顕著な変化が見られるようになりました。','현저한 변화가 보여요.','A remarkable change can be seen.','可以看到显著的变化。'],
+  [4,'懸念を払拭する必要があります。','影響への懸念を払拭するためには、丁寧な説明が不可欠です。','우려를 없앨 필요가 있어요.','We need to dispel the concerns.','有必要消除担忧。']
+];
+// Unified JLPT-classified pools. Existing items are classified by
+// their vocabulary/grammar difficulty; level is an index into
+// JP_JLPT_LABELS (0 = N5 ... 4 = N1).
+const JP_ALL_WORDS = [
+  ...JP_PREVIEW_GREETINGS.map(g => ({jp:g[0], reading:g[1], meanings:[g[2],g[3],g[4]], level:0, ex:g[0], exMeanings:[g[2],g[3],g[4]]})),
+  ...JP_PREVIEW_WORDS.map((w,i) => { const ex = JP_LESSON_WORD_EXAMPLES[w[0]];
+    return {jp:w[0], reading:w[1], meanings:[w[2],w[3],w[4]], level:[0,0,1,0,0,0,0,0,0,0,0,1][i],
+      ex:ex ? ex[0] : w[0], exMeanings:ex ? [ex[1],ex[2],ex[3]] : [w[2],w[3],w[4]]}; }),
+  ...JP_LESSON_WORDS_EXTRA.map((w,i) => ({jp:w[0], reading:w[1], meanings:[w[2],w[3],w[4]],
+    level:[0,1,0,0,1,1,2,2,1,2,2,1][i], ex:w[5], exMeanings:[w[6],w[7],w[8]]})),
+  ...JP_JLPT_WORDS.map(w => ({jp:w[1], reading:w[2], meanings:[w[3],w[4],w[5]], level:w[0], ex:w[6], exMeanings:[w[7],w[8],w[9]]}))
+];
+const JP_ALL_GRAMMAR = [
+  ...JP_PREVIEW_GRAMMAR.map(g => ({pattern:g[0], ex:g[1], meanings:[g[2],g[3],g[4]], level:0,
+    quiz:JP_LESSON_GRAMMAR_QUIZ[g[0]][0], options:JP_LESSON_GRAMMAR_QUIZ[g[0]][1], answer:JP_LESSON_GRAMMAR_QUIZ[g[0]][2]})),
+  ...JP_LESSON_GRAMMAR_EXTRA.map((g,i) => ({pattern:g[0], ex:g[1], meanings:[g[2],g[3],g[4]],
+    level:[0,1,0,1][i], quiz:g[5], options:g[6], answer:g[7]})),
+  ...JP_JLPT_GRAMMAR.map(g => ({pattern:g[1], ex:g[2], meanings:[g[3],g[4],g[5]], level:g[0], quiz:g[6], options:g[7], answer:g[8]}))
+];
+const JP_ALL_NATIVE = [
+  ...JP_PREVIEW_NATIVE.map((n,i) => ({jp:n[0], reading:n[1], meanings:[n[2],n[3],n[4]], level:[1,1,0,2,1,1][i]})),
+  ...JP_LESSON_NATIVE_EXTRA.map((n,i) => ({jp:n[0], reading:n[1], meanings:[n[2],n[3],n[4]], level:[2,1,2,1,2,2][i]})),
+  ...JP_JLPT_NATIVE.map(n => ({jp:n[1], reading:n[2], meanings:[n[3],n[4],n[5]], level:n[0]}))
+];
+const JP_ALL_SPEAK = [
+  ...JP_PREVIEW_SPEAK.map((s,i) => ({short:s[0], long:JP_PREVIEW_SPEAK_LONG[i], meanings:[s[1],s[2],s[3]], level:[0,0,1,1][i]})),
+  ...JP_LESSON_SPEAK_EXTRA.map(s => ({short:s[0], long:s[1], meanings:[s[2],s[3],s[4]], level:2})),
+  ...JP_JLPT_SPEAK.map(s => ({short:s[1], long:s[2], meanings:[s[3],s[4],s[5]], level:s[0]}))
+];
+function jpJlptBadge(level){
+  return `<span class="chip active" style="font-size:11px;padding:2px 8px">${esc(JP_JLPT_LABELS[level] || JP_JLPT_LABELS[0])}</span>`;
+}
+function jpSpeakItemSentence(item){
+  return (typeof sentenceLength === 'function' && sentenceLength() === 'long') ? item.long : item.short;
+}
 const JP_LESSON_UI = {
   ko:{lead:'처음 나오는 단어와 문법은 먼저 뜻을 설명한 뒤에 문제를 내요. 단어·문법·듣기 사이사이에 발음 문제도 들어가서 소리 내어 외울 수 있어요.',
-    chooseLevel:'레벨 고르기', levels:['입문','초급','중급','고급','믹스'],
+    chooseLevel:'JLPT 레벨 고르기', levels:['JLPT N5','JLPT N4','JLPT N3','JLPT N2','JLPT N1','믹스'], levelDesc:['N5: 기초적인 일본어를 조금 이해할 수 있는 단계','N4: 기본적인 일본어를 이해할 수 있는 단계','N3: 일상적인 장면에서 쓰이는 일본어를 어느 정도 이해할 수 있는 단계','N2: 일상적인 장면에 더해 폭넓은 장면의 일본어를 이해할 수 있는 단계','N1: 폭넓은 장면에서 쓰이는 복잡한 일본어를 이해할 수 있는 단계','N5~N1을 섞어서 연습해요'], jlptNote:'레벨은 일본어능력시험(JLPT) N5~N1을 참고한 학습 기준이에요. 공식 시험 급수를 보장하지는 않아요.',
     new3:'새로 배우는 것 3개', new3desc:'새 단어·문법은 소개 카드로 뜻을 외운 뒤, 뒤쪽에서 퀴즈로 나와요',
     speak3:'발음 3번', speak3desc:'녹음해서 AI 채점. 60점 이상 합격할 때까지 다음으로 못 가요. 재도전은 몇 번이든 돼요',
     stats:(done,seen)=>`완료한 레슨: ${done}회. 지금까지 본 말: ${seen}개 (본 말은 다음부터 복습 문제가 돼요). 발음 채점은 기기 안의 AI로 하고, 녹음은 기기 밖으로 나가지 않아요. 처음에만 AI 모델 다운로드가 있어요 (Wi-Fi 추천).`,
@@ -826,7 +955,7 @@ const JP_LESSON_UI = {
     newLearned:'오늘 새로 외운 말:', again:'한 번 더 레슨', oshiTalk:'최애와 모의 대화', home:'홈으로',
     fanmade:'※ 팬메이드 연습용 메시지예요. 본인의 실제 발언이 아니에요.'},
   en:{lead:'New words and grammar are explained first, then quizzed. Pronunciation questions are mixed in between words, grammar and listening, so you can learn out loud.',
-    chooseLevel:'Choose a level', levels:['Beginner','Elementary','Intermediate','Advanced','Mix'],
+    chooseLevel:'Choose a JLPT level', levels:['JLPT N5','JLPT N4','JLPT N3','JLPT N2','JLPT N1','Mix'], levelDesc:['N5: understand some basic Japanese','N4: understand basic Japanese','N3: understand Japanese used in everyday situations to a certain degree','N2: understand Japanese in everyday situations and a wider variety of circumstances','N1: understand Japanese used in a variety of circumstances, including complex topics','Practice N5–N1 mixed together'], jlptNote:'Levels follow JLPT N5–N1 as a study guide. They do not guarantee an official test result.',
     new3:'3 new items', new3desc:'New words and grammar appear on intro cards first, then come back as quizzes later',
     speak3:'3 speaking turns', speak3desc:'Record for AI scoring. You cannot move on until you pass with 60+ points. Retry as many times as you like',
     stats:(done,seen)=>`Lessons completed: ${done}. Words seen so far: ${seen} (seen words become review questions next time). Pronunciation is scored by on-device AI and recordings never leave your device. The AI model downloads once at first (Wi-Fi recommended).`,
@@ -857,7 +986,7 @@ const JP_LESSON_UI = {
     newLearned:'New words learned today:', again:'One more lesson', oshiTalk:'Mock chat with your bias', home:'Home',
     fanmade:'* Fan-made practice message. Not the person’s actual words.'},
   zh:{lead:'第一次出现的单词和语法会先讲解意思再出题。单词·语法·听力之间还会穿插发音题，可以出声记住。',
-    chooseLevel:'选择等级', levels:['入门','初级','中级','高级','混合'],
+    chooseLevel:'选择JLPT等级', levels:['JLPT N5','JLPT N4','JLPT N3','JLPT N2','JLPT N1','混合'], levelDesc:['N5：能理解一些基础日语','N4：能理解基本日语','N3：能在一定程度上理解日常场景使用的日语','N2：除日常场景外，还能理解更广泛场景的日语','N1：能理解各种场景中使用的复杂日语','混合练习 N5～N1'], jlptNote:'等级参考JLPT N5～N1，是学习参考，不保证官方考试等级。',
     new3:'新学3个', new3desc:'新单词·语法先在介绍卡上记意思，后半段会作为测验出现',
     speak3:'发音3次', speak3desc:'录音后AI评分。60分以上合格才能继续，可以无限次重试',
     stats:(done,seen)=>`已完成课程：${done}次。至今见过的词：${seen}个（见过的词下次会变成复习题）。发音由设备内AI评分，录音不会离开设备。第一次需要下载AI模型（推荐Wi-Fi）。`,
@@ -918,46 +1047,39 @@ function mountJapaneseLesson(root){
     if(saved && typeof saved === 'object'){
       store.seen = (saved.seen && typeof saved.seen === 'object') ? saved.seen : {};
       store.done = Math.max(0, Number(saved.done) || 0);
-      store.level = [0,1,2,3,4].includes(saved.level) ? saved.level : 0;
+      // Old levels were 入門/初級/中級/上級/ミックス (0-4); JLPT levels
+      // are N5/N4/N3/N2/N1/ミックス (0-5). Migrate once: 上級 -> N2,
+      // ミックス -> ミックス.
+      store.level = saved.jlptLevel === 1
+        ? ([0,1,2,3,4,5].includes(saved.level) ? saved.level : 0)
+        : ([0,1,2,3,5][saved.level] ?? 0);
     }
   }catch{}
-  const persist = () => { try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); }catch{} };
+  const persist = () => { try{ localStorage.setItem(STORE_KEY, JSON.stringify({...store, jlptLevel:1})); }catch{} };
   let levelIdx = store.level;
   let questions = [], idx = 0, correct = 0, xpEarned = 0, finished = false;
   const gain = n => { xpEarned += n; addXp(n, ''); };
 
-  const wordItem = (item, tier) => {
-    const ex = JP_LESSON_WORD_EXAMPLES[item[0]];
-    return {kind:'word', jp:item[0], reading:item[1], meaning:meaningOf(item), tier,
-      kana:JP_LESSON_KANA_READING[item[0]] || item[0],
-      ex:ex ? ex[0] : item[0], exMeaning:ex ? ex[1 + mi] : meaningOf(item)};
-  };
   const pools = () => {
-    const words = [
-      ...JP_PREVIEW_GREETINGS.map(g => wordItem(g, 0)),
-      ...JP_PREVIEW_WORDS.map((w,i) => wordItem(w, i < 6 ? 0 : 1)),
-      ...JP_LESSON_WORDS_EXTRA.map(w => ({kind:'word', jp:w[0], reading:w[1], meaning:w[2 + mi], tier:2,
-        kana:JP_LESSON_KANA_READING[w[0]] || w[0], ex:w[5], exMeaning:w[6 + mi]}))
-    ];
-    const grammar = [
-      ...JP_PREVIEW_GRAMMAR.map((g,i) => ({kind:'grammar', pattern:g[0], ex:g[1], meaning:g[2 + mi],
-        tier:i < 2 ? 0 : 1, quiz:JP_LESSON_GRAMMAR_QUIZ[g[0]][0],
-        options:JP_LESSON_GRAMMAR_QUIZ[g[0]][1], answer:JP_LESSON_GRAMMAR_QUIZ[g[0]][2]})),
-      ...JP_LESSON_GRAMMAR_EXTRA.map((g,i) => ({kind:'grammar', pattern:g[0], ex:g[1], meaning:g[2 + mi],
-        tier:i === 0 ? 1 : 2, quiz:g[5], options:g[6], answer:g[7]}))
-    ];
-    const native = [
-      ...JP_PREVIEW_NATIVE.map((n,i) => ({kind:'native', jp:n[0], reading:n[1], meaning:meaningOf(n), tier:i < 3 ? 1 : 2})),
-      ...JP_LESSON_NATIVE_EXTRA.map(n => ({kind:'native', jp:n[0], reading:n[1], meaning:meaningOf(n), tier:2}))
-    ];
-    const speakItems = [
-      ...JP_PREVIEW_SPEAK.map((s,i) => ({jp:jpSpeakSentence(i), meaning:s[1 + mi], tier:i < 2 ? 0 : 1})),
-      ...JP_LESSON_SPEAK_EXTRA.map(s => ({jp:sentenceLength() === 'long' ? s[1] : s[0], meaning:s[2 + mi], tier:2}))
-    ];
-    const tiers = [[0],[0,1],[1,2],[2],[0,1,2]][levelIdx];
+    const words = JP_ALL_WORDS.map(w => ({kind:'word', jp:w.jp, reading:w.reading,
+      meaning:w.meanings[mi], tier:w.level,
+      kana:JP_LESSON_KANA_READING[w.jp] || w.reading.split(' · ')[0],
+      ex:w.ex, exMeaning:w.exMeanings[mi]}));
+    const grammar = JP_ALL_GRAMMAR.map(g => ({kind:'grammar', pattern:g.pattern, ex:g.ex,
+      meaning:g.meanings[mi], tier:g.level, quiz:g.quiz, options:g.options, answer:g.answer}));
+    const native = JP_ALL_NATIVE.map(n => ({kind:'native', jp:n.jp, reading:n.reading,
+      meaning:n.meanings[mi], tier:n.level}));
+    const speakItems = JP_ALL_SPEAK.map(x => ({jp:jpSpeakItemSentence(x),
+      meaning:x.meanings[mi], tier:x.level}));
+    // JLPT level: mainly that level, with the level below mixed in
+    // for review (N5 is N5 only). Mix covers N5-N1.
+    const tiers = levelIdx >= 5 ? [0,1,2,3,4]
+      : levelIdx === 0 ? [0] : [levelIdx, levelIdx - 1];
     const pick = pool => {
       const filtered = pool.filter(x => tiers.includes(x.tier));
-      return filtered.length ? filtered : pool;
+      if(!filtered.length) return pool;
+      return levelIdx >= 5 ? shuffle(filtered)
+        : filtered.sort((a,b) => b.tier - a.tier);
     };
     return {words:pick(words), grammar:pick(grammar), native:pick(native), speak:pick(speakItems),
       allWords:words, allNative:native};
@@ -1097,10 +1219,12 @@ function mountJapaneseLesson(root){
     if(!el) return;
     el.innerHTML = companionHtml(scene, idx + store.done);
     const line = JP_LESSON_COMPANION[scene] || JP_LESSON_COMPANION.start;
+    // Japanese mode: the large line is the Japanese being learned,
+    // the small line is the body-language (ko/en/zh) translation.
     const main = el.querySelector('.companion-ko');
-    if(main) main.textContent = line[mi];
+    if(main) main.textContent = line[3];
     const sub = el.querySelector('.companion-ja');
-    if(sub) sub.textContent = line[3];
+    if(sub) sub.textContent = line[mi];
     mountCompanionsIn(el);
   };
   const speakBtn = (text, label, rate, cls) =>
@@ -1131,6 +1255,8 @@ function mountJapaneseLesson(root){
       <h3>${esc(L.chooseLevel)}</h3>
       <div class="chips" id="jpLessonLevels">${L.levels.map((label,i) =>
         `<button type="button" class="chip ${i === levelIdx ? 'active' : ''}" data-jp-lesson-level="${i}">${esc(label)}</button>`).join('')}</div>
+      <p class="muted small" id="jpLessonLevelDesc">${esc(L.levelDesc[levelIdx])}</p>
+      <p class="muted small">${esc(L.jlptNote)}</p>
       <section class="card sentence-length-card">
         <h3>${esc(ui.sentLen)}</h3>
         <p class="muted small">${esc(ui.sentLenLead)}</p>
@@ -1149,6 +1275,8 @@ function mountJapaneseLesson(root){
       levelIdx = Number(ch.dataset.jpLessonLevel);
       store.level = levelIdx; persist();
       root.querySelectorAll('[data-jp-lesson-level]').forEach(x => x.classList.toggle('active', x === ch));
+      const desc = root.querySelector('#jpLessonLevelDesc');
+      if(desc) desc.textContent = L.levelDesc[levelIdx];
     }));
     root.querySelectorAll('[data-jp-lesson-sentlen]').forEach(btn => btn.addEventListener('click', () => {
       if(state.sentenceLength === btn.dataset.jpLessonSentlen) return;
@@ -1449,8 +1577,8 @@ function mountJapaneseLesson(root){
       ${newItems.length ? `<p>${esc(L.newLearned)}${newItems.map(q =>
         `<span class="chip active">${esc(newLabel(q))}</span>`).join(' ')}</p>` : ''}
       </div>
-      <div class="oshi-cheer"><p class="ko" style="margin:0">${esc(cheer[mi])}</p>
-      <p class="muted small" style="margin:4px 0 0">${esc(cheer[3])}</p>
+      <div class="oshi-cheer"><p class="ko" style="margin:0">${esc(cheer[3])}</p>
+      <p class="muted small" style="margin:4px 0 0">${esc(cheer[mi])}</p>
       <p class="muted small" style="margin:8px 0 0">${esc(L.fanmade)}</p></div>
       <div class="row">
         <button type="button" class="btn pink big-btn" id="jpLessonAgain">${esc(L.again)}</button>
@@ -1499,11 +1627,20 @@ function viewJapanesePreview(section = 'home'){
   const name = state.oshi?.name || '';
   const info = previewLevelTalkInfo();
   const meaningIdx = {ko:2, en:3, zh:4}[jpPreviewLang];
+  const mi = {ko:0, en:1, zh:2}[jpPreviewLang];
   const card = item => `<article class="card soft jp-preview-card">
       <div class="jp-preview-jp">${esc(item[0])}</div>
       <div class="muted small">${esc(item[1])}</div>
       <p style="margin:6px 0">${esc(item[meaningIdx])}</p>
       <div class="row">${jpPreviewListenBtn(item[0])}</div></article>`;
+  const jlptCard = item => `<article class="card soft jp-preview-card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div class="jp-preview-jp">${esc(item.jp)}</div>${jpJlptBadge(item.level)}</div>
+      <div class="muted small">${esc(item.reading)}</div>
+      <p style="margin:6px 0">${esc(item.meanings[mi])}</p>
+      <div class="row">${jpPreviewListenBtn(item.jp)}</div></article>`;
+  const byJlpt = arr => [...arr].sort((a,b) => a.level - b.level);
+  const jlptNoteHtml = `<p class="muted small">${esc(ui.jlptNote)} ${esc(ui.jlptGuide)}</p>`;
   const features = [
     ['lesson', ui.lesson], ['kana', ui.kanaTitle], ['greetings', ui.greetings],
     ['words', ui.words], ['grammar', ui.grammar], ['talk', ui.talk],
@@ -1519,7 +1656,9 @@ function viewJapanesePreview(section = 'home'){
     <div class="eyebrow">Japanese Life</div>
     <h1>${esc(ui.title)}</h1>
     <p class="lead">${esc(ui.lead)}</p>
-    <p><span class="leveltalk-preview-badge">${esc(ui.badge)}</span></p>
+    <p><span class="leveltalk-preview-badge">${esc(ui.badge)}</span>
+    <span class="leveltalk-preview-badge">JLPT N5–N1</span></p>
+    ${jlptNoteHtml}
     <div class="jp-preview-oshi">
       ${visual.image ? `<img class="jp-preview-photo" src="${esc(visual.image)}" alt="">` : ''}
       ${visual.mini && visual.mini !== visual.image ? `<img class="jp-preview-mini" src="${esc(visual.mini)}" alt="">` : ''}
@@ -1599,16 +1738,19 @@ function viewJapanesePreview(section = 'home'){
   ${show('talk') ? `<h2 id="jp-sec-greetings">${esc(ui.greetings)}</h2>
   <div class="grid">${JP_PREVIEW_GREETINGS.map(card).join('')}</div>
 ` : ''}
-  ${show('words') ? `<h2 id="jp-sec-words">${esc(ui.words)}</h2>
+  ${show('words') ? `<h2 id="jp-sec-words">${esc(ui.words)} <span class="muted small">JLPT N5–N1</span></h2>
+  ${jlptNoteHtml}
   <section class="card"><div id="jpFlash"></div></section>
-  <div class="grid" style="margin-top:12px">${JP_PREVIEW_WORDS.map(card).join('')}</div>
+  <div class="grid" style="margin-top:12px">${byJlpt(JP_ALL_WORDS).map(jlptCard).join('')}</div>
 ` : ''}
-  ${show('grammar') ? `<h2 id="jp-sec-grammar">${esc(ui.grammar)}</h2>
-  <div class="grid">${JP_PREVIEW_GRAMMAR.map(g => `<article class="card soft jp-preview-card">
-      <div class="jp-preview-jp">${esc(g[0])}</div>
-      <p style="margin:6px 0">${esc(g[1])}</p>
-      <p class="muted small" style="margin:0 0 8px">${esc(g[2 + {ko:0,en:1,zh:2}[jpPreviewLang]])}</p>
-      <div class="row">${jpPreviewListenBtn(g[1])}</div></article>`).join('')}</div>
+  ${show('grammar') ? `<h2 id="jp-sec-grammar">${esc(ui.grammar)} <span class="muted small">JLPT N5–N1</span></h2>
+  ${jlptNoteHtml}
+  <div class="grid">${byJlpt(JP_ALL_GRAMMAR).map(g => `<article class="card soft jp-preview-card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div class="jp-preview-jp">${esc(g.pattern)}</div>${jpJlptBadge(g.level)}</div>
+      <p style="margin:6px 0">${esc(g.ex)}</p>
+      <p class="muted small" style="margin:0 0 8px">${esc(g.meanings[mi])}</p>
+      <div class="row">${jpPreviewListenBtn(g.ex)}</div></article>`).join('')}</div>
 ` : ''}
   ${show('talk') ? `<h2 id="jp-sec-talk">${esc(ui.talk)}</h2>
   <section class="card jp-preview-talk">
@@ -1618,14 +1760,16 @@ function viewJapanesePreview(section = 'home'){
       ${jpPreviewListenBtn(line[1])}</div>`).join('')}
   </section>
 ` : ''}
-  ${show('native') ? `<h2 id="jp-sec-native">${esc(ui.native)}</h2>
-  <div class="grid">${JP_PREVIEW_NATIVE.map(card).join('')}</div>
+  ${show('native') ? `<h2 id="jp-sec-native">${esc(ui.native)} <span class="muted small">JLPT N5–N1</span></h2>
+  ${jlptNoteHtml}
+  <div class="grid">${byJlpt(JP_ALL_NATIVE).map(jlptCard).join('')}</div>
 ` : ''}
-  ${show('speak') ? `<h2 id="jp-sec-speak">${esc(ui.speak)}</h2>
+  ${show('speak') ? `<h2 id="jp-sec-speak">${esc(ui.speak)} <span class="muted small">JLPT N5–N1</span></h2>
   <section class="card">
     <p class="muted small" style="margin-top:0">${esc(ui.speakLead)}</p>
-    <label class="field">${esc(ui.speak)}<select id="jpSpeakSelect">${JP_PREVIEW_SPEAK.map((s,i) =>
-      `<option value="${i}">${esc(jpSpeakSentence(i))}</option>`).join('')}</select></label>
+    ${jlptNoteHtml}
+    <label class="field">${esc(ui.speak)}<select id="jpSpeakSelect">${byJlpt(JP_ALL_SPEAK).map((s,i) =>
+      `<option value="${i}">[${esc(JP_JLPT_LABELS[s.level])}] ${esc(jpSpeakItemSentence(s))}</option>`).join('')}</select></label>
     <p class="jp-preview-jp" id="jpSpeakTarget" style="font-size:24px"></p>
     <p class="muted small" id="jpSpeakMeaning"></p>
     <div class="row" id="jpSpeakListen"></div>
@@ -1688,8 +1832,8 @@ function viewJapanesePreview(section = 'home'){
     <p class="muted small" style="margin:6px 0 0">${esc(ui.fanmade)}</p>
   </section>
 ` : ''}
-  ${show('test') ? `<h2 id="jp-sec-test">${esc(ui.test)}</h2>
-  <section class="card"><p class="muted small" style="margin-top:0">${esc(ui.levelLead)}</p><div id="jpTest"></div></section>
+  ${show('test') ? `<h2 id="jp-sec-test">${esc(ui.test)} <span class="muted small">JLPT N5–N1</span></h2>
+  <section class="card"><p class="muted small" style="margin-top:0">${esc(ui.jlptNote)} ${esc(ui.jlptGuide)} ${esc(ui.jlptPass)}</p><div id="jpTest"></div></section>
 ` : ''}
   ${show('letter') ? `<h2 id="jp-sec-letter">${esc(ui.letter)}</h2>
   <section class="card">
@@ -1765,18 +1909,19 @@ function viewJapanesePreview(section = 'home'){
   let flashIdx = 0, flashShown = false;
   const renderFlash = () => {
     const box = $('#jpFlash'); if(!box) return;
-    const w = JP_PREVIEW_WORDS[flashIdx % JP_PREVIEW_WORDS.length];
-    box.innerHTML = `<p class="muted small" style="margin-top:0">${(flashIdx % JP_PREVIEW_WORDS.length) + 1}/${JP_PREVIEW_WORDS.length}</p>
-      <div class="jp-preview-jp" style="font-size:34px">${esc(w[0])}</div>
-      <p class="muted">${esc(w[1])}</p>
-      ${flashShown ? `<p><strong>${esc(w[meaningIdx])}</strong></p>` : ''}
+    const flashWords = byJlpt(JP_ALL_WORDS);
+    const w = flashWords[flashIdx % flashWords.length];
+    box.innerHTML = `<p class="muted small" style="margin-top:0">${(flashIdx % flashWords.length) + 1}/${flashWords.length} ${jpJlptBadge(w.level)}</p>
+      <div class="jp-preview-jp" style="font-size:34px">${esc(w.jp)}</div>
+      <p class="muted">${esc(w.reading)}</p>
+      ${flashShown ? `<p><strong>${esc(w.meanings[mi])}</strong></p>` : ''}
       <div class="row">
         <button type="button" class="speak-btn" id="jpFlashListen">${esc(ui.listen)}</button>
         <button type="button" class="btn secondary" id="jpFlashFlip">${esc(ui.flip)}</button>
         <button type="button" class="btn secondary" id="jpFlashDont">${esc(ui.dontKnow)}</button>
         <button type="button" class="btn pink" id="jpFlashKnow">${esc(ui.know)}</button>
       </div>`;
-    $('#jpFlashListen')?.addEventListener('click', () => speak(w[0], 0.92, state.ttsVoice, 'ja'));
+    $('#jpFlashListen')?.addEventListener('click', () => speak(w.jp, 0.92, state.ttsVoice, 'ja'));
     $('#jpFlashFlip')?.addEventListener('click', () => { flashShown = true; renderFlash(); });
     const advance = xp => { if(xp) addXp(xp, 'Japanese words'); flashIdx++; flashShown = false; renderFlash(); };
     $('#jpFlashKnow')?.addEventListener('click', () => advance(3));
@@ -1788,9 +1933,10 @@ function viewJapanesePreview(section = 'home'){
   const updateSpeak = () => {
     if(!$('#jpSpeakSelect')) return;
     const i = Number($('#jpSpeakSelect').value || 0);
-    $('#jpSpeakTarget').textContent = jpSpeakSentence(i);
-    $('#jpSpeakMeaning').textContent = JP_PREVIEW_SPEAK[i][1 + {ko:0,en:1,zh:2}[jpPreviewLang]];
-    $('#jpSpeakListen').innerHTML = jpPreviewListenBtn(jpSpeakSentence(i)) + jpPreviewListenBtn(jpSpeakSentence(i), true);
+    const item = byJlpt(JP_ALL_SPEAK)[i] || JP_ALL_SPEAK[0];
+    $('#jpSpeakTarget').textContent = jpSpeakItemSentence(item);
+    $('#jpSpeakMeaning').textContent = `${JP_JLPT_LABELS[item.level]} ・ ${item.meanings[mi]}`;
+    $('#jpSpeakListen').innerHTML = jpPreviewListenBtn(jpSpeakItemSentence(item)) + jpPreviewListenBtn(jpSpeakItemSentence(item), true);
     $$('#jpSpeakListen [data-jp-speak]').forEach(btn => btn.addEventListener('click', () =>
       speak(btn.dataset.jpSpeak, Number(btn.dataset.jpRate || 0.92), state.ttsVoice, 'ja')));
   };
@@ -1823,15 +1969,17 @@ function viewJapanesePreview(section = 'home'){
   });
 
   // ---- dictation ----
-  let dictIdx = Math.floor(Math.random() * JP_PREVIEW_SPEAK.length);
-  $('#jpDictPlay')?.addEventListener('click', () => speak(jpSpeakSentence(dictIdx), 0.85, state.ttsVoice, 'ja'));
+  const dictItems = byJlpt(JP_ALL_SPEAK);
+  let dictIdx = Math.floor(Math.random() * dictItems.length);
+  const dictTarget = () => jpSpeakItemSentence(dictItems[dictIdx % dictItems.length]);
+  $('#jpDictPlay')?.addEventListener('click', () => speak(dictTarget(), 0.85, state.ttsVoice, 'ja'));
   $('#jpDictNext')?.addEventListener('click', () => {
-    dictIdx = (dictIdx + 1) % JP_PREVIEW_SPEAK.length;
+    dictIdx = (dictIdx + 1) % dictItems.length;
     $('#jpDictInput').value = ''; $('#jpDictFeedback').textContent = '';
-    speak(jpSpeakSentence(dictIdx), 0.85, state.ttsVoice, 'ja');
+    speak(dictTarget(), 0.85, state.ttsVoice, 'ja');
   });
   $('#jpDictCheck')?.addEventListener('click', () => {
-    const target = jpSpeakSentence(dictIdx);
+    const target = dictTarget();
     const ok = jpNorm($('#jpDictInput').value) === jpNorm(target);
     $('#jpDictFeedback').textContent = ok ? ui.correct : ui.wrong + target;
     if(ok) addXp(10, 'Japanese dictation');
@@ -1890,31 +2038,45 @@ function viewJapanesePreview(section = 'home'){
   });
   renderTyping();
 
-  // ---- level test ----
-  let testIdx = -1, testScore = 0;
+  // ---- level test: JLPT stages N5 -> N1, 4 questions each ----
+  let testIdx = -1, testStageScore = 0, testPassed = -1, testTotal = 0;
   const renderTest = () => {
     const box = $('#jpTest'); if(!box) return;
     if(testIdx < 0){
-      box.innerHTML = `<button type="button" class="btn pink" id="jpTestStart">${esc(ui.testStart)}</button>`;
-      $('#jpTestStart')?.addEventListener('click', () => { testIdx = 0; testScore = 0; renderTest(); });
+      box.innerHTML = `<p class="muted small" style="margin-top:0">${esc(ui.jlptStart)} ${esc(ui.jlptPass)}</p>
+        <button type="button" class="btn pink" id="jpTestStart">${esc(ui.testStart)}</button>`;
+      $('#jpTestStart')?.addEventListener('click', () => {
+        testIdx = 0; testStageScore = 0; testPassed = -1; testTotal = 0; renderTest();
+      });
       return;
     }
     if(testIdx >= JP_TEST_QUESTIONS.length){
-      const level = testScore >= 5 ? 'N4' : testScore >= 3 ? 'N5' : 'N5-';
-      box.innerHTML = `<p><strong>${esc(ui.score)} ${testScore}/${JP_TEST_QUESTIONS.length} ・ ${level}</strong></p>
+      const result = testPassed >= 0 ? JP_JLPT_LABELS[testPassed] : 'JLPT N5';
+      box.innerHTML = `<p><strong>${esc(ui.score)} ${testTotal}/${testIdx} ・ ${esc(result)}</strong></p>
+        <p class="muted small">${esc(testPassed >= 0 ? ui.jlptResult(result.replace('JLPT ','')) : ui.jlptStart)}</p>
+        <p class="muted small">${esc(ui.jlptNote)}</p>
         <button type="button" class="btn pink" id="jpTestAgain">${esc(ui.testStart)}</button>`;
-      $('#jpTestAgain')?.addEventListener('click', () => { testIdx = 0; testScore = 0; renderTest(); });
+      $('#jpTestAgain')?.addEventListener('click', () => {
+        testIdx = 0; testStageScore = 0; testPassed = -1; testTotal = 0; renderTest();
+      });
       return;
     }
     const item = JP_TEST_QUESTIONS[testIdx];
-    box.innerHTML = `<p class="muted small" style="margin-top:0">${testIdx + 1}/${JP_TEST_QUESTIONS.length}</p>
+    const inStage = (testIdx % 4) + 1;
+    box.innerHTML = `<p class="muted small" style="margin-top:0">${esc(ui.jlptStage(item.level, inStage, 4))} ・ ${esc(ui.jlptPass)}</p>
       <p class="jp-preview-jp" style="font-size:19px">${esc(item.q)}</p>
       <div class="jp-preview-choices">${item.choices.map((c,i) =>
         `<button type="button" class="btn secondary" data-jp-test="${i}">${esc(c)}</button>`).join('')}</div>`;
     box.querySelectorAll('[data-jp-test]').forEach(btn => btn.addEventListener('click', () => {
-      if(Number(btn.dataset.jpTest) === item.answer) testScore++;
+      if(Number(btn.dataset.jpTest) === item.answer){ testStageScore++; testTotal++; }
       testIdx++;
-      if(testIdx >= JP_TEST_QUESTIONS.length) addXp(15, 'Japanese level test');
+      if(testIdx % 4 === 0){
+        const stage = testIdx / 4 - 1;
+        if(testStageScore >= 3) testPassed = stage;
+        else testIdx = JP_TEST_QUESTIONS.length; // stop at first failed stage
+        testStageScore = 0;
+        if(testIdx >= JP_TEST_QUESTIONS.length) addXp(15, 'Japanese JLPT level test');
+      }
       renderTest();
     }));
   };
@@ -1942,14 +2104,15 @@ ${msg}。
   });
 
   // ---- search ----
-  const searchItems = [...JP_PREVIEW_GREETINGS, ...JP_PREVIEW_WORDS, ...JP_PREVIEW_NATIVE];
+  const searchItems = byJlpt([...JP_ALL_WORDS, ...JP_ALL_NATIVE]);
   const renderSearch = q => {
     const query = String(q || '').trim().toLowerCase();
     const hits = query ? searchItems.filter(item =>
-      item.join(' ').toLowerCase().includes(query)) : searchItems.slice(0, 6);
+      [item.jp, item.reading, ...item.meanings, JP_JLPT_LABELS[item.level]].join(' ').toLowerCase().includes(query))
+      : searchItems.slice(0, 6);
     if(!$('#jpSearchResults')) return;
     $('#jpSearchResults').innerHTML = hits.length
-      ? `<div class="grid">${hits.map(card).join('')}</div>` : `<p class="muted">${esc(ui.searchPh)}</p>`;
+      ? `<div class="grid">${hits.map(jlptCard).join('')}</div>` : `<p class="muted">${esc(ui.searchPh)}</p>`;
     $$('#jpSearchResults [data-jp-speak]').forEach(btn => btn.addEventListener('click', () =>
       speak(btn.dataset.jpSpeak, 0.92, state.ttsVoice, 'ja')));
   };
