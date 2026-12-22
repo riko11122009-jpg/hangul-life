@@ -725,7 +725,9 @@ function startJapaneseSpecialConversation(level){
     d.innerHTML = (me ? '' : `<strong>${esc(name)}</strong><br>`) + esc(text);
     chat.appendChild(d);
   };
-  bubble(`じゃーん、会いに来たよ！Lv.${level}おめでとう。${topics[(milestone - 1) % topics.length]}`, false);
+  const jpSpecialLine = state.oshi?.presetId && typeof OSHI_JP_TALK_LINE !== 'undefined'
+    ? OSHI_JP_TALK_LINE[state.oshi.presetId] : '';
+  bubble(`じゃーん、会いに来たよ！Lv.${level}おめでとう。${jpSpecialLine ? jpSpecialLine + ' ' : ''}${topics[(milestone - 1) % topics.length]}`, false);
   overlay.querySelectorAll('[data-jp-special]').forEach(btn => btn.addEventListener('click', () => {
     bubble(btn.dataset.jpSpecial, true);
     setTimeout(() => bubble('うん、その気持ち伝わったよ。ここまで本当によく頑張ったね。次の記念日にも会いに来るから、少しずつ続けよう。', false), 450);
@@ -1707,24 +1709,7 @@ function viewJapanesePreview(section = 'home'){
     </section>
   </section>
 
-  <section class="home-section">
-    <div class="home-section-head"><h2>${esc(ui.settings)}</h2></div>
-    <div class="grid2 home-pair">
-      <section class="card voice-card">
-        <h3>${esc(ui.voice)}</h3>
-        <p class="muted small">${esc(ui.voiceLead)}</p>
-        <div class="chips tts-voice-select">${[['default',ui.defaultVoice],['male1',ui.male1],['male2',ui.male2],['female1',ui.female1],['female2',ui.female2]].map(([id,label]) =>
-          `<button type="button" class="chip ${state.ttsVoice === id ? 'active' : ''}" data-jp-voice="${id}" data-tts-voice="${id}">${esc(label)}</button>`).join('')}</div>
-      </section>
-      <section class="card sentence-length-card">
-        <h3>${esc(ui.sentLen)}</h3>
-        <p class="muted small">${esc(ui.sentLenLead)}</p>
-        <div class="chips sentence-length-select">${[['short',ui.short],['long',ui.long]].map(([id,label]) =>
-          `<button type="button" class="chip ${sentenceLength() === id ? 'active' : ''}" data-jp-sentlen="${id}" data-sentence-length="${id}">${esc(label)}</button>`).join('')}</div>
-      </section>
-    </div>
-    ${authCardHtml()}
-  </section>` : ''}
+  ${notifyInAppHtml()}` : ''}
   ${show('lesson') ? `<div id="jpLessonRoot"></div>` : ''}
   ${show('hangul') ? `<h2 id="jp-sec-kana">${esc(ui.kanaTitle)}</h2>
   <section class="card">
@@ -1856,10 +1841,11 @@ function viewJapanesePreview(section = 'home'){
   </div>`;
 
   // ---- shared bindings ----
-  bindAuthCards();
+  bindNotifyCard();
   $$('[data-jp-lang]').forEach(btn => btn.addEventListener('click', () => {
     jpPreviewLang = btn.dataset.jpLang;
     try{ localStorage.setItem(HL_PREVIEW_JAPANESE_LANG_KEY, jpPreviewLang); }catch{}
+    updateSettingsGearLabel();
     viewJapanesePreview(jpSection);
     mountCompanionsIn($('#app'));
   }));
@@ -1867,16 +1853,6 @@ function viewJapanesePreview(section = 'home'){
     speak(btn.dataset.jpSpeak, Number(btn.dataset.jpRate || 0.92), state.ttsVoice, 'ja')));
   $$('[data-jp-goto]').forEach(btn => btn.addEventListener('click', () =>
     document.getElementById(btn.dataset.jpGoto)?.scrollIntoView({behavior:'smooth', block:'start'})));
-  $$('[data-jp-voice]').forEach(btn => btn.addEventListener('click', () => {
-    state.ttsVoice = btn.dataset.jpVoice; save();
-    $$('[data-jp-voice]').forEach(b => b.classList.toggle('active', b.dataset.jpVoice === state.ttsVoice));
-    speak('こんにちは。今日も一緒に日本語を勉強しましょう。', 0.92, state.ttsVoice, 'ja');
-  }));
-  $$('[data-jp-sentlen]').forEach(btn => btn.addEventListener('click', () => {
-    if(state.sentenceLength === btn.dataset.jpSentlen) return;
-    state.sentenceLength = btn.dataset.jpSentlen; save();
-    viewJapanesePreview(jpSection); mountCompanionsIn($('#app'));
-  }));
 
   // ---- lesson: same shape as the Korean lesson ----
   if($('#jpLessonRoot')) mountJapaneseLesson($('#jpLessonRoot'));
@@ -2130,14 +2106,21 @@ ${msg}。
     chat.appendChild(d);
     d.scrollIntoView?.({block:'nearest', behavior:'smooth'});
   };
+  const jpPresetId = state.oshi?.presetId || '';
+  const jpMemberLine = jpPresetId && typeof OSHI_JP_TALK_LINE !== 'undefined'
+    ? OSHI_JP_TALK_LINE[jpPresetId] : '';
+  const jpFlavorJa = jpPresetId && typeof OSHI_CHAT_FLAVOR !== 'undefined'
+    ? (OSHI_CHAT_FLAVOR[jpPresetId]?.[1] || '') : '';
+  const jpPronoun = jpPresetId && typeof oshiPronoun === 'function'
+    ? oshiPronoun(jpPresetId) : '私';
   const script = [
-    'こんにちは！今日は一緒に日本語を勉強しよう。',
+    jpMemberLine || 'こんにちは！今日は一緒に日本語を勉強しよう。',
+    jpFlavorJa ? jpFlavorJa.split('。')[0] + '。' : '最近覚えた日本語、教えてくれる？',
     '最近覚えた日本語、教えてくれる？',
-    '歌の歌詞で好きな言葉はある？',
     '少しずつで大丈夫だよ。声に出して読むと覚えやすいよ。',
     'いつか日本語で長く話そうね。楽しみにしてる。',
     '今日も来てくれてありがとう。また明日も一緒に頑張ろう。'
-  ].slice(0, info.maxTurns);
+  ].filter((v, i, a) => a.indexOf(v) === i).slice(0, info.maxTurns);
   let scriptIdx = 0, freeUsed = 0;
   const updateFreeLeft = () => {
     if(!$('#jpFreeLeft')) return;
@@ -2147,7 +2130,12 @@ ${msg}。
   };
   const replyFor = text => {
     const t = String(text || '');
-    if(/だいすき|大好き|すき/.test(t)) return 'えっ…ありがとう。照れるけど、すごく嬉しい。俺も応援してるよ。';
+    const kwHit = jpPresetId && typeof OSHI_KEYWORDS !== 'undefined'
+      ? (OSHI_KEYWORDS.members[jpPresetId] || []).find(k =>
+          (k.keys || []).some(key => key && t.toLowerCase().includes(String(key).toLowerCase())))
+      : null;
+    if(kwHit) return kwHit.ja;
+    if(/だいすき|大好き|すき/.test(t)) return `えっ…ありがとう。照れるけど、すごく嬉しい。${jpPronoun}も応援してるよ。`;
     if(/ありがとう/.test(t)) return 'どういたしまして。また一緒に勉強しようね。';
     if(/こんにちは|おはよう|こんばんは/.test(t)) return 'こんにちは！今日も日本語、頑張ろうね。';
     if(/勉強/.test(t)) return 'すごいね。少しずつで大丈夫だよ。声に出して読んでみて。';
@@ -2394,6 +2382,18 @@ function buildLevelTalkSpecialTurns(level){
     oshi: toned(turn.oshi, level + i, i === 0 ? 'greeting' : 'chat'),
     options: turn.options.map(o => ({...o, reply: toned(o.reply, level + i + 2, 'chat')}))
   }));
+  // The member's own question turn, so the special talk is not the
+  // same script for everyone either.
+  const memberTurn = presetId && typeof OSHI_MOCK_TURNS !== 'undefined'
+    ? OSHI_MOCK_TURNS[presetId]?.[milestone % 2] : null;
+  if(memberTurn){
+    turns.splice(1, 0, {
+      oshi: toned(memberTurn.q, level + 3, 'chat'),
+      options: memberTurn.options.map(o => ({
+        ko: o[0], ja: o[1], reply: toned([o[2], o[3]], level + 4, 'chat')
+      }))
+    });
+  }
   // Member's own aside, inserted before the closing turn -- but only
   // on some milestones (Lv.5 / 15 / 25...), not every special talk,
   // and rotated by level through the member's own anecdote pool so
@@ -2842,6 +2842,142 @@ function bindSentenceLengthCard(onChange){
   }));
 }
 
+
+// ---- Settings (gear button next to the language switch) ----
+// Account, reading voice, sentence length, pronunciation accuracy and
+// notifications live behind the gear in the top-right, so the home
+// screens stay tidy. The same panel works in Korean mode (body text
+// Japanese / English / Chinese) and Japanese mode (Korean / English /
+// Chinese). Nothing is removed: every card that used to sit on the
+// home screen is here, plus the in-app oshi message stays on home.
+const SETTINGS_UI = {
+  ja: {label:'設定', title:'設定とアカウント', close:'閉じる',
+    lead:'アカウント・読み上げの声・文章の長さ・聞き取り精度・通知を、ここでまとめて変更できます。',
+    asr:'聞き取り精度', asrLead:'発音チェックの聞き取りモデルを選べます。録音は端末の外に出ません。',
+    asrAuto:'自動（おすすめ・端末に合わせて切り替え）', asrBase:'高精度（初回約80MB・少し遅い）', asrTiny:'軽量（初回約43MB・速い）', asrChanged:'聞き取り精度を変更しました'},
+  en: {label:'Settings', title:'Settings & account', close:'Close',
+    lead:'Change your account, reading voice, sentence length, listening accuracy and notifications all in one place.',
+    asr:'Listening accuracy', asrLead:'Choose the model that transcribes your pronunciation checks. Recordings never leave your device.',
+    asrAuto:'Auto (recommended, adapts to your device)', asrBase:'High accuracy (about 80MB first time, a bit slower)', asrTiny:'Lightweight (about 43MB first time, faster)', asrChanged:'Listening accuracy changed'},
+  zh: {label:'设置', title:'设置与账号', close:'关闭',
+    lead:'账号、朗读声音、句子长度、识别精度和通知都可以在这里统一更改。',
+    asr:'识别精度', asrLead:'可以选择发音检查的识别模型。录音不会离开你的设备。',
+    asrAuto:'自动（推荐，根据设备切换）', asrBase:'高精度（首次约80MB，稍慢）', asrTiny:'轻量（首次约43MB，更快）', asrChanged:'已更改识别精度'},
+  ko: {label:'설정', title:'설정과 계정', close:'닫기',
+    lead:'계정·읽어주는 목소리·문장 길이·듣기 정확도·알림을 여기서 한 번에 바꿀 수 있어요.',
+    asr:'듣기 정확도', asrLead:'발음 체크 듣기 모델을 고를 수 있어요. 녹음은 기기 밖으로 나가지 않아요.',
+    asrAuto:'자동 (추천, 기기에 맞춰 전환)', asrBase:'고정확도 (처음 약 80MB, 조금 느림)', asrTiny:'경량 (처음 약 43MB, 빠름)', asrChanged:'듣기 정확도를 바꿨어요'}
+};
+function settingsLang(){
+  if(typeof jpPreviewActive !== 'undefined' && jpPreviewActive) return jpPreviewLang;
+  const lang = window.__HL_LANG || window.HL_LANG || 'ja';
+  return SETTINGS_UI[lang] ? lang : 'ja';
+}
+function settingsUi(){ return SETTINGS_UI[settingsLang()]; }
+function updateSettingsGearLabel(){
+  const btn = document.getElementById('settingsGearBtn');
+  if(!btn) return;
+  const label = settingsUi().label;
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('title', label);
+}
+function settingsVoiceLengthHtml(){
+  if(typeof jpPreviewActive !== 'undefined' && jpPreviewActive){
+    const ui = JP_PREVIEW_UI[jpPreviewLang];
+    return `<div class="grid2 home-pair" data-no-i18n>
+      <section class="card voice-card">
+        <h3>${esc(ui.voice)}</h3>
+        <p class="muted small">${esc(ui.voiceLead)}</p>
+        <div class="chips tts-voice-select">${[['default',ui.defaultVoice],['male1',ui.male1],['male2',ui.male2],['female1',ui.female1],['female2',ui.female2]].map(([id,label]) =>
+          `<button type="button" class="chip ${state.ttsVoice === id ? 'active' : ''}" data-settings-jp-voice="${id}" data-tts-voice="${id}">${esc(label)}</button>`).join('')}</div>
+      </section>
+      <section class="card sentence-length-card">
+        <h3>${esc(ui.sentLen)}</h3>
+        <p class="muted small">${esc(ui.sentLenLead)}</p>
+        <div class="chips sentence-length-select">${[['short',ui.short],['long',ui.long]].map(([id,label]) =>
+          `<button type="button" class="chip ${sentenceLength() === id ? 'active' : ''}" data-settings-jp-sentlen="${id}" data-sentence-length="${id}">${esc(label)}</button>`).join('')}</div>
+      </section>
+    </div>`;
+  }
+  return `<div class="grid2 home-pair">${ttsVoiceCardHtml()}${sentenceLengthCardHtml()}</div>`;
+}
+function settingsAsrHtml(){
+  const ui = settingsUi();
+  const mode = state.asrModel || 'auto';
+  return `<section class="card settings-asr-card" data-no-i18n>
+    <h3>${esc(ui.asr)}</h3>
+    <p class="muted small">${esc(ui.asrLead)}</p>
+    <label class="field" style="margin-bottom:4px">${esc(ui.asr)}
+      <select class="asr-model-select">
+        <option value="auto" ${mode === 'auto' ? 'selected' : ''}>${esc(ui.asrAuto)}</option>
+        <option value="base" ${mode === 'base' ? 'selected' : ''}>${esc(ui.asrBase)}</option>
+        <option value="tiny" ${mode === 'tiny' ? 'selected' : ''}>${esc(ui.asrTiny)}</option>
+      </select></label>
+  </section>`;
+}
+let settingsReturnFocus = null;
+function closeSettings(){
+  document.querySelector('.settings-overlay')?.remove();
+  document.body.classList.remove('settings-open');
+  document.removeEventListener('keydown', settingsKeydown);
+  if(settingsReturnFocus && settingsReturnFocus.isConnected) settingsReturnFocus.focus();
+  settingsReturnFocus = null;
+}
+function settingsKeydown(e){ if(e.key === 'Escape') closeSettings(); }
+function openSettings(){
+  closeSettings();
+  const ui = settingsUi();
+  settingsReturnFocus = document.getElementById('settingsGearBtn');
+  const overlay = document.createElement('div');
+  overlay.className = 'settings-overlay';
+  overlay.innerHTML = `<div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head" data-no-i18n>
+      <div>
+        <div class="eyebrow">Settings</div>
+        <h2 id="settingsTitle">${esc(ui.title)}</h2>
+        <p class="muted small" style="margin:4px 0 0">${esc(ui.lead)}</p>
+      </div>
+      <button type="button" class="settings-close" id="settingsCloseBtn" aria-label="${esc(ui.close)}" title="${esc(ui.close)}">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="settings-body">
+      ${authCardHtml()}
+      ${settingsVoiceLengthHtml()}
+      ${settingsAsrHtml()}
+      ${notifyCardHtml()}
+    </div>
+  </div>`;
+  document.body.appendChild(overlay);
+  document.body.classList.add('settings-open');
+  overlay.addEventListener('click', e => { if(e.target === overlay) closeSettings(); });
+  overlay.querySelector('#settingsCloseBtn')?.addEventListener('click', closeSettings);
+  document.addEventListener('keydown', settingsKeydown);
+  bindAuthCards();
+  bindNotifyCard();
+  if(typeof bindAsrSettings === 'function') bindAsrSettings(overlay);
+  if(typeof jpPreviewActive !== 'undefined' && jpPreviewActive){
+    overlay.querySelectorAll('[data-settings-jp-voice]').forEach(btn => btn.addEventListener('click', () => {
+      state.ttsVoice = btn.dataset.settingsJpVoice; save();
+      overlay.querySelectorAll('[data-settings-jp-voice]').forEach(b =>
+        b.classList.toggle('active', b.dataset.settingsJpVoice === state.ttsVoice));
+      speak('こんにちは。今日も一緒に日本語を勉強しましょう。', 0.92, state.ttsVoice, 'ja');
+    }));
+    overlay.querySelectorAll('[data-settings-jp-sentlen]').forEach(btn => btn.addEventListener('click', () => {
+      if(state.sentenceLength === btn.dataset.settingsJpSentlen) return;
+      state.sentenceLength = btn.dataset.settingsJpSentlen; save();
+      overlay.querySelectorAll('[data-settings-jp-sentlen]').forEach(b =>
+        b.classList.toggle('active', b.dataset.settingsJpSentlen === state.sentenceLength));
+    }));
+  }else{
+    bindTtsVoiceCard();
+    bindSentenceLengthCard();
+  }
+  overlay.querySelector('#settingsCloseBtn')?.focus();
+}
+document.getElementById('settingsGearBtn')?.addEventListener('click', openSettings);
+updateSettingsGearLabel();
+
 let currentView = 'home';
 function nav(view){
   // Japanese-learning mode: the top tabs stay usable and each tab
@@ -2898,6 +3034,7 @@ $('#globalSearch').addEventListener('keydown', e => { if(e.key === 'Enter') nav(
   btn.addEventListener('click', () => {
     jpPreviewActive = !jpPreviewActive;
     paintToggle();
+    updateSettingsGearLabel();
     updateJapaneseTabLabels();
     nav(currentView === 'japanese' ? 'home' : currentView);
   });
@@ -2934,59 +3071,125 @@ function notifyMessagePool(){
   );
   return [...new Set(pool.filter(Boolean))].slice(0, 24);
 }
-function notifyCardHtml(){
+const NOTIFY_UI = {
+  ja: {title:name => `${name}から通知を受け取る`,
+    lead:'登録した推しの写真と名前で、学習リマインドが届きます。通知文は推しらしい口調で、毎日少しずつ変わります。※ファンメイドの練習用メッセージです。',
+    enabled:'通知', time:'時間帯', freq:'頻度',
+    morning:'朝（6〜11時ごろ）', noon:'昼（11〜16時ごろ）', night:'夜（16〜24時ごろ）',
+    daily:'毎日', weekdays:'平日のみ', every3:'3日に1回',
+    save:'通知設定を保存', test:'テスト通知', saved:'通知設定を保存しました', off:'通知をOFFにしました。',
+    on:'通知をONにしました。推しから届くのを待っていてね。',
+    unsupported:'この環境ではプッシュ通知が使えません。サイトを開いたときのメッセージカードでお知らせします。iPhoneの方は上の手順でホーム画面に追加してください。',
+    denied:'通知が許可されませんでした。サイトを開いたときのメッセージカードでお知らせします。',
+    preparing:'プッシュ通知はまだ準備中です。サイトを開いたときのメッセージカードでお知らせします。',
+    failed:'プッシュ通知の登録に失敗しました。サイトを開いたときのメッセージカードでお知らせします。',
+    helpTitle:'iPhoneで通知を受け取るには（ホーム画面への追加が必要です）',
+    helpLead:'iPhoneでは、ブラウザで開いているだけだとプッシュ通知は届きません。ホーム画面に追加したアプリから開いたときだけ通知が使えます。',
+    helpSteps:['Safariでこのサイトを開く','下の共有ボタン（四角に上向き矢印）をタップ','「ホーム画面に追加」を選んで「追加」','ホーム画面のHANGUL LIFEアイコンから開き、ここで通知をONにする'],
+    helpNote:'ホーム画面に追加しなくても、通知をONにしておくと、サイトを開いたときに推しからのメッセージカードが表示されます。'},
+  en: {title:name => `Get notifications from ${name}`,
+    lead:'Study reminders arrive with your registered bias’s photo and name, in a tone like theirs, changing a little every day. * Fan-made practice messages.',
+    enabled:'Notifications', time:'Time of day', freq:'Frequency',
+    morning:'Morning (around 6–11 AM)', noon:'Midday (around 11 AM–4 PM)', night:'Evening (around 4 PM–midnight)',
+    daily:'Every day', weekdays:'Weekdays only', every3:'Every 3 days',
+    save:'Save notification settings', test:'Send test notification', saved:'Notification settings saved', off:'Notifications turned off.',
+    on:'Notifications are on. Wait for one from your bias.',
+    unsupported:'Push notifications are not available in this environment. We will let you know with a message card when you open the site. On iPhone, please add the site to your Home Screen using the steps below.',
+    denied:'Notifications were not allowed. We will let you know with a message card when you open the site.',
+    preparing:'Push notifications are still being prepared. We will let you know with a message card when you open the site.',
+    failed:'Registering for push notifications failed. We will let you know with a message card when you open the site.',
+    helpTitle:'Getting notifications on iPhone (add to Home Screen first)',
+    helpLead:'On iPhone, push notifications do not arrive while you only open the site in the browser. They work only from the app added to your Home Screen.',
+    helpSteps:['Open this site in Safari','Tap the Share button (square with an up arrow)','Choose “Add to Home Screen”, then “Add”','Open HANGUL LIFE from your Home Screen and turn notifications on here'],
+    helpNote:'Even without adding it to your Home Screen, turning notifications on shows a message card from your bias when you open the site.'},
+  zh: {title:name => `接收来自${name}的通知`,
+    lead:'学习提醒会带着你登记的推的照片和名字送达，语气像推本人，每天都会有一点变化。※粉丝自制的练习消息。',
+    enabled:'通知', time:'时间段', freq:'频率',
+    morning:'早上（6～11点左右）', noon:'中午（11～16点左右）', night:'晚上（16～24点左右）',
+    daily:'每天', weekdays:'仅工作日', every3:'每3天一次',
+    save:'保存通知设置', test:'发送测试通知', saved:'已保存通知设置', off:'已关闭通知。',
+    on:'已开启通知，等待推的消息吧。',
+    unsupported:'此环境无法使用推送通知。打开网站时我们会用消息卡片通知你。iPhone用户请按下面的步骤添加到主屏幕。',
+    denied:'通知未被允许。打开网站时我们会用消息卡片通知你。',
+    preparing:'推送通知还在准备中。打开网站时我们会用消息卡片通知你。',
+    failed:'推送通知注册失败。打开网站时我们会用消息卡片通知你。',
+    helpTitle:'在iPhone上接收通知（需要添加到主屏幕）',
+    helpLead:'在iPhone上，只在浏览器里打开网站时推送通知不会送达。只有从添加到主屏幕的应用打开时才能使用通知。',
+    helpSteps:['在Safari中打开这个网站','点击下方的分享按钮（方框加上箭头）','选择“添加到主屏幕”，再点“添加”','从主屏幕打开HANGUL LIFE，在这里开启通知'],
+    helpNote:'即使不添加到主屏幕，开启通知后，打开网站时也会显示推的消息卡片。'},
+  ko: {title:name => `${name}에게서 알림 받기`,
+    lead:'등록한 최애의 사진과 이름으로 학습 리마인드가 도착해요. 알림 문구는 최애다운 말투로 매일 조금씩 바뀌어요. ※팬메이드 연습용 메시지예요.',
+    enabled:'알림', time:'시간대', freq:'빈도',
+    morning:'아침 (6~11시쯤)', noon:'낮 (11~16시쯤)', night:'밤 (16~24시쯤)',
+    daily:'매일', weekdays:'평일만', every3:'3일에 한 번',
+    save:'알림 설정 저장', test:'테스트 알림', saved:'알림 설정을 저장했어요', off:'알림을 껐어요.',
+    on:'알림을 켰어요. 최애에게서 오는 걸 기다려 주세요.',
+    unsupported:'이 환경에서는 푸시 알림을 쓸 수 없어요. 사이트를 열었을 때 메시지 카드로 알려드릴게요. iPhone은 아래 순서로 홈 화면에 추가해 주세요.',
+    denied:'알림이 허용되지 않았어요. 사이트를 열었을 때 메시지 카드로 알려드릴게요.',
+    preparing:'푸시 알림은 아직 준비 중이에요. 사이트를 열었을 때 메시지 카드로 알려드릴게요.',
+    failed:'푸시 알림 등록에 실패했어요. 사이트를 열었을 때 메시지 카드로 알려드릴게요.',
+    helpTitle:'iPhone에서 알림 받기 (홈 화면에 추가 필요)',
+    helpLead:'iPhone에서는 브라우저로 열기만 하면 푸시 알림이 오지 않아요. 홈 화면에 추가한 앱에서 열었을 때만 알림을 쓸 수 있어요.',
+    helpSteps:['Safari에서 이 사이트 열기','아래 공유 버튼(네모에 위쪽 화살표) 누르기','“홈 화면에 추가”를 고르고 “추가” 누르기','홈 화면의 HANGUL LIFE 아이콘으로 열고 여기서 알림 켜기'],
+    helpNote:'홈 화면에 추가하지 않아도 알림을 켜 두면 사이트를 열었을 때 최애의 메시지 카드가 표시돼요.'}
+};
+function notifyUi(){ return NOTIFY_UI[settingsLang()] || NOTIFY_UI.ja; }
+// The in-app oshi message stays on the home screens (it is a message,
+// not a setting); only the notification settings card moved behind
+// the gear.
+function notifyInAppHtml(){
   const n = state.notify;
+  if(!n.enabled || n.lastCardDay === todayKey()) return '';
   const visual = resolveOshiVisual(state.oshi);
   const icon = visual.image || '/oshi/mini-mascot.png';
   const name = state.oshi?.name || 'ハングルうさぎ';
-  const today = todayKey();
-  const showInApp = n.enabled && n.lastCardDay !== today;
   const pool = notifyMessagePool();
-  const msg = pool[Math.floor(Date.parse(today) / 86400000) % pool.length];
-  return `
-  ${showInApp ? `<section class="notify-inapp" id="notifyInApp" role="status">
+  const msg = pool[Math.floor(Date.parse(todayKey()) / 86400000) % pool.length];
+  return `<section class="notify-inapp" id="notifyInApp" role="status">
     <img src="${esc(icon)}" alt="" class="notify-inapp-icon">
     <div class="notify-inapp-body"><strong>${esc(name)}からメッセージ</strong><span>${esc(msg)}</span></div>
     <button class="board-intro-close" id="notifyInAppClose" aria-label="閉じる">×</button>
-  </section>` : ''}
-  <section class="card notify-card" id="notifyCard">
+  </section>`;
+}
+function notifyCardHtml(){
+  const n = state.notify;
+  const ui = notifyUi();
+  const name = state.oshi?.name || 'ハングルうさぎ';
+  return `<section class="card notify-card" id="notifyCard" data-no-i18n>
     <div class="eyebrow">Notification ・ 알림</div>
-    <h2 style="margin:4px 0">${esc(name)}から通知を受け取る</h2>
-    <p class="muted" style="margin:0">登録した推しの写真と名前で、学習リマインドが届きます。通知文は推しらしい口調で、毎日少しずつ変わります。※ファンメイドの練習用メッセージです。</p>
+    <h2 style="margin:4px 0">${esc(ui.title(name))}</h2>
+    <p class="muted" style="margin:0">${esc(ui.lead)}</p>
     <div class="grid" style="margin-top:14px">
-      <label class="field">通知
+      <label class="field">${esc(ui.enabled)}
         <select id="notifyEnabled">
           <option value="off" ${!n.enabled ? 'selected' : ''}>OFF</option>
           <option value="on" ${n.enabled ? 'selected' : ''}>ON</option>
         </select></label>
-      <label class="field">時間帯
+      <label class="field">${esc(ui.time)}
         <select id="notifyTime">
-          <option value="morning" ${n.time === 'morning' ? 'selected' : ''}>朝（6〜11時ごろ）</option>
-          <option value="noon" ${n.time === 'noon' ? 'selected' : ''}>昼（11〜16時ごろ）</option>
-          <option value="night" ${n.time === 'night' ? 'selected' : ''}>夜（16〜24時ごろ）</option>
+          <option value="morning" ${n.time === 'morning' ? 'selected' : ''}>${esc(ui.morning)}</option>
+          <option value="noon" ${n.time === 'noon' ? 'selected' : ''}>${esc(ui.noon)}</option>
+          <option value="night" ${n.time === 'night' ? 'selected' : ''}>${esc(ui.night)}</option>
         </select></label>
-      <label class="field">頻度
+      <label class="field">${esc(ui.freq)}
         <select id="notifyFreq">
-          <option value="daily" ${n.freq === 'daily' ? 'selected' : ''}>毎日</option>
-          <option value="weekdays" ${n.freq === 'weekdays' ? 'selected' : ''}>平日のみ</option>
-          <option value="every3" ${n.freq === 'every3' ? 'selected' : ''}>3日に1回</option>
+          <option value="daily" ${n.freq === 'daily' ? 'selected' : ''}>${esc(ui.daily)}</option>
+          <option value="weekdays" ${n.freq === 'weekdays' ? 'selected' : ''}>${esc(ui.weekdays)}</option>
+          <option value="every3" ${n.freq === 'every3' ? 'selected' : ''}>${esc(ui.every3)}</option>
         </select></label>
     </div>
     <div class="row" style="margin-top:12px">
-      <button class="btn pink" id="notifySave">通知設定を保存</button>
-      <button class="btn secondary" id="notifyTest">テスト通知</button>
+      <button class="btn pink" id="notifySave">${esc(ui.save)}</button>
+      <button class="btn secondary" id="notifyTest">${esc(ui.test)}</button>
     </div>
     <p class="muted small" id="notifyStatus" style="margin:10px 0 0"></p>
     <details class="notify-help">
-      <summary>iPhoneで通知を受け取るには（ホーム画面への追加が必要です）</summary>
-      <p class="muted small">iPhoneでは、ブラウザで開いているだけだとプッシュ通知は届きません。ホーム画面に追加したアプリから開いたときだけ通知が使えます。</p>
+      <summary>${esc(ui.helpTitle)}</summary>
+      <p class="muted small">${esc(ui.helpLead)}</p>
       <ol class="muted small">
-        <li>Safariでこのサイトを開く</li>
-        <li>下の共有ボタン（四角に上向き矢印）をタップ</li>
-        <li>「ホーム画面に追加」を選んで「追加」</li>
-        <li>ホーム画面のHANGUL LIFEアイコンから開き、ここで通知をONにする</li>
+        ${ui.helpSteps.map(step => `<li>${esc(step)}</li>`).join('')}
       </ol>
-      <p class="muted small">ホーム画面に追加しなくても、通知をONにしておくと、サイトを開いたときに推しからのメッセージカードが表示されます。</p>
+      <p class="muted small">${esc(ui.helpNote)}</p>
     </details>
   </section>`;
 }
@@ -3000,17 +3203,17 @@ async function subscribePush(){
   const status = $('#notifyStatus');
   const say = t => { if(status) status.textContent = t; };
   if(!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)){
-    say('この環境ではプッシュ通知が使えません。サイトを開いたときのメッセージカードでお知らせします。iPhoneの方は上の手順でホーム画面に追加してください。');
+    say(notifyUi().unsupported);
     return false;
   }
   const permission = await Notification.requestPermission();
   if(permission !== 'granted'){
-    say('通知が許可されませんでした。サイトを開いたときのメッセージカードでお知らせします。');
+    say(notifyUi().denied);
     return false;
   }
   const config = await fetch('/api/push/config').then(r => r.json()).catch(() => null);
   if(!config?.enabled || !config.publicKey){
-    say('プッシュ通知はまだ準備中です。サイトを開いたときのメッセージカードでお知らせします。');
+    say(notifyUi().preparing);
     return false;
   }
   const registration = await navigator.serviceWorker.register('/sw.js');
@@ -3035,7 +3238,7 @@ async function subscribePush(){
     })
   });
   if(!r.ok) throw new Error('subscribe_failed');
-  say('通知をONにしました。推しから届くのを待っていてね。');
+  say(notifyUi().on);
   return true;
 }
 async function unsubscribePush(){
@@ -3063,12 +3266,12 @@ function bindNotifyCard(){
     const status = $('#notifyStatus');
     if(state.notify.enabled){
       try{ await subscribePush(); }
-      catch{ if(status) status.textContent = 'プッシュ通知の登録に失敗しました。サイトを開いたときのメッセージカードでお知らせします。'; }
+      catch{ if(status) status.textContent = notifyUi().failed; }
     } else {
       await unsubscribePush();
-      if(status) status.textContent = '通知をOFFにしました。';
+      if(status) status.textContent = notifyUi().off;
     }
-    toast('通知設定を保存しました');
+    toast(notifyUi().saved);
   });
   $('#notifyTest')?.addEventListener('click', async () => {
     const name = state.oshi?.name || 'ハングルうさぎ';
@@ -3134,6 +3337,7 @@ function viewHome(){
       <button type="button" class="btn secondary" id="homeJpModeBtn">日本語モードを開く</button></p>
   </section>
 
+  ${notifyInAppHtml()}
   <section class="home-section" aria-label="今日の学習">
     <div class="home-section-head"><h2>今日の学習</h2></div>
     ${previewLevelTalkCardHtml('home')}
@@ -3213,15 +3417,7 @@ function viewHome(){
     </details>
   </section>
 
-  <section class="home-section" aria-label="設定とアカウント">
-    <div class="home-section-head"><h2>設定とアカウント</h2></div>
-    ${authCardHtml()}
-    <div class="grid2 home-pair">
-      ${ttsVoiceCardHtml()}
-      ${sentenceLengthCardHtml()}
-    </div>
-    ${notifyCardHtml()}
-  </section>`;
+`;
   $('#homeJpModeBtn')?.addEventListener('click', () => {
     if(typeof jpPreviewActive !== 'undefined' && !jpPreviewActive){
       document.querySelector('#jpModeToggle')?.click();
@@ -3248,9 +3444,6 @@ function viewHome(){
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   }), 2500);
   bindNotifyCard();
-  bindAuthCards();
-  bindTtsVoiceCard();
-  bindSentenceLengthCard();
   bindLevelTalkPreview();
   loadHomeNews();
   loadHomeRanking();
@@ -3865,10 +4058,21 @@ function encodeWav16k(samples){
 }
 async function blobToSamples16k(blob){
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if(!AudioCtx) throw new Error('no_audio_context');
-  const ctx = new AudioCtx();
+  const OfflineCtx0 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if(!AudioCtx && !OfflineCtx0) throw new Error('no_audio_context');
+  const ctx = AudioCtx ? new AudioCtx() : new OfflineCtx0(1, 1, 16000);
   try{
-    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    await ctx.resume?.().catch(()=>{});
+    let decoded;
+    try{
+      decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    }catch(firstErr){
+      // Some iOS/Android builds reject the recorder's container in a
+      // realtime context but accept it in an offline one (and the
+      // reverse). A fresh arrayBuffer is needed: decode detaches it.
+      if(!OfflineCtx0) throw firstErr;
+      decoded = await new OfflineCtx0(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+    }
     const frames = Math.max(1, Math.min(Math.ceil(decoded.duration * 16000), 16000 * 30));
     const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if(!OfflineCtx) throw new Error('no_offline_audio_context');
@@ -3891,6 +4095,27 @@ async function blobToWav16k(blob){
 // which case it falls back to tiny and remembers that. Server-side
 // transcription stays an explicit final fallback only.
 const WHISPER_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+const WHISPER_CDN_FALLBACK = 'https://unpkg.com/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+async function importTransformers(){
+  // A single CDN hiccup used to fail every pronunciation check on
+  // that device. Retry once, then try the mirror CDN.
+  let lastErr;
+  for(const url of [WHISPER_CDN, WHISPER_CDN + '?retry=1', WHISPER_CDN_FALLBACK]){
+    try{ return await import(url); }catch(err){ lastErr = err; }
+  }
+  throw lastErr || new Error('transformers_import_failed');
+}
+function asrErrorInfo(err){
+  const raw = String(err?.message || err || '');
+  if(raw === 'busy') return {kind:'busy', message:'ほかの発音採点が終わるのを待ってから、もう一度試してください。'};
+  if(/memory|allocation|out of bounds|wasm|onnx|session|abort/i.test(raw))
+    return {kind:'memory', message:'この端末ではAIモデルが重くて聞き取れませんでした。軽量モデルで再採点するか、ブラウザ音声認識で読み直してください。'};
+  if(/fetch|network|load|download|404|403|429|5\d\d|import/i.test(raw))
+    return {kind:'network', message:'AIモデルのダウンロードに失敗しました。通信環境を確認して、もう一度試してください（Wi-Fi推奨）。'};
+  if(/decode|audio|no_audio|no_offline/i.test(raw))
+    return {kind:'decode', message:'録音データを読み取れませんでした。もう一度録音してください。'};
+  return {kind:'unknown', message:'端末内AI採点でエラーが起きました。軽量モデルで再採点するか、ブラウザ音声認識で読み直してください。'};
+}
 const ASR_MODELS = {
   base: {id:'Xenova/whisper-base', label:'高精度', mb:80, beams:3},
   tiny: {id:'Xenova/whisper-tiny', label:'軽量', mb:43, beams:3},
@@ -3922,7 +4147,7 @@ function loadLocalTranscriber(onProgress, modelKey){
   localTranscriberPromise = (async () => {
     // Free the other model's memory before loading this one.
     if(previous){ try{ const old = await previous; await old?.dispose?.(); }catch{} }
-    const { pipeline, env } = await import(WHISPER_CDN);
+    const { pipeline, env } = await importTransformers();
     env.allowLocalModels = false;
     // Single-threaded WASM avoids SharedArrayBuffer/COOP-COEP requirements
     // and keeps memory use predictable on mobile Safari/Chrome.
@@ -3994,12 +4219,12 @@ async function transcribeWithModel(samples, onProgress, modelKey, target, lang =
     language: lang === 'ja' ? 'japanese' : 'korean',
     task: 'transcribe',
     do_sample: false,
-    num_beams: variant.beams || ASR_MODELS[modelKey].beams,
+    num_beams: variant.simple ? 1 : (variant.beams || ASR_MODELS[modelKey].beams),
     // Heavy repetition penalties distort longer sentences, where
     // endings and particles legitimately repeat. Intermediate
     // sentences (~20 syllables) were still getting the heavy setting.
-    repetition_penalty: targetLen > 18 ? 1.05 : 1.15,
-    ...(targetLen > 18 ? {} : {no_repeat_ngram_size: 3}),
+    repetition_penalty: variant.simple ? 1.0 : (targetLen > 18 ? 1.05 : 1.15),
+    ...(variant.simple || targetLen > 18 ? {} : {no_repeat_ngram_size: 3}),
     max_new_tokens: Math.max(32, Math.min(128, targetLen * 3 + 24)),
   };
   if(init) options.decoder_input_ids = init;
@@ -4025,29 +4250,49 @@ async function transcribeWithModel(samples, onProgress, modelKey, target, lang =
   }
   return {text, modelKey, elapsedMs};
 }
+async function resetLocalTranscriber(){
+  const prev = localTranscriberPromise;
+  localTranscriberPromise = null;
+  localTranscriberKey = '';
+  localTranscriberReady = false;
+  if(prev){ try{ const old = await prev; await old?.dispose?.(); }catch{} }
+}
 async function transcribeOnDevice(samples, onProgress, target, lang = 'ko', variant = {}){
   if(localTranscribeBusy) throw new Error('busy');
   localTranscribeBusy = true;
   try{
     const modelKey = resolveAsrModelKey();
-    try{
-      const result = await transcribeWithModel(samples, onProgress, modelKey, target, lang, variant);
-      // Base took very long on this device: use tiny from next time
-      // (only in auto mode; an explicit choice is respected).
-      if(modelKey === 'base' && state.asrModel === 'auto' && result.elapsedMs > 75000){
-        try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
+    // Fallback chain so one failure never ends the check:
+    // chosen model -> tiny -> tiny with the simplest decoding
+    // (after freeing the WASM session, which also clears a
+    // half-downloaded / corrupted model state).
+    const attempts = modelKey === 'base'
+      ? [{key:'base', variant}, {key:'tiny', variant}, {key:'tiny', variant:{...variant, noPrompt:true, simple:true}, reset:true}]
+      : [{key:'tiny', variant}, {key:'tiny', variant:{...variant, noPrompt:true, simple:true}, reset:true}];
+    let lastErr;
+    for(let i = 0; i < attempts.length; i++){
+      const attempt = attempts[i];
+      try{
+        if(attempt.reset) await resetLocalTranscriber();
+        if(i > 0){
+          if(state.asrModel === 'auto'){
+            try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
+          }
+          onProgress?.({percent: null, status: 'fallback', modelKey: 'tiny'});
+        }
+        const result = await transcribeWithModel(samples, onProgress, attempt.key, target, lang, attempt.variant);
+        if(attempt.key === 'base' && state.asrModel === 'auto' && result.elapsedMs > 75000){
+          try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
+        }
+        return result;
+      }catch(err){
+        lastErr = err;
+        // A failed session can poison later attempts on mobile
+        // Safari; drop it before trying the next route.
+        await resetLocalTranscriber();
       }
-      return result;
-    }catch(err){
-      if(modelKey !== 'base') throw err;
-      // Heavy model failed here (memory / download): fall back to the
-      // light model once, and remember it for auto mode.
-      if(state.asrModel === 'auto'){
-        try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
-      }
-      onProgress?.({percent: null, status: 'fallback', modelKey: 'tiny'});
-      return await transcribeWithModel(samples, onProgress, 'tiny', target, lang, variant);
     }
+    throw lastErr || new Error('asr_failed');
   } finally {
     localTranscribeBusy = false;
   }
@@ -4070,7 +4315,7 @@ function bindAsrSettings(area){
     save();
     document.querySelectorAll('.asr-model-select').forEach(x => { x.value = state.asrModel; });
     document.querySelectorAll('.asr-model-note').forEach(x => { x.textContent = asrModelNote() + '重い端末では自動で軽量モデルに切り替わります。'; });
-    toast('聞き取り精度を変更しました');
+    toast(settingsUi().asrChanged);
   }));
 }
 function viewSpeak(){
@@ -4092,7 +4337,7 @@ function viewSpeak(){
     </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h3>録音してAI採点（スマホでもPCでもOK）</h3>
-    <p class="muted small">録音ボタンを押して韓国語で読み、停止すると端末内のAIが聞き取って採点します。録音は端末の外に出ません。初回だけAIモデル（高精度は約80MB、軽量は約43MB）のダウンロードがあるのでWi-Fi推奨です。次回から速くなります。古い端末で重い場合は、下のブラウザ音声認識や、失敗時に出るサーバー採点（最終手段）も使えます。</p>
+    <p class="muted small">録音ボタンを押して韓国語で読み、停止すると端末内のAIが聞き取って採点します。録音は端末の外に出ません。初回だけAIモデル（高精度は約80MB、軽量は約43MB）のダウンロードがあるのでWi-Fi推奨です。次回から速くなります。古い端末で重い場合は、軽量モデルへの切り替えや下のブラウザ音声認識も使えます。</p>
     <div id="recordArea"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h3>ブラウザの音声認識でチェック</h3>
@@ -4243,55 +4488,63 @@ function mountAiPronunciation(area, opts = {}){
     }) + player;
     opts.onScore?.(score, text);
   };
-  const bindServerButton = (blob, player, meta) => {
-    result.querySelector('.ai-server-btn')?.addEventListener('click', () => serverScore(blob, player, meta));
+  // Error fallback that never sends the recording anywhere:
+  // re-score the same recording with the light model, or read the
+  // sentence again through the browser's speech recognition.
+  const fallbackButtonsHtml = () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    return `<p style="margin-top:10px" class="row">
+      <button type="button" class="btn secondary ai-tiny-btn">軽量モデルでこの録音を再採点</button>
+      ${Recognition ? '<button type="button" class="btn secondary ai-recog-btn">ブラウザ音声認識で読み直して採点</button>' : ''}
+    </p>`;
   };
-  // Final fallback only: send the recording to the server. Not used in the
-  // normal flow because server-side inference is unstable on the free tier.
-  const serverScore = async (blob, player, meta = {}) => {
-    result.innerHTML = `<div class="feedback ai-status">サーバー採点に送信しています…（録音は保存されず、採点後に破棄されます）</div>${player}`;
-    let wav;
-    try{
-      // Send the same trimmed, volume-normalized audio the device AI gets.
-      const samples = await blobToSamples16k(blob);
-      const normalized = prepareSamplesForAsr(samples);
-      wav = encodeWav16k(normalized.samples);
-      meta = {analysis: meta.analysis || normalized.analysis, gain: normalized.gain};
-    }catch{
-      result.innerHTML = `<div class="feedback bad">録音データを変換できませんでした。もう一度録音してください。</div>${player}`;
-      opts.onError?.();
-      return;
-    }
-    const startedAt = Date.now();
-    const tick = () => {
-      const el = result.querySelector('.ai-status'); if(!el) return;
-      el.textContent = `サーバーが聞き取って採点しています…（${Math.round((Date.now()-startedAt)/1000)}秒）`;
-    };
-    tick();
-    const ticker = setInterval(tick, 1000);
-    try{
-      const controller = new AbortController();
-      const abortTimer = setTimeout(()=>controller.abort(), 240000);
-      const res = await fetch('/api/transcribe' + (opts.lang === 'ja' ? '?lang=ja' : ''), {method:'POST', headers:{'Content-Type':'audio/wav'}, body:wav, signal:controller.signal});
-      clearTimeout(abortTimer);
-      const data = await res.json().catch(()=>({}));
-      clearInterval(ticker);
-      if(res.ok && (data.silent || !data.text)){
-        // Empty transcription: still show the comparison and retry tips.
-        showAiResult('', player, 'サーバーの聞き取り結果', meta);
-        return;
-      }
-      if(!res.ok || !data.text){
-        result.innerHTML = `<div class="feedback bad">${esc(data.message || 'サーバー採点に失敗しました。少し待ってからもう一度録音するか、ブラウザの音声認識を試してください。')}</div>${player}`;
+  const bindFallbackButtons = (blob, player, meta = {}) => {
+    result.querySelector('.ai-tiny-btn')?.addEventListener('click', () => {
+      state.asrModel = 'tiny';
+      try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
+      save();
+      document.querySelectorAll('.asr-model-select').forEach(x => { x.value = 'tiny'; });
+      aiScore(blob, {force: true, skipRetries: true});
+    });
+    result.querySelector('.ai-recog-btn')?.addEventListener('click', () => {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if(!Recognition) return;
+      const rec = new Recognition();
+      rec.lang = opts.lang === 'ja' ? 'ja-JP' : 'ko-KR';
+      rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 3;
+      result.innerHTML = `<div class="feedback">聞き取っています… もう一度読んでください。</div>${player}`;
+      let done = false;
+      const finish = () => { if(!done){ done = true; restorePlaybackAfterMicrophone(); } };
+      rec.onresult = e => {
+        finish();
+        let best = '', bestScore = -1;
+        for(let a = 0; a < e.results[0].length; a++){
+          const text = e.results[0][a].transcript.trim();
+          const sc = scoreSpeech(targetText(), text).score;
+          if(sc > bestScore){ bestScore = sc; best = text; }
+        }
+        showAiResult(best, player, 'ブラウザ音声認識の聞き取り結果', meta);
+      };
+      rec.onerror = e => {
+        finish();
+        const msgs = {
+          'not-allowed':'マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。',
+          'no-speech':'声が聞こえませんでした。マイクに近づいて、もう少し大きな声で読んでください。',
+          'network':'音声認識サービスに接続できませんでした。通信環境を確認してください。'
+        };
+        result.innerHTML = `<div class="feedback bad">${esc(msgs[e.error] || 'ブラウザ音声認識でエラーが起きました。録音してAI採点をもう一度試してください。')}${fallbackButtonsHtml()}</div>${player}`;
+        bindFallbackButtons(blob, player, meta);
         opts.onError?.();
-        return;
+      };
+      rec.onend = finish;
+      prepareForMicrophone();
+      try{ rec.start(); }catch{
+        finish();
+        result.innerHTML = `<div class="feedback bad">ブラウザ音声認識を開始できませんでした。録音してAI採点をもう一度試してください。${fallbackButtonsHtml()}</div>${player}`;
+        bindFallbackButtons(blob, player, meta);
+        opts.onError?.();
       }
-      showAiResult(data.text, player, 'サーバーの聞き取り結果', meta);
-    }catch{
-      clearInterval(ticker);
-      result.innerHTML = `<div class="feedback bad">サーバー採点に接続できませんでした。通信環境を確認して、もう一度録音してください。</div>${player}`;
-      opts.onError?.();
-    }
+    });
   };
   const aiScore = async (blob, scoreOpts = {}) => {
     const url = URL.createObjectURL(blob);
@@ -4299,8 +4552,9 @@ function mountAiPronunciation(area, opts = {}){
     result.innerHTML = `<div class="feedback ai-status">音声を準備しています…</div>${player}`;
     let samples;
     try{ samples = await blobToSamples16k(blob); }
-    catch{
-      result.innerHTML = `<div class="feedback bad">録音データを変換できませんでした。もう一度録音してください。</div>${player}`;
+    catch(err){
+      result.innerHTML = `<div class="feedback bad">${esc(asrErrorInfo(err).message)}${fallbackButtonsHtml()}</div>${player}`;
+      bindFallbackButtons(blob, player, {});
       opts.onError?.();
       return;
     }
@@ -4331,7 +4585,7 @@ function mountAiPronunciation(area, opts = {}){
     tick();
     const ticker = setInterval(tick, 1000);
     try{
-      let {text, modelKey: usedModel} = await transcribeOnDevice(normalized.samples, p => {
+      let {text, modelKey: usedModel, elapsedMs: firstElapsedMs} = await transcribeOnDevice(normalized.samples, p => {
         if(p.status === 'fallback'){
           phase = '高精度モデルが重かったので、軽量モデルで聞き取っています…';
         } else if(p.percent !== null && p.percent !== undefined){
@@ -4348,12 +4602,14 @@ function mountAiPronunciation(area, opts = {}){
       // voices fail the same way, so it now covers them too:
       //  1. enhanced audio (consonants lifted + compression) — the
       //     low-voice fix, since raising the tone should not be needed
-      //  2. no vocabulary prompt + wider beam, for longer sentences
+      //  2. no vocabulary prompt, for longer sentences. Retries are
+      //     skipped when the first pass was already slow: stacking
+      //     extra WASM passes is what made phones error out / reload.
       const targetUnits = (opts.lang === 'ja')
         ? [...targetText()].filter(ch => !/\s/.test(ch)).length
         : [...targetText()].filter(ch => ch >= '가' && ch <= '힣').length;
       const bestScore = () => text ? scoreSpeech(targetText(), text).score : 0;
-      if(targetUnits >= 8 && bestScore() < 70){
+      if(!scoreOpts.skipRetries && targetUnits >= 8 && bestScore() < 70 && (firstElapsedMs || 0) < 60000){
         phase = '聞き取りにくかったので、音を整えてもう一度聞き直しています…';
         tick();
         try{
@@ -4364,12 +4620,12 @@ function mountAiPronunciation(area, opts = {}){
           }
         }catch{ /* keep the first hearing */ }
       }
-      if(targetUnits >= 12 && bestScore() < 70){
+      if(!scoreOpts.skipRetries && targetUnits >= 12 && bestScore() < 70 && Date.now() - startedAt < 90000){
         phase = 'もう一度聞き直して確かめています…';
         tick();
         try{
           const enhanced = prepareSamplesForAsr(samples, {enhance: true});
-          const retry = await transcribeOnDevice(enhanced.samples, null, targetText(), opts.lang || 'ko', {noPrompt: true, beams: 5});
+          const retry = await transcribeOnDevice(enhanced.samples, null, targetText(), opts.lang || 'ko', {noPrompt: true, beams: 3});
           if(retry.text && scoreSpeech(targetText(), retry.text).score > bestScore()){
             text = retry.text; usedModel = retry.modelKey;
           }
@@ -4378,24 +4634,21 @@ function mountAiPronunciation(area, opts = {}){
       clearInterval(ticker);
       if(!text){
         // Empty transcription: show the diff view (all missing) plus
-        // concrete retry tips, and offer the server as a second opinion.
+        // a second-opinion route that stays on this device / browser.
         showAiResult('', player, `端末内AI（${ASR_MODELS[usedModel].label}モデル）の聞き取り結果`, meta);
         const fb = result.querySelector('.feedback');
         if(fb){
-          fb.insertAdjacentHTML('beforeend', '<p style="margin-top:10px"><button type="button" class="btn secondary ai-server-btn">サーバー採点でも試す（最終手段）</button></p>');
-          bindServerButton(blob, player, meta);
+          fb.insertAdjacentHTML('beforeend', fallbackButtonsHtml());
+          bindFallbackButtons(blob, player, meta);
         }
         return;
       }
       showAiResult(text, player, `端末内AI（${ASR_MODELS[usedModel].label}モデル）の聞き取り結果`, meta);
     }catch(err){
       clearInterval(ticker);
-      const busy = err?.message === 'busy';
-      result.innerHTML = `<div class="feedback bad">${busy
-        ? 'ほかの発音採点が終わるのを待ってから、もう一度録音してください。'
-        : '端末内AI採点に失敗しました。通信環境を確認してもう一度録音するか、ブラウザの音声認識を試してください。最終手段としてサーバー採点も選べます。'}
-      ${busy ? '' : '<p style="margin-top:10px"><button type="button" class="btn secondary ai-server-btn">サーバー採点で試す（最終手段）</button></p>'}</div>${player}`;
-      bindServerButton(blob, player, meta);
+      const info = asrErrorInfo(err);
+      result.innerHTML = `<div class="feedback bad">${esc(info.message)}${info.kind === 'busy' ? '' : fallbackButtonsHtml()}</div>${player}`;
+      if(info.kind !== 'busy') bindFallbackButtons(blob, player, meta);
       opts.onError?.();
     }
   };
@@ -4450,11 +4703,29 @@ function mountAiPronunciation(area, opts = {}){
       // they are tuned for calls and can eat a low or quiet voice
       // (raising the tone made scores jump). We clean up and level
       // the audio ourselves on-device instead.
-      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      let stream;
+      try{
+        stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      }catch(constraintErr){
+        // Some devices/browsers reject turning every processing
+        // feature off. Permission errors will not heal by retrying,
+        // but constraint/device errors often do with plain audio.
+        if(['NotAllowedError','SecurityError'].includes(constraintErr?.name)) throw constraintErr;
+        stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      }
       chunks = [];
       const mime = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(m=>MediaRecorder.isTypeSupported?.(m));
       recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
       recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
+      recorder.onerror = () => {
+        clearInterval(recordTimer);
+        stopMeter();
+        stream.getTracks().forEach(t=>t.stop());
+        restorePlaybackAfterMicrophone();
+        setButtons(false);
+        result.innerHTML = '<div class="feedback bad">録音中にエラーが起きました。もう一度録音してください。ほかのアプリがマイクを使っている場合は閉じてから試してください。</div>';
+        opts.onError?.();
+      };
       recorder.onstop = () => {
         clearInterval(recordTimer);
         stopMeter();
@@ -4484,10 +4755,18 @@ function mountAiPronunciation(area, opts = {}){
         if(secEl) secEl.textContent = String(Math.min(recordLimitSec, Math.round((Date.now()-recordStartedAt)/1000)));
         if(Date.now()-recordStartedAt >= recordLimitSec * 1000 && recorder?.state === 'recording') recorder.stop();
       }, 500);
-    }catch{
+    }catch(err){
       stopMeter();
       restorePlaybackAfterMicrophone();
-      result.innerHTML = '<div class="feedback bad">マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。</div>';
+      setButtons(false);
+      const msgs = {
+        NotAllowedError:'マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。',
+        SecurityError:'このページではマイクを使えません。SafariやChromeで開いて試してください。',
+        NotFoundError:'マイクが見つかりませんでした。端末のマイク設定を確認してください。',
+        NotReadableError:'マイクを使えませんでした。ほかのアプリがマイクを使っていないか確認して、もう一度試してください。',
+        OverconstrainedError:'この端末のマイク設定では録音できませんでした。もう一度試してください。'
+      };
+      result.innerHTML = `<div class="feedback bad">${esc(msgs[err?.name] || 'マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。')}</div>`;
       opts.onError?.();
     }
   });
@@ -5311,7 +5590,7 @@ const MOCK_SCENARIOS = [
       ['안녕하세요! 오늘 이 순간만 기다렸어요.','こんにちは！今日この瞬間だけを待っていました。',1,'저도요! 화면 켜지기 전부터 두근거렸어요. 오늘 하루는 어땠어요?','私もです！画面がつく前からドキドキしていました。今日一日はどうでしたか？'],
       ['드디어 만났네요! 이름 불러 주세요.','ついに会えましたね！名前を呼んでください。',1,'좋아요, 이름 불러 줄게요. …어, 부끄러워하는 거 화면으로 다 보여요 ㅋㅋ','いいですよ、名前を呼んであげます。…あ、照れてるの画面で全部見えてますよ（笑）'],
       ['이거 얼마예요?','これはいくらですか？',0,'price','ヨントンはお店じゃないよ。でも推しが小ネタで返してくれるかも。']]},
-    {oshi:['요즘 제일 열심히 하는 게 뭐예요? 공부? 아니면 저 응원하기?','最近一番頑張っていることは何ですか？勉強？それとも私の応援？'],
+    {oshi:['화면으로 보니까 반갑네요. 요즘 마음에 남는 일이 있어요?','画面で見るとうれしいですね。最近、心に残っていることはありますか？'],
      options:[
       ['학교 공부요. 그래도 응원은 절대 안 빼먹어요.','学校の勉強です。でも応援は絶対に欠かしません。',1,'오… 공부도 하고 응원도 하고요? 그럼 오늘은 제가 응원할 차례네요. 힘내요!','お…勉強もして応援もしてるんですか？じゃあ今日は私が応援する番ですね。頑張って！'],
       ['한국어 공부요! 이렇게 말할 수 있게 됐어요.','韓国語の勉強です！こうして話せるようになりました。',1,'와, 방금 발음 진짜 자연스러웠어요. 혹시 저랑 말하려고 공부한 거예요? …감동이에요.','わあ、今の発音本当に自然でした。もしかして私と話すために勉強したんですか？…感動です。'],
@@ -5416,6 +5695,17 @@ const MOCK_SCENARIOS = [
     reply:['저도 행복해요. 앞으로도 이렇게 이야기해요.','私も幸せです。これからもこうして話しましょう。']},
    freeIntro:['시간 괜찮으면 조금 더 이야기해요. 오늘 뭐 했어요?','時間が大丈夫ならもう少し話しましょう。今日は何をしましたか？']}
 ];
+// Per-member mock-conversation turns: each member asks about their own
+// researched trivia / personality (from OSHI_CHAT_FLAVOR + OSHI_KEYWORDS),
+// so no two members ask the same question. Fan-made practice lines.
+const OSHI_MOCK_TURNS = {"rm":[{"q":["저는 미술관에서 작품을 보면서 천천히 걷는 걸 좋아해요. 당신은 어떤 그림 앞에서 오래 멈추는 편이에요?","僕は美術館で作品を見ながらゆっくり歩くのが好きです。君はどんな絵の前で長く立ち止まる方ですか？"],"options":[["저는 풍경 그림 앞에서 오래 멈춰요. 마음이 차분해져요.","私は風景画の前で長く立ち止まります。心が落ち着くんです。","풍경 그림 좋죠. 저도 그런 그림 앞에서는 생각이 천천히 정리돼요.","風景画、いいですよね。僕もそういう絵の前では考えがゆっくり整理されます。"],["저는 사람의 표정이 그려진 그림을 오래 봐요.","私は人の表情が描かれた絵を長く見ます。","표정에는 이야기가 담겨 있죠. 저도 한참 바라보게 돼요.","表情には物語が込められていますよね。僕もつい長く眺めてしまいます。"]]},{"q":["머릿속이 복잡할 때 저는 한강에서 자전거를 타거나 작은 게를 바라봐요. 당신은 어느 쪽이 더 끌려요?","頭の中が複雑なとき、僕は漢江で自転車に乗ったり小さなカニを眺めたりします。君はどちらの方が惹かれますか？"],"options":[["저는 자전거를 타고 바람을 맞고 싶어요.","私は自転車に乗って風を受けたいです。","바람을 맞으면서 달리면 머릿속이 정리돼요. 그게 제 힐링이에요.","風を受けながら走ると頭の中が整理されます。それが僕の癒しです。"],["저는 작은 게를 가만히 바라보고 싶어요. 귀여울 것 같아요.","私は小さなカニをじっと眺めたいです。可愛いと思います。","작은 생물을 보면 마음이 편해져요. 귀엽잖아요.","小さな生き物を見ると心が落ち着きます。可愛いじゃないですか。"]]}],"jin":[{"q":["저는 낚시하러 가면 시간 가는 줄을 몰라요. 직접 잡은 물고기로 요리하면 완벽한데, 당신은 생선 요리 중에 뭐가 제일 좋아요?","俺は釣りに行くと時間を忘れてしまうんです。自分で釣った魚で料理できたら完璧なんですけど、君は魚料理の中で何が一番好きですか？"],"options":[["저는 노릇하게 구운 생선이 좋아요.","私はこんがり焼いた魚が好きです。","구운 생선 좋죠! 제가 구우면 얼굴만큼 노릇하게 될 거예요.","焼き魚、いいですね！俺が焼けば顔と同じくらいこんがりしますよ。"],["저는 얼큰한 생선찌개가 좋아요.","私はピリ辛の魚の鍋が好きです。","얼큰한 찌개라니, 낚시 끝나고 먹으면 딱이겠네요.","ピリ辛の鍋だなんて、釣りの後に食べたらぴったりですね。"]]},{"q":["아재개그 하나 할게요. 안 웃기면 제 얼굴 보고 웃으면 돼요. 당신은 개그를 듣는 쪽이 좋아요, 하는 쪽이 좋아요?","おやじギャグを一つやりますね。面白くなかったら俺の顔を見て笑えばいいですよ。君はギャグを聞く方が好きですか、する方が好きですか？"],"options":[["저는 듣는 쪽이 좋아요. 많이 웃어 드릴게요.","私は聞く方が好きです。たくさん笑ってあげますね。","좋아요, 그럼 제 개그 실력을 마음껏 보여 드릴게요!","いいですね、じゃあ俺のギャグの腕前を存分に見せますね！"],["저는 하는 쪽이 좋아요. 제 개그도 들어 주세요.","私はする方が好きです。私のギャグも聞いてください。","오, 라이벌이네요! RJ랑 같이 심사해 드릴게요.","お、ライバルですね！RJと一緒に審査してあげますね。"]]}],"suga":[{"q":["저는 작업하다가 막히면 몸을 움직이는 게 도움이 돼요. 당신은 머리를 식힐 때 움직이는 편이에요, 가만히 있는 편이에요?","俺は作業で行き詰まると体を動かすのが助けになります。君は頭を冷やすとき、動く方ですか、じっとしている方ですか？"],"options":[["저는 산책하면서 머리를 식혀요.","私は散歩しながら頭を冷やします。","산책도 좋죠. 저는 농구를 하면 스트레스가 풀려요.","散歩もいいですね。俺はバスケをするとストレスが解消されます。"],["저는 가만히 앉아서 음악을 들어요.","私はじっと座って音楽を聞きます。","저는 피아노 앞에 앉으면 멜로디가 저절로 떠올라요. 그 순간이 좋아요.","俺はピアノの前に座るとメロディーが自然に浮かびます。その瞬間が好きです。"]]},{"q":["잠이 보약이에요. 당신은 낮잠으로 충전하는 편이에요, 밤에 푹 자는 편이에요?","睡眠が一番の薬です。君は昼寝で充電する方ですか、夜にぐっすり寝る方ですか？"],"options":[["저는 낮잠을 자면 개운해져요.","私は昼寝をするとすっきりします。","낮잠 좋죠. 쉴 수 있을 땐 확실히 쉬어야 해요.","昼寝、いいですね。休めるときはしっかり休まないと。"],["저는 밤에 푹 자는 편이에요.","私は夜にぐっすり寝る方です。","저도 자기 페이스를 지키는 게 중요하다고 생각해요. 고양이처럼요.","俺も自分のペースを守るのが大事だと思います。猫みたいにね。"]]}],"j-hope":[{"q":["저는 춤 연습을 시작하면 거울 속 표정까지 꼼꼼히 봐요. 당신은 거울 앞에서 표정 연습을 해 본 적 있어요?","僕はダンス練習を始めると、鏡の中の表情まで細かく確認します。君は鏡の前で表情の練習をしたことがありますか？"],"options":[["네, 사진 찍기 전에 표정 연습을 해요.","はい、写真を撮る前に表情の練習をします。","좋아요! 밝은 에너지도 결국 연습에서 나와요.","いいですね！明るいエネルギーも結局は練習から生まれます。"],["아니요, 거울 앞에서는 부끄러워요.","いいえ、鏡の前では恥ずかしいです。","괜찮아요! 처음엔 다 그래요. 웃는 연습부터 천천히 해 봐요.","大丈夫です！最初はみんなそうです。笑う練習からゆっくりやってみましょう。"]]},{"q":["저는 스프라이트를 마시면 속이 뻥 뚫리는 기분이에요. 당신은 시원한 음료를 마실 때 탄산이 강한 게 좋아요, 부드러운 게 좋아요?","僕はスプライトを飲むと胸がスッとする気分になります。君は冷たい飲み物を飲むとき、炭酸が強いのが好きですか、柔らかいのが好きですか？"],"options":[["저는 탄산이 강해서 톡 쏘는 게 좋아요.","私は炭酸が強くてシュワッとするのが好きです。","그 톡 쏘는 느낌, 저도 제일 좋아해요!","そのシュワッとする感じ、僕も一番好きです！"],["저는 부드러운 탄산이 마시기 편해요.","私は柔らかい炭酸が飲みやすくて好きです。","부드러운 것도 좋죠. MANG처럼 춤추면서 천천히 마셔요.","柔らかいのもいいですね。MANGみたいに踊りながらゆっくり飲みましょう。"]]}],"jimin":[{"q":["저는 현대무용을 배웠던 덕분에 손끝 표현을 많이 신경 써요. 당신은 춤출 때 손동작이 신경 쓰여요, 발 스텝이 신경 쓰여요?","僕は現代舞踊を習っていたおかげで、指先の表現をとても意識します。君は踊るとき、手の動きが気になりますか、足のステップが気になりますか？"],"options":[["저는 손동작이 제일 어려워요.","私は手の動きが一番難しいです。","손끝까지 감정을 담으면 작은 움직임도 특별해져요.","指先まで感情を込めると、小さな動きも特別になります。"],["저는 발 스텝을 맞추는 게 어려워요.","私は足のステップを合わせるのが難しいです。","스텝은 천천히 연습하면 몸이 기억해요. 포기하지 마세요.","ステップはゆっくり練習すれば体が覚えます。諦めないでください。"]]},{"q":["망개떡 닮았다는 말을 이제는 익숙하게 들어요. 당신은 동글동글한 별명을 들으면 기뻐요, 부끄러워요?","マンゲトック（餅）に似てるって言葉、もう慣れて聞いています。君は丸っこいあだ名を聞いたら嬉しいですか、恥ずかしいですか？"],"options":[["저는 귀여운 별명을 들으면 기뻐요.","私は可愛いあだ名を聞くと嬉しいです。","그럼 다행이에요. 동글동글한 게 매력이죠.","じゃあよかったです。丸っこいのが魅力ですよね。"],["저는 조금 부끄러워요.","私は少し恥ずかしいです。","요정이라고 불러 주면 저도 부끄럽지만 기분은 좋아요.","妖精って呼んでくれると僕も恥ずかしいけど、気分はいいです。"]]}],"v":[{"q":["저는 재즈를 틀어 놓고 사진을 찍으러 다니는 걸 좋아해요. 당신은 햇빛이 드는 골목을 찍고 싶어요, 밤 가로등 아래 골목을 찍고 싶어요?","僕はジャズを流しながら写真を撮りに歩くのが好きです。君は日差しが入る路地を撮りたいですか、夜の街灯の下の路地を撮りたいですか？"],"options":[["저는 햇빛이 드는 골목이 좋아요.","私は日差しが入る路地が好きです。","햇빛이 닿으면 평범한 골목도 영화 장면 같아져요.","日差しが当たると、普通の路地も映画のシーンみたいになります。"],["저는 밤 가로등 아래 골목이 분위기 있어요.","私は夜の街灯の下の路地が雰囲気があると思います。","밤의 골목은 재즈랑 정말 잘 어울려요.","夜の路地はジャズと本当によく合います。"]]},{"q":["연탄이는 제 가족이에요. 까만 털에 눈썹 같은 무늬가 포인트인데, 당신은 강아지를 보면 눈을 먼저 봐요, 코를 먼저 봐요?","ヨンタンは僕の家族です。黒い毛に眉毛みたいな模様がポイントなんですけど、君は犬を見ると目を先に見ますか、鼻を先に見ますか？"],"options":[["저는 눈을 먼저 봐요. 표정이 궁금해요.","私は目を先に見ます。表情が気になります。","눈을 보면 마음이 말랑해져요. 태태라고 불러 주면 제 기분도 그래요.","目を見ると心がほんわかします。テテって呼んでくれると僕の気分もそうなります。"],["저는 코를 먼저 봐요. 킁킁거리는 게 귀여워요.","私は鼻を先に見ます。クンクンするのが可愛いです。","코를 킁킁거리는 모습, 저도 한참 바라봐요.","鼻をクンクンさせる姿、僕も長く眺めます。"]]}],"jungkook":[{"q":["저는 복싱이랑 운동을 하면 스트레스가 확 풀려요. 당신은 땀을 흘리면서 푸는 편이에요, 조용히 그림 그리면서 푸는 편이에요?","俺はボクシングや運動をするとストレスがすっと抜けます。君は汗を流して解消する方ですか、静かに絵を描いて解消する方ですか？"],"options":[["저는 땀을 흘리면 개운해져요.","私は汗を流すとすっきりします。","운동하면 머릿속이 맑아져요. 저도 그 느낌을 좋아해요.","筋トレをすると頭の中がすっきりします。俺もその感じが好きです。"],["저는 조용히 그림을 그리면 마음이 편해져요.","私は静かに絵を描くと心が落ち着きます。","저도 가끔 노트에 이것저것 그려요. 그림 그리는 거 좋아해요.","俺もたまにノートにいろいろ描きます。絵を描くのが好きです。"]]},{"q":["바나나우유는 제 소울푸드예요. 당신은 바나나우유를 마셔 본 적 있어요?","バナナ牛乳は俺のソウルフードです。君はバナナ牛乳を飲んだことがありますか？"],"options":[["네, 달콤해서 좋아해요.","はい、甘くて好きです。","어릴 때부터 지금까지 계속 좋아해요. 취향이 같네요.","小さい頃から今までずっと好きです。好みが同じですね。"],["아니요, 아직 안 마셔 봤어요. 궁금해요.","いいえ、まだ飲んだことがありません。気になります。","황금막내라고 불러 주면 더 열심히 하고 싶어지듯, 한 번 마시면 또 생각날 거예요.","黄金マンネって呼んでくれるともっと頑張りたくなるみたいに、一度飲むとまた思い出すと思います。"]]}],"twice-nayeon":[{"q":["저는 토끼 같다는 말을 자주 들어요. 앞니가 포인트래요. 당신은 사진 찍을 때 활짝 웃어요, 살짝 웃어요?","あたしはうさぎみたいだってよく言われます。前歯がポイントなんだって。君は写真を撮るとき、思いきり笑いますか、少しだけ笑いますか？"],"options":[["저는 활짝 웃는 사진이 좋아요.","私は思いきり笑う写真が好きです。","활짝 웃는 게 제일 저다운 모습 같아요. 헤헤.","明るく笑っているのが一番あたしらしい姿だと思います。へへ。"],["저는 살짝 웃는 게 편해요.","私は少しだけ笑うのが楽です。","살짝 웃어도 토끼 같은 매력이 나올 거예요.","少しだけ笑っても、うさぎみたいな魅力が出ると思います。"]]},{"q":["제 솔로곡 POP!처럼 팡 터지는 기분이 들 때, 당신은 노래를 크게 불러요, 춤을 춰요?","あたしのソロ曲POP！みたいに弾ける気分のとき、君は歌を大きく歌いますか、踊りますか？"],"options":[["저는 노래를 크게 부르면 신나요.","私は歌を大きく歌うと楽しくなります。","POP! 터지는 것처럼 신나게 불러 봐요!","POP！弾けるみたいに楽しく歌ってみましょう！"],["저는 몸을 흔들면서 춤추는 게 좋아요.","私は体を揺らしながら踊るのが好きです。","춤추면 기분이 더 팡팡 터질 거예요.","踊ると気分がもっと弾けると思います。"]]}],"twice-jeongyeon":[{"q":["저는 숙소 정리를 시작하면 끝을 봐야 직성이 풀려요. 당신은 방 정리를 한 번에 끝내는 편이에요, 조금씩 하는 편이에요?","私は宿舎の片付けを始めると、最後までやらないと気が済みません。君は部屋の片付けを一気に終わらせる方ですか、少しずつする方ですか？"],"options":[["저는 한 번에 끝내야 마음이 편해요.","私は一気に終わらせないと心が落ち着きません。","저랑 같네요. 청소하면 마음까지 정리되는 기분이에요.","私と同じですね。掃除をすると心まで整理される気分です。"],["저는 조금씩 나눠서 정리해요.","私は少しずつ分けて片付けます。","조금씩 해도 결국 깨끗해지면 돼요. 무리하지 마세요.","少しずつでも、結局きれいになればいいです。無理しないでください。"]]},{"q":["저는 레고 조립할 때 집중이 제일 잘 돼요. 당신은 완성한 레고를 전시하는 편이에요, 부숴서 다시 만드는 편이에요?","私はレゴを組み立てるときが一番集中できます。君は完成したレゴを飾る方ですか、壊してまた作る方ですか？"],"options":[["저는 완성품을 전시해 두고 봐요.","私は完成品を飾って眺めます。","완성하면 뿌듯하죠. 전시해 두면 그 기분이 오래 가요.","完成すると達成感がありますよね。飾っておくとその気分が長く続きます。"],["저는 부숴서 새로운 걸 만들어요.","私は壊して新しいものを作ります。","새롭게 만드는 것도 재미있죠. 강아지랑 놀 때처럼 느긋하게 해 봐요.","新しく作るのも楽しいですよね。犬と遊ぶときみたいにのんびりやってみましょう。"]]}],"twice-momo":[{"q":["저는 족발 얘기만 나오면 눈이 반짝여요. 당신은 쫄깃한 식감이 좋아요, 바삭한 식감이 좋아요?","あたしはジョクバル（豚足）の話が出るだけで目が輝いちゃいます。君はもちもちした食感が好きですか、サクサクした食感が好きですか？"],"options":[["저는 쫄깃한 식감이 제일 좋아요.","私はもちもちした食感が一番好きです。","족발의 쫄깃한 식감이 최고예요! 취향이 같네요.","ジョクバルのもちもちした食感が最高です！好みが同じですね。"],["저는 바삭한 식감이 좋아요.","私はサクサクした食感が好きです。","바삭한 것도 맛있죠. 간식 시간은 포기 못 해요.","サクサクしたのも美味しいですよね。おやつの時間は諦められません。"]]},{"q":["저는 춤출 때 몸이 음악을 먼저 알아채요. 당신은 음악을 들으면 어깨부터 움직여요, 발부터 움직여요?","あたしは踊るとき、体が音楽を先に感じ取ります。君は音楽を聞くと肩から動きますか、足から動きますか？"],"options":[["저는 어깨부터 들썩여요.","私は肩から揺れ始めます。","어깨가 움직이면 춤이 시작된 거예요. 자신 있게 해 봐요!","肩が動いたらダンスが始まったんです。自信を持ってやってみましょう！"],["저는 발로 박자를 맞춰요.","私は足でリズムを取ります。","발로 박자를 맞추는 것도 춤의 시작이에요. 먹는 것만큼 춤도 진심이에요.","足でリズムを取るのもダンスの始まりです。食べることと同じくらい、踊ることにも本気です。"]]}],"twice-sana":[{"q":["저는 시바견을 닮았다는 말을 정말 자주 들어요. 당신은 귀엽다는 말을 들으면 기뻐요, 부끄러워요?","あたしは柴犬に似ていると本当によく言われます。君は可愛いと言われたら嬉しいですか、恥ずかしいですか？"],"options":[["저는 귀엽다는 말을 들으면 기뻐요.","私は可愛いと言われると嬉しいです。","기쁘면 애교가 저절로 나와요. 헤헤.","嬉しいと愛嬌が自然に出ちゃいます。へへ。"],["저는 조금 부끄러워요.","私は少し恥ずかしいです。","부끄러워하는 모습도 귀여워요. 무대에서는 또 달라지고 싶어요.","恥ずかしがる姿も可愛いです。ステージではまた違う姿を見せたいです。"]]},{"q":["CHEER UP의 샤샤샤 파트, 따라 해 본 적 있어요?","CHEER UPのシャシャシャのパート、真似してみたことがありますか？"],"options":[["네, 따라 해 봤어요. 재미있었어요.","はい、真似してみました。楽しかったです。","샤샤샤! 아직도 따라 해 주는 사람이 많아서 기뻐요.","シャシャシャ！今でも真似してくれる人が多くて嬉しいです。"],["아니요, 아직 부끄러워서 못 해 봤어요.","いいえ、まだ恥ずかしくてできませんでした。","괜찮아요. 치즈김밥 한 입 먹고 용기 내 봐요.","大丈夫です。チーズキンパを一口食べて勇気を出してみましょう。"]]}],"twice-jihyo":[{"q":["저는 운동으로 체력을 관리하는 게 루틴이에요. 당신은 체력을 기르려고 걷는 편이에요, 스트레칭하는 편이에요?","私は運動で体力を管理するのがルーティンです。君は体力をつけるために歩く方ですか、ストレッチする方ですか？"],"options":[["저는 매일 조금씩 걸어요.","私は毎日少しずつ歩きます。","걷는 것도 훌륭한 운동이에요. 체력이 붙으면 무대에서 더 신나게 놀 수 있어요.","歩くのも立派な運動です。体力がつくとステージでもっと楽しく遊べます。"],["저는 스트레칭으로 몸을 풀어요.","私はストレッチで体をほぐします。","스트레칭 좋죠. 연습생 기간이 길었던 만큼 무대 하나하나가 소중해서 몸 관리가 중요해요.","ストレッチ、いいですね。練習生期間が長かった分、ステージひとつひとつが大切で、体調管理が重要です。"]]},{"q":["저는 리더로서 멤버들을 챙기는 게 역할이에요. 당신은 친구들이 모일 때 먼저 챙기는 편이에요, 따라가는 편이에요?","私はリーダーとしてメンバーを気遣うのが役目です。君は友達が集まるとき、先に気遣う方ですか、ついていく方ですか？"],"options":[["저는 먼저 챙기는 편이에요.","私は先に気遣う方です。","자자, 다들 모여! 그런 마음이 리더의 시작이에요.","はいはい、みんな集まって！そういう気持ちがリーダーの始まりです。"],["저는 따라가는 게 편해요.","私はついていくのが楽です。","따라가면서 분위기를 맞추는 것도 중요해요. 갓지효라고 불러 주면 쑥스럽지만 믿어 준다는 뜻이겠죠.","ついていきながら雰囲気に合わせるのも大事です。GODジヒョって呼んでくれると照れますけど、信じてくれてるってことでしょうね。"]]}],"twice-mina":[{"q":["저는 발레를 오래 배워서 자세를 신경 쓰는 습관이 있어요. 당신은 오래 앉아 있을 때 허리를 펴려고 해요, 자꾸 구부러져요?","私はバレエを長く習っていたので、姿勢を意識する癖があります。君は長く座っているとき、背筋を伸ばそうとしますか、つい丸まってしまいますか？"],"options":[["저는 허리를 펴려고 노력해요.","私は背筋を伸ばそうと努力します。","자세와 선이 몸에 배면 움직임이 예뻐져요.","姿勢とラインが体に染みつくと、動きがきれいになります。"],["저는 자꾸 구부러져요.","私はつい丸まってしまいます。","괜찮아요. 가끔 생각날 때만 펴도 충분해요.","大丈夫です。たまに思い出したときに伸ばすだけでも十分です。"]]},{"q":["저는 게임할 때 조용히 집중하는 타입이에요. 당신은 게임에서 이기면 소리를 질러요, 조용히 웃어요?","私はゲームをするとき、静かに集中するタイプです。君はゲームで勝ったら声を上げますか、静かに笑いますか？"],"options":[["저는 이기면 소리를 질러요.","私は勝つと声を上げます。","소리 지르는 것도 기쁨을 나누는 방법이죠. 저는 속으로 엄청 기뻐해요.","声を上げるのも喜びを分かち合う方法ですよね。私は心の中でめちゃくちゃ喜びます。"],["저는 조용히 웃는 편이에요.","私は静かに笑う方です。","저랑 같네요. 펭귄 닮았다는 말도 걸음걸이 때문이래요.","私と同じですね。ペンギンに似てるって、歩き方のせいなんだって。"]]}],"twice-dahyun":[{"q":["저는 피부가 하얘서 두부라는 별명이 있어요. 당신은 말랑한 별명을 들으면 기뻐요, 웃겨요?","あたしは肌が白くて豆腐というあだ名があります。君は柔らかいあだ名を聞いたら嬉しいですか、笑えますか？"],"options":[["저는 귀여워서 기뻐요.","私は可愛くて嬉しいです。","두부처럼 말랑한 이미지래요. 그렇게 봐 줘서 고마워요.","豆腐みたいに柔らかいイメージなんだって。そう見てくれてありがとうございます。"],["저는 웃겨서 빵 터질 것 같아요.","私は面白くて吹き出しそうです。","웃기는 것도 은근히 자신 있어요. 피아노 칠 때는 또 차분해져요.","笑わせるのも実は自信があります。ピアノを弾くときはまた落ち着きます。"]]},{"q":["독수리춤 기억나요? 오디션 때 춘 그 춤이 제 시작이었어요. 당신은 첫인상을 강하게 남기는 게 좋아요, 조용히 남기는 게 좋아요?","鷲ダンス、覚えていますか？オーディションのときに踊ったあのダンスがあたしの始まりでした。君は第一印象を強く残すのが好きですか、静かに残すのが好きですか？"],"options":[["저는 강하게 남기는 게 좋아요.","私は強く残すのが好きです。","독수리춤처럼 한 번 보면 잊히지 않죠!","鷲ダンスみたいに、一度見たら忘れられませんよね！"],["저는 조용히 남기는 게 편해요.","私は静かに残すのが楽です。","조용한 인상도 오래 기억에 남아요. 초코파이처럼 달콤하게요.","静かな印象も長く記憶に残ります。チョコパイみたいに甘くね。"]]}],"twice-chaeyoung":[{"q":["저는 그림 그리는 걸 좋아해서 가끔 직접 디자인하기도 해요. 당신은 노트에 낙서를 자주 해요, 색칠하는 걸 좋아해요?","あたしは絵を描くのが好きで、たまに自分でデザインもします。君はノートによく落書きをしますか、色を塗るのが好きですか？"],"options":[["저는 노트에 낙서를 자주 해요.","私はノートによく落書きをします。","낙서에서 디자인이 시작될 때도 있어요. 제 앨범 아트워크에도 참여했어요.","落書きからデザインが始まることもあります。あたしのアルバムのアートワークにも参加しました。"],["저는 색칠하는 걸 좋아해요.","私は色を塗るのが好きです。","색을 입히면 그림에 기분이 생겨요. 상큼한 딸기 색처럼요.","色を入れると絵に気持ちが生まれます。爽やかないちごの色みたいにね。"]]},{"q":["저는 딸기만 보면 그냥 지나치기가 어려워요. 당신은 생딸기가 좋아요, 딸기 디저트가 좋아요?","あたしはイチゴを見ると素通りするのが難しくなります。君は生のイチゴが好きですか、イチゴのデザートが好きですか？"],"options":[["저는 생딸기의 상큼한 맛이 좋아요.","私は生のイチゴの爽やかな味が好きです。","상큼한 맛이 제 취향이에요. 역시 딸기는 최고예요.","爽やかな味があたしの好みです。やっぱりいちごは最高です。"],["저는 딸기 디저트가 좋아요.","私はイチゴのデザートが好きです。","디저트 속 딸기도 지나치기 어려워요. 달콤하고 상큼하잖아요.","デザートの中のいちごも素通りできません。甘くて爽やかじゃないですか。"]]}],"twice-tzuyu":[{"q":["저는 양궁을 할 때 집중하는 느낌이 좋아요. 당신은 집중할 때 조용한 곳이 좋아요, 음악을 듣는 게 좋아요?","私はアーチェリーをするときの集中する感じが好きです。君は集中するとき、静かな場所が好きですか、音楽を聞くのが好きですか？"],"options":[["저는 조용한 곳에서 집중이 잘 돼요.","私は静かな場所で集中できます。","조용하면 표적만 보여요. 그 집중하는 표정을 팬들이 좋아해 줘서 기뻐요.","静かだと的だけが見えます。その集中した表情をファンが好きって言ってくれて嬉しいです。"],["저는 음악을 들으면 집중이 돼요.","私は音楽を聞くと集中できます。","음악이 집중을 도와주는군요. 저는 활을 잡으면 마음이 차분해져요.","音楽が集中を助けてくれるんですね。私は弓を持つと心が落ち着きます。"]]},{"q":["강아지 구찌 얘기를 하면 아직도 마음이 몽글몽글해져요. 당신은 강아지를 보면 쓰다듬고 싶어요, 멀리서 바라보고 싶어요?","愛犬グッチの話をすると、今でも胸がきゅんとします。君は犬を見ると撫でたくなりますか、遠くから眺めたくなりますか？"],"options":[["저는 쓰다듬고 싶어요.","私は撫でたくなります。","강아지랑 있으면 마음이 편해져요. 순한 눈빛이 좋아요.","子犬と一緒にいると心が落ち着きます。優しい目が好きです。"],["저는 멀리서 바라보는 게 좋아요.","私は遠くから眺めるのが好きです。","멀리서 봐도 귀여움은 그대로예요. 대만 음식 생각나면 엄마가 보고 싶어지는 것처럼 마음이 따뜻해져요.","遠くから見ても可愛さはそのままです。台湾の食べ物を思い出すとお母さんに会いたくなるみたいに、心が温かくなります。"]]}],"blackpink-jisoo":[{"q":["저는 강아지 달곰이랑 있으면 집순이 모드가 돼요. 당신은 쉬는 날 집에서 게임하는 게 좋아요, 밖에 나가는 게 좋아요?","私は愛犬ダルゴムと一緒にいるとおうちモードになります。君は休みの日、家でゲームをするのが好きですか、外に出かけるのが好きですか？"],"options":[["저는 집에서 게임하는 게 좋아요.","私は家でゲームをするのが好きです。","저도 쉬는 날엔 게임을 손에서 잘 안 놔요. 헤헤.","私も休みの日はゲームを手放せなくなります。へへ。"],["저는 밖에 나가는 게 좋아요.","私は外に出かけるのが好きです。","밖에 나가면 달곰이 하얀 털처럼 뭉게구름을 볼 수도 있겠네요.","外に出たら、ダルゴムの白い毛みたいな綿雲が見られるかもしれませんね。"]]},{"q":["치킨은 제 최애 음식이에요. 당신은 바삭한 껍질이 좋아요, 부드러운 살이 좋아요?","チキンは私の大好物です。君はサクサクした皮が好きですか、柔らかい身が好きですか？"],"options":[["저는 바삭한 껍질이 제일 맛있어요.","私はサクサクした皮が一番美味しいです。","바삭한 소리만 들어도 행복해져요. 치킨은 언제 먹어도 맛있어요.","サクサクした音を聞くだけで幸せになります。チキンはいつ食べても美味しいです。"],["저는 부드러운 살이 좋아요.","私は柔らかい身が好きです。","부드러운 살도 최고죠. 게임에서 지면 다시 도전하듯, 다음 조각도 도전해 봐요.","柔らかい身も最高ですよね。ゲームで負けたらまた挑戦するみたいに、次の一切れにも挑戦してみましょう。"]]}],"blackpink-jennie":[{"q":["저는 강아지 쿠마랑 카이랑 노는 시간이 제일 힐링이에요. 패션도 좋아하지만, 당신은 집에서 편한 옷이 좋아요, 꾸미는 게 좋아요?","あたしは愛犬クマとカイと遊ぶ時間が一番の癒しです。ファッションも好きですけど、君は家では楽な服が好きですか、おしゃれするのが好きですか？"],"options":[["저는 편한 옷이 최고예요.","私は楽な服が最高です。","편한 옷이 최고일 때가 많아요. 쿠마랑 카이랑 놀 때도 그게 좋아요.","楽な服が最高なときも多いです。クマとカイと遊ぶときもそれがいいです。"],["저는 집에서도 꾸미는 게 좋아요.","私は家でもおしゃれするのが好きです。","클래식하게 꾸미는 것도 좋아요. 샤넬이 제 이미지랑 잘 맞는다고 해 줘서 고마워요.","クラシックにおしゃれするのも好きです。シャネルはあたしのイメージに合うって言ってくれてありがとうございます。"]]},{"q":["만두 닮았다는 별명은 볼살 때문이래요. 당신은 귀여운 별명이 좋아요, 멋진 별명이 좋아요?","マンドゥ（餃子）に似てるってあだ名は、頬のせいなんだって。君は可愛いあだ名が好きですか、かっこいいあだ名が好きですか？"],"options":[["저는 귀여운 별명이 좋아요.","私は可愛いあだ名が好きです。","이제는 애칭으로 좋아요. 귀여운 별명은 마음을 말랑하게 해요.","今は愛称として好きです。可愛いあだ名は心を柔らかくします。"],["저는 멋진 별명이 좋아요.","私はかっこいいあだ名が好きです。","SOLO처럼 빛나는 별명도 멋지죠. 제 첫 솔로곡이에요.","SOLOみたいに輝くあだ名もかっこいいですよね。あたしの最初のソロ曲です。"]]}],"blackpink-rose":[{"q":["저는 기타 치면서 노래하는 시간이 정말 편해요. 당신은 노래할 때 악기와 함께 부르는 게 좋아요, 목소리만으로 부르는 게 좋아요?","私はギターを弾きながら歌う時間が本当に落ち着きます。君は歌うとき、楽器と一緒に歌うのが好きですか、声だけで歌うのが好きですか？"],"options":[["저는 악기와 함께 부르면 든든해요.","私は楽器と一緒に歌うと心強いです。","기타는 제 음악의 시작이에요. 함께하면 마음이 편해져요.","ギターは私の音楽の始まりです。一緒だと心が落ち着きます。"],["저는 목소리만으로 부르는 게 좋아요.","私は声だけで歌うのが好きです。","목소리만으로도 감정이 전해져요. 그게 노래의 힘이에요.","声だけでも感情が伝わります。それが歌の力です。"]]},{"q":["강아지 행크랑 산책하면 마음까지 가벼워져요. 당신은 산책할 때 음악을 들어요, 바람 소리를 들어요?","愛犬ハンクと散歩すると心まで軽くなります。君は散歩するとき、音楽を聞きますか、風の音を聞きますか？"],"options":[["저는 음악을 들으면서 걸어요.","私は音楽を聞きながら歩きます。","아파트 아파트! 산책하면서 따라 부르면 더 신날 거예요.","アパトゥ、アパトゥ！散歩しながら一緒に歌うともっと楽しくなりますよ。"],["저는 바람 소리를 듣는 게 좋아요.","私は風の音を聞くのが好きです。","행크랑 있으면 웃음이 끊이질 않아요. 바람 소리도 그 웃음 같아요.","ハンクと一緒にいると笑いが止まりません。風の音もその笑いみたいです。"]]}],"blackpink-lisa":[{"q":["저는 고양이들이랑 있으면 시간 가는 줄 몰라요. 릴리부터 다들 개성이 강한데, 당신은 조용한 고양이가 좋아요, 장난꾸러기 고양이가 좋아요?","あたしは猫たちと一緒にいると時間を忘れてしまいます。リリーをはじめみんな個性が強いんですけど、君は静かな猫が好きですか、いたずらっ子な猫が好きですか？"],"options":[["저는 조용한 고양이가 좋아요.","私は静かな猫が好きです。","조용한 고양이 옆에서는 마음이 차분해져요. 시간 가는 줄 모르게 돼요.","静かな猫のそばでは心が落ち着きます。時間を忘れてしまいます。"],["저는 장난꾸러기 고양이가 좋아요.","私はいたずらっ子な猫が好きです。","장난꾸러기들은 개성이 강해서 매일 웃겨요. 후후후.","いたずらっ子たちは個性が強くて毎日笑わせてくれます。ふふふ。"]]},{"q":["저는 춤을 가르칠 때 평소보다 훨씬 꼼꼼해져요. 당신은 춤을 배울 때 천천히 단계별로 배우는 게 좋아요, 일단 따라 하는 게 좋아요?","あたしはダンスを教えるとき、普段よりずっと細かくなります。君はダンスを習うとき、ゆっくり段階ごとに習うのが好きですか、まず真似するのが好きですか？"],"options":[["저는 단계별로 천천히 배우는 게 좋아요.","私は段階ごとにゆっくり習うのが好きです。","꼼꼼하게 배우면 몸이 정확히 기억해요. 춤은 제 언어 같은 거예요.","細かく習うと体が正確に覚えます。ダンスはあたしの言葉みたいなものです。"],["저는 일단 따라 하면서 배우는 게 좋아요.","私はまず真似しながら習うのが好きです。","따라 하다 보면 몸으로 다 표현할 수 있게 돼요. 앞머리처럼 제 스타일이 생길 거예요.","真似しているうちに、体で全部表現できるようになります。前髪みたいに自分のスタイルが生まれますよ。"]]}],"aespa-karina":[{"q":["저는 리더라서 멤버들 컨디션을 먼저 살피는 편이에요. 그래도 장난칠 때는 신나게 놀아요. 당신은 친구들을 챙기는 편이에요, 장난을 거는 편이에요?","あたしはリーダーなので、メンバーの体調をまず気にかける方です。でもふざけるときは楽しく遊びます。君は友達を気遣う方ですか、いたずらを仕掛ける方ですか？"],"options":[["저는 친구들을 먼저 챙기는 편이에요.","私は友達をまず気遣う方です。","멤버들을 챙기는 게 중요해요. 좋아요, 다 같이 가요!","メンバーを気遣うのが大事です。いいですね、みんなで行きましょう！"],["저는 장난을 거는 편이에요.","私はいたずらを仕掛ける方です。","장난칠 때는 누구보다 신나게 놀아요. 그 에너지가 좋아요.","ふざけるときは誰よりも楽しく遊びます。そのエネルギーが好きです。"]]},{"q":["로켓펀처는 제 æ의 능력이에요. 광야에서 싸울 때 쓰죠. 당신은 게임할 때 승부욕이 강한 편이에요, 즐기는 편이에요?","ロケットパンチャーはあたしのæの能力です。クァンヤで戦うときに使います。君はゲームをするとき、勝負欲が強い方ですか、楽しむ方ですか？"],"options":[["저는 승부욕이 강해요.","私は勝負欲が強いです。","집중하면 시간 가는 줄 몰라요. 그 몰입이 승부를 갈라요.","集中すると時間を忘れてしまいます。その没入が勝負を分けます。"],["저는 즐기면서 하는 편이에요.","私は楽しみながらする方です。","즐기면서 하면 실력도 자연스럽게 늘어요. 게임 좋아해요.","楽しみながらすると実力も自然に伸びます。ゲームが好きです。"]]}],"aespa-giselle":[{"q":["저는 가사를 쓸 때 한국어, 일본어, 영어 단어를 골라 섞는 재미가 커요. 세 언어 중 지금 제일 입에 붙은 단어가 있어요?","私は歌詞を書くとき、韓国語・日本語・英語の言葉を選んで混ぜるのがすごく楽しいんです。三つの言葉の中で、今一番口に馴染んでいる言葉はありますか？"],"options":[["일본어 단어 하나가 계속 맴돌아서 랩처럼 중얼거리고 있어요.","日本語の言葉がひとつ頭から離れなくて、ラップみたいに口ずさんでいます。","오, 그럼 그 단어를 리듬에 얹어봐요. 입에 붙은 말은 가사 재료로 딱이에요!","お、それならその言葉をリズムに乗せてみてください。口に馴染んだ言葉は歌詞の材料にぴったりですよ！"],["짧은 영어 표현이 자꾸 떠올라서 메모해 뒀어요.","短い英語の表現が何度も浮かんで、メモしておきました。","메모까지 했으면 이미 반은 가사예요. 다음 소절은 제가 리듬으로 이어볼게요.","メモまでしたなら、もう半分は歌詞ですよ。次のフレーズは私がリズムでつないでみますね。"]]},{"q":["오늘 룩은 저를 표현하는 방법이라고 생각해서 골랐어요. 보자마자 어느 부분이 먼저 눈에 들어왔어요?","今日のルックは私を表現する方法だと思って選んだんです。見てすぐ、どの部分が最初に目に入りましたか？"],"options":[["색 조합이 먼저 눈에 들어왔어요. 분위기가 확 살아요.","色の組み合わせが最初に目に入りました。雰囲気がぐっと生きています。","역시 색부터 봤네요. 오늘은 그 색으로 제 기분까지 표현한 거예요.","やっぱり色から見たんですね。今日はその色で私の気分まで表現したんですよ。"],["전체 실루엣이 먼저 보였어요. 움직임이랑 잘 어울려요.","全体のシルエットが先に見えました。動きとよく合っています。","실루엣까지 봐주다니, 패션 얘기하면 저 신나서 길어져요.","シルエットまで見てくれるなんて、ファッションの話をすると私、楽しくなって長くなりますよ。"]]}],"aespa-winter":[{"q":["저는 노래 연습할 때 음 하나하나를 끝까지 파고드는 편이에요. 들을 때 가사가 먼저 들어와요, 아니면 멜로디가 먼저예요?","私は歌の練習では音ひとつひとつを最後まで掘り下げる方なんです。聴くとき、歌詞が先に入ってきますか、それともメロディーが先ですか？"],"options":[["가사 한 줄이 먼저 꽂혀서 계속 생각나요.","歌詞の一行がまず刺さって、ずっと考えてしまいます。","그 한 줄, 저도 연습할 때 제일 오래 붙잡는 부분일 거예요.","その一行、私も練習のときに一番長く向き合う部分だと思いますよ。"],["멜로디가 먼저 귀에 남아서 흥얼거리게 돼요.","メロディーが先に耳に残って、口ずさんでしまいます。","흥얼거리는 순간 이미 음을 외운 거예요. 은근히 정확하네요.","口ずさんだ時点で、もう音を覚えているんですよ。意外と正確ですね。"]]},{"q":["게임할 때는 조용히 집중하다가 이기면 속으로 엄청 좋아해요. 이겼을 때 바로 티 내는 편이에요, 아니면 조용히 웃어요?","ゲームをするときは静かに集中して、勝つと心の中でめちゃくちゃ喜ぶんです。勝ったとき、すぐ表に出す方ですか、それとも静かに笑いますか？"],"options":[["저도 조용히 웃으면서 속으로만 신나요.","私も静かに笑って、心の中だけで盛り上がります。","그거 알아요. 겉은 멀쩡한데 속은 이미 우승한 상태예요.","それ、分かります。外見は平静でも、心の中はもう優勝している状態ですよ。"],["저는 바로 소리 내서 기뻐하는 편이에요.","私はすぐ声を出して喜ぶ方です。","그럼 제 몫까지 크게 기뻐해 주세요. 저는 옆에서 조용히 웃을게요.","じゃあ私の分まで大きく喜んでください。私は横で静かに笑いますね。"]]}],"aespa-ningning":[{"q":["고음 파트는 제 자랑이라 쭉 뻗을 때 속이 시원해요. 들으면서 같이 따라 부르고 싶어질 때가 있어요?","高音パートはあたしの自慢で、まっすぐ伸ばすとき胸がすっとするんです。聴きながら一緒に歌いたくなることはありますか？"],"options":[["따라 부르다가 숨이 먼저 차서 웃어버려요.","一緒に歌おうとして、息が先に切れて笑ってしまいます。","그 웃음이 제일 좋아요. 숨 차도 당당하게 부르는 게 포인트예요!","その笑いが一番好きです。息が切れても堂々と歌うのがポイントですよ！"],["저는 그냥 듣기만 해도 속이 시원해져요.","あたしは聴いているだけでも胸がすっとします。","그럼 저는 더 쭉 뻗어볼게요. 시원함 두 배로 가요!","じゃああたしはもっとまっすぐ伸ばしてみますね。爽快さ二倍でいきましょう！"]]},{"q":["훠궈의 매콤한 국물에 재료를 퐁당 넣는 재미를 알아요? 먼저 넣고 싶은 재료가 뭐예요?","火鍋の辛いスープに具材をぽちゃんと入れる楽しさ、知っていますか？最初に入れたい具材は何ですか？"],"options":[["고기를 먼저 넣어서 국물 맛을 진하게 만들고 싶어요.","お肉を最初に入れて、スープの味を濃くしたいです。","역시 시작은 고기죠. 국물이 진해지면 기분까지 바로 좋아져요!","やっぱり始まりはお肉ですよね。スープが濃くなると気分まですぐ良くなりますよ！"],["채소를 먼저 넣어서 아삭하게 먹고 싶어요.","野菜を最初に入れて、シャキッと食べたいです。","채소 먼저라니 상큼하네요. 그다음엔 매콤한 국물에 퐁당, 어때요?","野菜が先なんて爽やかですね。その次は辛いスープにぽちゃん、どうですか？"]]}],"ive-yujin":[{"q":["저는 리더지만 예능에서는 망가지는 것도 두려워하지 않아요. 웃기려고 몸으로 승부하는 장면을 보면 같이 웃어줄 수 있어요?","私はリーダーですけど、バラエティでは体を張ることも怖くないんです。笑わせようと体で勝負する場面を見たら、一緒に笑ってくれますか？"],"options":[["네, 크게 웃으면서 응원까지 하게 돼요.","はい、大きく笑いながら応援までしてしまいます。","좋아요, 그 웃음이면 저 더 과감하게 할 수 있어요. 자, 다 같이 힘내요!","いいですね、その笑いがあれば私はもっと大胆にできます。さあ、みんなで頑張りましょう！"],["웃기면서도 괜찮을까 걱정부터 돼요.","面白いけど大丈夫かなと、まず心配になってしまいます。","걱정해 주는 마음 고마워요. 그래도 리더답게 씩씩하게 해볼게요.","心配してくれる気持ち、ありがとうございます。でもリーダーらしく元気にやってみますね。"]]},{"q":["아즈랑 놀 때는 리더 모드가 풀리고 그냥 동네 언니가 돼요. 강아지랑 있으면 에너지가 충전되는 느낌을 알아요?","アッズと遊ぶときはリーダーモードが解けて、ただの近所のお姉さんになるんです。犬と一緒にいるとエネルギーが充電される感じ、分かりますか？"],"options":[["네, 산책만 해도 기분이 확 충전돼요.","はい、散歩するだけでも気分がぐっと充電されます。","맞아요, 아즈랑 걷다 보면 저도 어느새 웃고 있어요.","そうです、アッズと歩いていると私もいつの間にか笑っていますよ。"],["저는 조용히 옆에 앉아 있을 때 더 충전돼요.","私は静かに横に座っているときの方が充電されます。","그것도 좋아요. 아즈도 옆에 붙어 있으면 마음이 놓이거든요.","それもいいですね。アッズも横にくっついていると安心するんですよ。"]]}],"ive-gaeul":[{"q":["랩 파트에서는 발음을 또렷하게 하려고 신경 써요. 빠르게 말할 때 제일 또박또박 들리는 소리가 있었어요?","ラップのパートでは発音をはっきりさせるよう意識しているんです。速く話すとき、一番はっきり聞こえる音はありましたか？"],"options":[["끝소리가 또렷해서 가사가 잘 들렸어요.","語尾の音がはっきりしていて、歌詞がよく聞こえました。","끝소리까지 들어주셨네요. 차분하게, 하지만 강하게 전하고 싶었어요.","語尾の音まで聴いてくれたんですね。落ち着いて、でも強く届けたかったんですよ。"],["리듬에 맞춰 끊어 읽는 부분이 귀에 남았어요.","リズムに合わせて区切る部分が耳に残りました。","그 끊는 타이밍을 연습했어요. 알아봐 주셔서 기뻐요.","その区切るタイミングを練習したんです。気づいてくれて嬉しいですよ。"]]},{"q":["가을이라는 이름처럼 선선한 바람 부는 계절을 좋아해요. 바람이 차가워지면 제일 먼저 뭐가 떠올라요?","秋という名前のように、涼しい風が吹く季節が好きなんです。風が冷たくなると、最初に何が思い浮かびますか？"],"options":[["따뜻한 스웨터를 꺼내 입고 싶어져요.","暖かいセーターを取り出して着たくなります。","스웨터의 포근함, 가을이랑 잘 어울려요. 저도 그 계절감이 좋아요.","セーターの温かさ、秋によく合いますね。私もその季節感が好きですよ。"],["바스락거리는 낙엽 소리가 떠올라요.","カサカサという落ち葉の音が思い浮かびます。","낙엽 소리는 조용해서 마음이 가라앉아요. 가을다운 대답이에요.","落ち葉の音は静かで心が落ち着きますね。秋らしい答えですよ。"]]}],"ive-rei":[{"q":["노트에 작은 캐릭터를 자주 그리는데, 오늘은 어떤 표정을 그려볼까요?","ノートに小さなキャラクターをよく描くんですけど、今日はどんな表情を描いてみましょうか？"],"options":[["활짝 웃는 표정이요. 보기만 해도 기분 좋아져요.","ぱっと笑う表情です。見ているだけで気分が良くなります。","좋아요, 웃는 얼굴로 그려볼게요. 나비처럼 가볍게 날아갈 것 같아요!","いいですね、笑顔で描いてみますね。蝶みたいに軽く飛んでいきそうです！"],["졸린 표정이요. 귀엽게 늘어진 느낌이 좋아요.","眠そうな表情です。可愛くぐったりした感じが好きです。","졸린 캐릭터, 상상만 해도 귀여워요. 볼을 통통하게 그려볼게요.","眠そうなキャラクター、想像するだけで可愛いです。ほっぺをぷっくり描いてみますね。"]]},{"q":["랩에 일본어를 섞는 게 제 포인트예요. 한국어 사이에 일본어가 튀어나오면 귀엽게 들려요, 아니면 깜짝 놀라요?","ラップに日本語を混ぜるのがあたしのポイントなんです。韓国語の間に日本語が出てくると、可愛く聞こえますか、それともびっくりしますか？"],"options":[["귀엽게 들려서 그 부분만 계속 따라 해요.","可愛く聞こえて、その部分だけずっと真似しています。","정말요? 그럼 다음 랩에도 일본어를 살짝 섞어볼게요!","本当ですか？じゃあ次のラップにも日本語をそっと混ぜてみますね！"],["깜짝 놀라서 더 기억에 남아요.","びっくりして、余計に記憶に残ります。","놀란 만큼 기억에 남으면 성공이에요. 두 나라 말을 오가는 게 제 일상이거든요.","びっくりした分だけ記憶に残れば成功です。二つの国の言葉を行き来するのがあたしの日常なんですよ。"]]}],"ive-wonyoung":[{"q":["일이 잘 안 풀릴 때도 좋은 쪽으로 생각하려고 해요. 오늘 '럭키비키'라고 바꿔 말할 수 있는 일이 있었어요?","うまくいかないときも、良い方向に考えようとするんです。今日「ラッキービッキー」と言い換えられることはありましたか？"],"options":[["작은 실수를 했는데 덕분에 천천히 하게 됐어요.","小さなミスをしたけど、おかげでゆっくりできるようになりました。","그게 바로 원영적 사고예요. 천천히 하면 더 예쁘게 완성돼요!","それがまさにウォニョン的思考です。ゆっくりすればもっときれいに仕上がりますよ！"],["아직은 없지만 지금부터 찾아보려고 해요.","まだないけど、今から探してみようと思います。","좋아요, 찾는 순간부터 이미 럭키비키예요. 저랑 같이 찾아봐요!","いいですね、探し始めた瞬間からもうラッキービッキーです。あたしと一緒に探してみましょう！"]]},{"q":["달콤하고 예쁜 딸기를 보면 기분이 좋아져요. 딸기는 그냥 먹는 게 좋아요, 아니면 디저트 위에 올라간 게 좋아요?","甘くて可愛いいちごを見ると気分が良くなるんです。いちごはそのまま食べるのが好きですか、それともデザートの上に乗っているのが好きですか？"],"options":[["그냥 한입 베어 무는 게 제일 달콤해요.","そのまま一口かじるのが一番甘いです。","맞아요, 딸기 자체가 이미 디저트예요. 한입에 행복해져요!","そうです、いちご自体がもうデザートです。一口で幸せになりますよ！"],["케이크 위에 올라간 딸기가 제일 예뻐요.","ケーキの上に乗ったいちごが一番可愛いです。","케이크 위 딸기는 공주님 자리 같아요. 보기만 해도 설레죠?","ケーキの上のいちごはプリンセスの席みたいです。見るだけでときめきますよね？"]]}],"ive-liz":[{"q":["노래할 때 감정을 담는 걸 좋아하는데, 제 목소리가 제일 저답게 들리는 순간이 언제예요?","歌うとき感情を込めるのが好きなんですけど、あたしの声が一番あたしらしく聞こえる瞬間はいつですか？"],"options":[["부드럽게 이어지는 부분에서 제일 자연스러워요.","柔らかくつながる部分で一番自然です。","그렇게 말해 주면 쑥스럽지만 기뻐요. 보조개가 쏙 들어갈 것 같아요.","そう言ってくれると照れますけど嬉しいです。えくぼがすっと入っちゃいそうです。"],["힘 있게 뻗는 부분에서 목소리가 빛나요.","力強く伸びる部分で声が輝いています。","고마워요. 그 부분은 감정을 꾹 담아서 부르려고 해요.","ありがとうございます。その部分は感情をぎゅっと込めて歌おうとしているんですよ。"]]},{"q":["제주도 바다를 보면 마음이 편해져요. 바다 냄새를 맡으면 조용히 걷고 싶어져요, 아니면 그냥 앉아서 보고 싶어져요?","済州島の海を見ると心が落ち着くんです。海の匂いを嗅ぐと、静かに歩きたくなりますか、それとも座って眺めたくなりますか？"],"options":[["천천히 걸으면서 파도 소리를 듣고 싶어요.","ゆっくり歩きながら波の音を聞きたいです。","걷다 보면 마음이 조금씩 풀려요. 제주 바다가 그런 힘이 있어요.","歩いていると心が少しずつほぐれます。済州の海にはそういう力があるんですよ。"],["앉아서 아무 생각 없이 바라보고 싶어요.","座って何も考えずに眺めたいです。","그것도 좋아요. 가만히 보고만 있어도 마음이 편해져요.","それもいいですね。じっと見ているだけでも心が落ち着きますよ。"]]}],"ive-leeseo":[{"q":["학교생활이랑 활동을 같이 하는 게 가끔 신기해요. 친구들이 응원해 주면 어떤 말이 제일 힘이 돼요?","学校生活と活動を両立しているのが、たまに不思議に感じるんです。友達が応援してくれるとき、どんな言葉が一番力になりますか？"],"options":[["할 수 있다는 한마디가 제일 힘이 돼요.","「できるよ」の一言が一番力になります。","맞아요, 그 한마디면 저도 씩씩해져요. 우리 같이 힘내요!","そうです、その一言で私も元気になります。一緒に頑張りましょう！"],["맛있는 거 사 준다는 말이 제일 반가워요.","おいしいものを買ってくれるという言葉が一番嬉しいです。","그건 반칙이죠, 바로 웃음이 나요. 젤리까지 있으면 완벽해요!","それは反則です、すぐ笑顔になります。ゼリーまであれば完璧ですよ！"]]},{"q":["젤리의 쫀득한 식감이 재미있어요. 씹을수록 맛이 나는 게 좋아요, 아니면 한입에 톡 터지는 게 좋아요?","ゼリーのもちもちした食感が楽しいんです。噛むほど味が出るのが好きですか、それとも一口でぷちっと弾けるのが好きですか？"],"options":[["쫀득하게 오래 씹는 맛이 좋아요.","もちもちと長く噛む味わいが好きです。","저랑 똑같네요. 씹을수록 재미있어서 자꾸 손이 가요.","私と一緒ですね。噛むほど楽しくて、つい手が伸びますよ。"],["톡 터지면서 과일 맛이 확 나는 게 좋아요.","ぷちっと弾けて果物の味がぱっと広がるのが好きです。","톡 터지는 순간이 제일 신나요. 표정까지 같이 터질 것 같아요!","ぷちっと弾ける瞬間が一番楽しいです。表情まで一緒に弾けそうです！"]]}],"le-sserafim-sakura":[{"q":["쉬는 날 게임에 몰입하면 시간 가는 줄 몰라요. 시작하면 끝을 봐야 하는 편이에요, 아니면 중간에 쉬어가는 편이에요?","休みの日にゲームに没頭すると、時間が経つのを忘れてしまうんです。始めたら最後までやり切る方ですか、それとも途中で休む方ですか？"],"options":[["끝을 봐야 마음이 놓여서 계속하게 돼요.","最後までやらないと落ち着かなくて、続けてしまいます。","그 집중력, 저랑 닮았네요. 대신 눈은 가끔 쉬어 주세요.","その集中力、私と似ていますね。その代わり、目はたまに休ませてくださいね。"],["중간중간 쉬면서 천천히 즐기는 편이에요.","途中で休みながら、ゆっくり楽しむ方です。","천천히 즐기는 것도 좋아요. 마루랑 있으면 저도 그렇게 돼요.","ゆっくり楽しむのもいいですね。マルと一緒にいると私もそうなりますよ。"]]},{"q":["뜨개질로 멤버들에게 선물 만들 때 한 코 한 코 정성을 담아요. 직접 만든 선물은 어떤 색이 제일 마음에 들어요?","編み物でメンバーにプレゼントを作るとき、一目一目に心を込めるんです。手作りのプレゼントは、どんな色が一番気に入りますか？"],"options":[["따뜻한 색이면 마음까지 포근해져요.","暖かい色だと心までほっこりします。","따뜻한 색으로 한 코 한 코 떠볼게요. 받는 사람이 웃으면 좋겠어요.","暖かい色で一目一目編んでみますね。受け取る人が笑ってくれたら嬉しいです。"],["차분한 색이면 오래 곁에 두고 싶어져요.","落ち着いた色だと、長くそばに置きたくなります。","차분한 색도 좋아요. 조용히 곁에 있어 주는 마루 같아요.","落ち着いた色もいいですね。静かにそばにいてくれるマルみたいですよ。"]]}],"le-sserafim-chaewon":[{"q":["무대 전에는 멤버들 눈을 한 번씩 맞춰요. 시작 전에 눈을 맞추면 긴장이 풀릴 것 같아요, 아니면 더 떨릴 것 같아요?","ステージの前にはメンバー全員と目を合わせるんです。始まる前に目を合わせると緊張がほぐれそうですか、それとももっと震えそうですか？"],"options":[["눈을 맞추면 마음이 놓여서 긴장이 풀려요.","目を合わせると安心して、緊張がほぐれます。","그럼 저가 먼저 눈 맞춰줄게요. 헤헤, 믿고 따라와요!","じゃああたしが先に目を合わせてあげますね。へへ、信じてついてきてください！"],["더 떨리지만 집중은 확실히 돼요.","もっと震えますけど、集中は確かにできます。","떨리는 만큼 집중되는 거예요. 리더인 제가 옆에서 잡아줄게요.","震える分だけ集中できるんですよ。リーダーのあたしが横で支えてあげますね。"]]},{"q":["단발머리가 제 트레이드마크가 됐는데, 시원해 보여요 아니면 귀여워 보여요?","ボブヘアがあたしのトレードマークになったんですけど、すっきりして見えますか、それとも可愛く見えますか？"],"options":[["시원해 보여서 눈매가 더 또렷해요.","すっきりして見えて、目元がもっと際立っています。","치타 같다는 말, 그 눈매 때문인가 봐요. 시원하다는 말 좋아요!","チーターみたいって言われるのは、その目元のせいかもしれません。すっきりしてるって言葉、好きですよ！"],["귀여워 보여서 웃을 때 더 밝아 보여요.","可愛く見えて、笑うときもっと明るく見えます。","귀엽다는 말 들으면 헤헤 웃게 돼요. 단발 하길 잘했네요!","可愛いって言われると、へへって笑っちゃいます。ボブにして良かったです！"]]}],"le-sserafim-yunjin":[{"q":["성악에서 배운 발성이 지금 노래의 밑바탕이에요. 길게 뻗는 소리를 들으면 숨이 같이 길어지는 느낌이 들어요?","声楽で習った発声が今の歌の土台なんです。長く伸びる声を聴くと、息も一緒に長くなる感じがしますか？"],"options":[["네, 저도 모르게 숨을 길게 쉬게 돼요.","はい、無意識に息を長く吸ってしまいます。","그 숨이 노래의 시작이에요. 오페라에서 배운 게 지금도 살아 있어요.","その息が歌の始まりです。オペラで習ったことが今も生きているんですよ。"],["숨보다 목소리의 울림에 먼저 집중하게 돼요.","息よりも声の響きに先に集中してしまいます。","울림을 들어주는 귀, 정말 좋아요. 저 목소리 더 깊어질 것 같아요.","響きを聴いてくれる耳、本当に好きです。あたしの声がもっと深くなりそうですよ。"]]},{"q":["기타 치면서 곡 쓸 때 제일 솔직해져요. 솔직한 가사는 조용한 멜로디가 어울려요, 아니면 힘찬 멜로디가 어울려요?","ギターを弾きながら曲を書くとき、一番素直になれるんです。正直な歌詞には静かなメロディーが合いますか、それとも力強いメロディーが合いますか？"],"options":[["조용한 멜로디에 실리면 말이 더 또렷이 들려요.","静かなメロディーに乗ると、言葉がもっとはっきり聞こえます。","맞아요, 조용할수록 솔직한 말이 선명해져요. 기타 한 대로 충분해요.","そうです、静かなほど正直な言葉が鮮明になります。ギター一本で十分ですよ。"],["힘찬 멜로디에 실리면 마음이 확 터져 나와요.","力強いメロディーに乗ると、心がぱっと飛び出してきます。","그 터지는 느낌도 좋아요. 솔직함은 가끔 크게 외치고 싶어지거든요.","その弾ける感じも好きです。正直な気持ちは、たまに大きく叫びたくなるんですよ。"]]}],"le-sserafim-kazuha":[{"q":["발레를 오래 해서 몸의 선을 신경 쓰는 습관이 있어요. 춤출 때 손끝까지 길어 보이는 움직임이 눈에 들어와요?","バレエを長くやっていたので、体のラインを意識する癖があるんです。踊るとき、手の先まで長く見える動きが目に入りますか？"],"options":[["네, 손끝이 길어 보이면 춤이 더 우아해 보여요.","はい、手の先が長く見えると踊りがもっと優雅に見えます。","손끝까지 봐주셔서 기뻐요. 발레에서 배운 선이 몸에 배어 있어요.","手の先まで見てくれて嬉しいです。バレエで習ったラインが体に染みついているんですよ。"],["저는 자세가 흔들리지 않는 모습이 먼저 보여요.","私は姿勢がぶれない姿が先に見えます。","자세는 코어 힘에서 나와요. 복근도 그 연습으로 만든 거예요.","姿勢は体幹の力から生まれます。腹筋もその練習で作ったものなんですよ。"]]},{"q":["일본에서 와서 한국어로 말할 때는 아직도 설레요. 다른 언어로 말할 때 목소리가 조금 달라지는 느낌이 있어요?","日本から来て韓国語で話すときは、今でもドキドキするんです。別の言語で話すとき、声が少し変わる感じはありますか？"],"options":[["네, 조금 부드러워지고 조심스러워져요.","はい、少し柔らかくなって慎重になります。","저도 그래요. 조심스러운 만큼 마음이 더 전해지는 것 같아요.","私もそうです。慎重な分だけ、気持ちがもっと伝わる気がしますよ。"],["오히려 용기가 나서 더 또렷하게 말하게 돼요.","むしろ勇気が出て、もっとはっきり話せるようになります。","또렷하게 말하는 용기, 멋져요. 저도 한국어로 말할 때 그 설렘을 느껴요.","はっきり話す勇気、素敵です。私も韓国語で話すとき、そのドキドキを感じるんですよ。"]]}],"le-sserafim-eunchae":[{"q":["뮤직뱅크 MC를 하면서 생방송의 떨림을 배웠어요. 생방송이면 긴장이 먼저 와요, 아니면 재미가 먼저 와요?","ミュージックバンクのMCをしながら、生放送の緊張感を学んだんです。生放送だと、緊張が先に来ますか、それとも楽しさが先に来ますか？"],"options":[["긴장이 먼저 와서 손에 땀이 나요.","緊張が先に来て、手に汗をかきます。","저도 처음엔 떨렸어요. 그래도 웃으면 긴장이 조금 풀려요!","私も最初は震えました。でも笑うと緊張が少しほぐれますよ！"],["재미가 먼저 와서 오히려 신나요.","楽しさが先に来て、むしろワクワクします。","그 텐션 좋아요! 생방송은 떨리지만 재미가 이기는 순간이 있어요.","そのテンション、いいですね！生放送は緊張しますけど、楽しさが勝つ瞬間があるんですよ。"]]},{"q":["언니들 사이에서 분위기를 띄우는 걸 좋아해요. 조용한 방에 들어가면 먼저 말을 거는 편이에요, 아니면 분위기를 살피는 편이에요?","お姉さんたちの間で場を盛り上げるのが好きなんです。静かな部屋に入ったら、先に話しかける方ですか、それとも雰囲気を見る方ですか？"],"options":[["먼저 말을 걸어서 분위기를 풀어요.","先に話しかけて雰囲気をほぐします。","저랑 똑같아요! 막내인 제가 웃음을 많이 줘야 하니까요.","私と一緒です！マンネの私が笑いをたくさんあげなきゃいけませんからね。"],["분위기를 살핀 뒤에 장난을 쳐요.","雰囲気を見たあとでふざけます。","살피고 치는 장난이 제일 잘 먹혀요. 타이밍이 중요하죠!","見極めてからのいたずらが一番ウケます。タイミングが大事ですよね！"]]}],"newjeans-minji":[{"q":["가방에 책 한 권을 넣어 다니고, 일기를 쓰면 하루가 정리돼요. 하루를 정리할 때는 읽는 게 좋아요, 쓰는 게 좋아요?","バッグに本を一冊入れて持ち歩いて、日記を書くと一日が整理されるんです。一日を整理するとき、読むのが好きですか、書くのが好きですか？"],"options":[["책을 읽으면 생각이 천천히 가라앉아요.","本を読むと考えがゆっくり落ち着きます。","읽는 시간은 저한테도 힐링이에요. 조용히 몰입하는 게 좋아요.","読む時間は私にとっても癒しです。静かに没頭するのが好きなんですよ。"],["일기를 쓰면 머릿속이 한눈에 정리돼요.","日記を書くと頭の中が一目で整理されます。","쓰고 나면 하루가 정리되는 기분, 저도 알아요. 맏언니답게 차분해져요.","書いたあと一日が整理される気分、私も分かります。長女らしく落ち着くんですよ。"]]},{"q":["갓 구운 빵 냄새를 맡으면 기분이 좋아져요. 빵은 따뜻할 때 바로 먹는 게 좋아요, 아니면 식은 뒤 천천히 먹는 게 좋아요?","焼きたてのパンの匂いを嗅ぐと気分が良くなるんです。パンは温かいうちにすぐ食べるのが好きですか、それとも冷めてからゆっくり食べるのが好きですか？"],"options":[["따뜻할 때 한입 먹는 게 제일 행복해요.","温かいうちに一口食べるのが一番幸せです。","그 첫입이 제일 맛있죠. 빵 냄새만으로도 기분이 좋아져요.","その最初の一口が一番おいしいですよね。パンの匂いだけでも気分が良くなりますよ。"],["식은 뒤에 천천히 씹는 맛이 좋아요.","冷めてからゆっくり噛む味わいが好きです。","천천히 먹는 빵도 매력이 있어요. 책 읽으면서 먹으면 더 좋아요.","ゆっくり食べるパンも魅力があります。本を読みながら食べるともっといいですよ。"]]}],"newjeans-hanni":[{"q":["기타 치면서 노래 부르는 잔잔한 시간을 좋아해요. 조용한 노래는 혼자 듣는 게 좋아요, 아니면 같이 흥얼거리는 게 좋아요?","ギターを弾きながら歌う穏やかな時間が好きなんです。静かな歌は一人で聴くのが好きですか、それとも一緒に口ずさむのが好きですか？"],"options":[["혼자 조용히 들으면 마음이 가라앉아요.","一人で静かに聴くと心が落ち着きます。","그 잔잔함이 좋아요. 저도 기타 치면서 혼자 노래할 때가 많아요.","その穏やかさが好きです。あたしもギターを弾きながら一人で歌うことが多いんですよ。"],["같이 흥얼거리면 노래가 더 따뜻해져요.","一緒に口ずさむと歌がもっと温かくなります。","같이 부르는 소리가 겹치면 정말 따뜻해요. 그럼 살짝 따라 불러봐요!","一緒に歌う声が重なると本当に温かいです。じゃあそっと一緒に歌ってみてください！"]]},{"q":["베트남은 제 뿌리라 부모님 고향 음식을 좋아해요. 집밥 같은 맛을 먹으면 마음이 놓이는 느낌이 들어요?","ベトナムはあたしのルーツで、両親の故郷の食べ物が好きなんです。家庭の味のようなものを食べると、ほっとする感じがしますか？"],"options":[["네, 익숙한 맛이면 마음이 바로 놓여요.","はい、慣れた味だと心がすぐほっとします。","뿌리가 담긴 맛은 특별해요. 부모님 고향 음식이 저한테 그래요.","ルーツが詰まった味は特別です。両親の故郷の食べ物があたしにとってそうなんですよ。"],["새로운 맛을 만날 때 더 설레요.","新しい味に出会うときの方がときめきます。","새로운 맛도 좋아요. 호주에서 자라면서 넓은 하늘만큼 입맛도 넓어졌나 봐요.","新しい味も好きです。オーストラリアで育って、広い空みたいに味覚も広がったのかもしれませんね。"]]}],"newjeans-danielle":[{"q":["긴 웨이브 머리를 풀면 라푼젤 같다는 말을 들어요. 바람에 머리가 날리면 기분이 가벼워지는 느낌을 알아요?","長いウェーブ髪を下ろすとラプンツェルみたいだと言われるんです。風に髪がなびくと気分が軽くなる感じ、分かりますか？"],"options":[["네, 바람 맞으면 마음까지 가벼워져요.","はい、風を受けると心まで軽くなります。","그 느낌이에요! 호주 햇살 아래서 웃는 것처럼 기분이 확 좋아져요.","その感じです！オーストラリアの太陽の下で笑うみたいに、気分がぐっと良くなりますよ。"],["머리가 엉킬까 봐 조금 걱정돼요.","髪が絡まらないか少し心配になります。","걱정되는 마음도 알아요. 그래도 바람에 날리는 순간은 정말 좋아요!","心配な気持ちも分かります。でも風になびく瞬間は本当に気持ちいいんですよ！"]]},{"q":["그림 그리는 것도 물에서 노는 것도 좋아해요. 햇살 아래에서는 색을 고르는 게 좋아요, 아니면 물에 발을 담그는 게 좋아요?","絵を描くのも水の中で遊ぶのも好きなんです。太陽の下では、色を選ぶのが好きですか、それとも水に足を浸すのが好きですか？"],"options":[["밝은 색을 고르면 기분까지 환해져요.","明るい色を選ぶと気分まで明るくなります。","밝은 색 좋아요! 햇살 같은 색으로 그리면 저답게 완성돼요.","明るい色、いいですね！太陽みたいな色で描くとあたしらしく仕上がりますよ。"],["물에 발을 담그면 시원해서 웃음이 나요.","水に足を浸すと涼しくて笑顔になります。","물에서 노는 웃음, 그게 제일 저다워요. 햇살 아래 있으면 더 신나요!","水の中で遊ぶ笑顔、それが一番あたしらしいです。太陽の下にいるともっと楽しくなりますよ！"]]}],"newjeans-haerin":[{"q":["조용히 음악 듣는 시간이 저한테는 큰 휴식이에요. 쉴 때는 가사 없는 음악이 좋아요, 아니면 익숙한 노래가 좋아요?","静かに音楽を聴く時間が私にとって大きな休息なんです。休むときは、歌詞のない音楽が好きですか、それとも慣れた歌が好きですか？"],"options":[["가사 없는 음악이면 생각이 비워져요.","歌詞のない音楽だと考えが空っぽになります。","생각이 비워지는 느낌, 저도 좋아요. 조용히 듣고만 있고 싶어져요.","考えが空っぽになる感じ、私も好きです。静かに聴いていたくなりますよ。"],["익숙한 노래면 마음이 편안해져요.","慣れた歌だと心が安らぎます。","익숙한 멜로디는 고양이가 좋아하는 자리 같아요. 편안해져요.","慣れたメロディーは、猫が好きな場所みたいです。安らぐんですよ。"]]},{"q":["부드럽고 고소한 아보카도를 좋아해요. 아보카도는 그냥 먹는 게 좋아요, 아니면 빵 위에 올리는 게 좋아요?","柔らかくて香ばしいアボカドが好きなんです。アボカドはそのまま食べるのが好きですか、それともパンの上に乗せるのが好きですか？"],"options":[["그냥 먹으면 고소한 맛이 제일 잘 느껴져요.","そのまま食べると香ばしい味が一番よく分かります。","맞아요, 아보카도 자체의 맛이 제일 좋아요. 취향이 비슷하네요.","そうです、アボカド自体の味が一番好きです。好みが似ていますね。"],["빵 위에 올리면 부드럽게 어우러져요.","パンの上に乗せると柔らかく調和します。","빵이랑 같이 먹는 것도 좋아요. 조용히 한입씩 먹고 싶어져요.","パンと一緒に食べるのも好きです。静かに一口ずつ食べたくなりますよ。"]]}],"newjeans-hyein":[{"q":["그림 그릴 때 색깔 고르는 시간이 재미있어요. 먼저 밝은 색부터 골라요, 아니면 어두운 색으로 분위기를 잡아요?","絵を描くとき、色を選ぶ時間が楽しいんです。まず明るい色から選びますか、それとも暗い色で雰囲気を作りますか？"],"options":[["밝은 색부터 고르면 그림이 환해져요.","明るい色から選ぶと絵が明るくなります。","밝은 색으로 시작하면 상상력이 확 펼쳐져요. 저도 그 순간이 좋아요!","明るい色で始めると想像力がぐっと広がります。私もその瞬間が好きですよ！"],["어두운 색으로 먼저 분위기를 잡아요.","暗い色でまず雰囲気を作ります。","어두운 색으로 잡은 분위기, 멋져요. 그 위에 밝은 색이 더 빛나겠어요.","暗い色で作った雰囲気、素敵です。その上で明るい色がもっと輝きそうですよ。"]]},{"q":["모델 경험이 있어서 카메라 앞에 서는 게 익숙해요. 카메라를 보면 자연스럽게 웃는 편이에요, 아니면 표정을 고르는 데 시간이 걸려요?","モデルの経験があるので、カメラの前に立つのに慣れているんです。カメラを見ると自然に笑う方ですか、それとも表情を選ぶのに時間がかかりますか？"],"options":[["자연스럽게 웃음이 먼저 나와요.","自然に笑顔が先に出ます。","자연스러운 웃음이 제일 예뻐요. 막내인 저도 언니들 앞에서 그렇게 웃어요.","自然な笑顔が一番きれいです。マンネの私もお姉さんたちの前でそう笑うんですよ。"],["표정을 고르느라 조금 시간이 걸려요.","表情を選ぶのに少し時間がかかります。","고르는 시간도 필요해요. 마음에 드는 표정이 나오면 더 자신 있어져요.","選ぶ時間も必要です。気に入る表情が出ると、もっと自信が持てるんですよ。"]]}],"i-dle-miyeon":[{"q":["공주 같다는 말을 들으면 쑥스럽지만, 노래할 때는 목소리로 확실히 보여주고 싶어요. 제 목소리에서 부드러운 느낌이 먼저 와요, 아니면 단단한 느낌이 먼저 와요?","お姫様みたいだと言われると照れてしまいますけど、歌うときは声でしっかり見せたいんです。私の声からは、柔らかい感じが先に来ますか、それともしっかりした感じが先に来ますか？"],"options":[["부드러운 느낌이 먼저 와서 마음이 편해져요.","柔らかい感じが先に来て、心が落ち着きます。","부드럽게 닿았다면 기뻐요. 감정을 담아 부르는 게 제일 좋아요.","柔らかく届いたなら嬉しいです。感情を込めて歌うのが一番好きなんですよ。"],["단단한 느낌이 먼저 와서 목소리가 빛나요.","しっかりした感じが先に来て、声が輝いています。","그 말 고마워요. 노래할 때 제 목소리가 제일 빛나는 순간이에요.","その言葉、ありがとうございます。歌うとき私の声が一番輝く瞬間なんですよ。"]]},{"q":["매콤한 라면 국물 한 입이면 행복해져요. 라면은 국물부터 맛보는 편이에요, 아니면 면부터 들어 올리는 편이에요?","辛いラーメンのスープを一口飲むと幸せになるんです。ラーメンはスープから味わう方ですか、それとも麺から持ち上げる方ですか？"],"options":[["국물부터 한 숟갈 맛봐야 시작돼요.","スープをまず一口味わわないと始まりません。","맞아요, 매콤한 국물 한 입이 행복의 시작이에요.","そうです、辛いスープの一口が幸せの始まりですよ。"],["면을 먼저 들어 올려서 후루룩 먹어요.","麺をまず持ち上げて、つるっと食べます。","면부터 먹는 모습 상상하니 저도 배고파져요. 라면은 역시 행복이에요.","麺から食べる姿を想像したら私もお腹が空いてきました。ラーメンはやっぱり幸せですよ。"]]}],"i-dle-minnie":[{"q":["피아노를 치면 마음이 차분해지고 곡 쓸 때도 도움이 돼요. 잔잔한 피아노 소리를 들으면 어떤 장면이 떠올라요?","ピアノを弾くと心が落ち着いて、曲を書くときも役に立つんです。穏やかなピアノの音を聴くと、どんな場面が思い浮かびますか？"],"options":[["밤 창가에 앉아 있는 장면이 떠올라요.","夜の窓辺に座っている場面が思い浮かびます。","밤 창가의 피아노, 몽환적인 장면이에요. 그 분위기로 곡을 쓰고 싶어져요.","夜の窓辺のピアノ、夢幻的な場面ですね。その雰囲気で曲を書きたくなりますよ。"],["비가 조용히 내리는 거리가 떠올라요.","雨が静かに降る通りが思い浮かびます。","빗소리랑 피아노가 겹치면 마음이 더 차분해져요. 예쁜 상상이에요.","雨音とピアノが重なると心がもっと落ち着きます。きれいな想像ですね。"]]},{"q":["태국에서 왔지만 한국어로 곡 쓰는 것도 좋아해요. 다른 언어로 마음을 적으면 단어가 더 조심스럽게 골라지는 느낌이 있어요?","タイから来ましたけど、韓国語で曲を書くのも好きなんです。別の言語で気持ちを書くと、言葉をより慎重に選ぶ感じがしますか？"],"options":[["네, 한 단어씩 조심스럽게 고르게 돼요.","はい、一語ずつ慎重に選ぶようになります。","조심스럽게 고른 단어는 마음이 더 깊이 담겨요. 저도 한국어로 쓸 때 그래요.","慎重に選んだ言葉には気持ちがより深く込められます。私も韓国語で書くときそうなんですよ。"],["오히려 솔직하게 툭 적게 돼요.","むしろ正直にぽんと書いてしまいます。","솔직하게 적힌 말도 매력이 있어요. 몽환적인 목소리로 부르면 더 특별해져요.","正直に書かれた言葉も魅力があります。夢幻的な声で歌うともっと特別になりますよ。"]]}],"i-dle-soyeon":[{"q":["곡 만들 때 저는 콘셉트 그림부터 그려요. 무언가 시작할 때 전체 그림부터 그리는 편이에요, 아니면 작은 부분부터 손대는 편이에요?","あたしは曲を作るときコンセプトの絵から描くんですけど、あなたは何かを始めるとき全体像から描く方ですか、それとも小さな部分から手をつける方ですか？"],"options":[["전체 그림을 먼저 정하면 마음이 편해져요.","全体像を先に決めると心が落ち着きます。","역시 리더 타입이네요. 그림이 선명하면 멤버들 색도 더 잘 살아나거든요.","やっぱりリーダータイプですね。絵が鮮明だとメンバーの色ももっと生きるんですよ。"],["작은 부분부터 하나씩 완성하는 게 좋아요.","小さな部分から一つずつ完成させるのが好きです。","그 방식도 멋져요. 가사 한 줄처럼 작은 조각이 모여 곡이 되니까요.","そのやり方も素敵です。歌詞一行みたいな小さなかけらが集まって曲になりますから。"]]},{"q":["무대 끝나고 제 랩 파트 다시 들으면 아쉬운 곳이 꼭 보여요. 자기 목소리 녹음해서 들어본 적 있어요?","あたしはステージが終わって自分のラップパートを聴き直すと、気になるところが必ず見えるんですけど、あなたは自分の声を録音して聴いたことがありますか？"],"options":[["있어요. 생각보다 낯설어서 깜짝 놀랐어요.","あります。思ったより知らない声みたいでびっくりしました。","그 낯섦이 중요해요. 거기서 톤을 어떻게 다듬을지 보이거든요.","その違和感が大事なんです。そこでトーンをどう磨くかが見えてきますから。"],["아직 없어요. 조금 부끄러울 것 같아요.","まだありません。少し恥ずかしい気がします。","처음엔 다 그래요. 짧은 한 줄만 녹음해 봐도 재미있을 거예요.","最初はみんなそうですよ。短い一行だけ録音してみても楽しいと思います。"]]}],"i-dle-yuqi":[{"q":["제 목소리 처음 들으면 낮아서 놀라는 분들이 많아요. 목소리는 어떤 말을 자주 들어요?","あたしの声は初めて聞くと低くて驚く人が多いんですけど、あなたの声はどんなことをよく言われますか？"],"options":[["차분하다는 말을 자주 들어요.","落ち着いているとよく言われます。","와, 차분한 목소리 부러워요! 저는 텐션 오르면 바로 커지거든요.","わあ、落ち着いた声がうらやましいです！あたしはテンションが上がるとすぐ大きくなっちゃうんです。"],["밝고 높다는 말을 들어요.","明るくて高いと言われます。","그럼 우리 둘이 노래하면 조화가 딱 맞겠네요! 낮은 소리랑 높은 소리, 상상만 해도 신나요.","じゃああたしたち二人で歌ったらハーモニーがぴったりですね！低い声と高い声、想像しただけでワクワクします。"]]},{"q":["공연 끝나도 몸 움직이면 에너지가 확 올라와요. 기운 없을 때 운동하는 편이에요, 푹 쉬는 편이에요?","公演が終わっても体を動かすとエネルギーがぐっと上がるんですけど、あなたは元気がないとき運動する方ですか、しっかり休む方ですか？"],"options":[["가볍게 걸으면 기분이 나아져요.","軽く歩くと気分が良くなります。","그거예요! 걷기만 해도 텐션이 살아나죠. 같이 걸으면 더 시끄러워질지도 몰라요.","それです！歩くだけでもテンションが生き返りますよね。一緒に歩いたらもっと賑やかになるかもしれません。"],["푹 자고 쉬어야 회복돼요.","ぐっすり寝て休まないと回復しません。","맞아요, 쉴 땐 확실히 쉬어야 해요. 그래야 다음에 또 신나게 움직이죠!","そうです、休むときはしっかり休まないと。そうしてこそ次にまた元気に動けますから！"]]}],"i-dle-shuhua":[{"q":["저는 솔직하게 말해서 직설적이라는 말을 들어요. 하고 싶은 말을 바로 하는 편이에요?","私は正直に話すのでストレートだと言われるんですけど、あなたは言いたいことをすぐ言う方ですか？"],"options":[["네, 돌려 말하는 게 더 어려워요.","はい、遠回しに言う方が難しいです。","그게 편하죠. 솔직하면 오해도 적어요.","その方が楽ですよね。正直だと誤解も少ないです。"],["상대 기분을 먼저 생각해요.","相手の気持ちを先に考えます。","그것도 좋은 태도예요. 저는 가끔 너무 직설적이라 조심하려고 해요.","それもいい姿勢です。私はたまにストレートすぎるので気をつけようとしています。"]]},{"q":["집에 가면 하쿠랑 마타랑 있는 시간이 제일 편해요. 강아지랑 있으면 어떤 기분이 들어요?","家に帰るとハクとマタと一緒にいる時間が一番落ち着くんですけど、あなたは犬と一緒にいるとどんな気持ちになりますか？"],"options":[["순한 눈을 보면 마음이 부드러워져요.","優しい目を見ると心が柔らかくなります。","맞아요. 그 눈빛 앞에서는 저도 한없이 부드러워져요.","そうです。そのまなざしの前では私もとことん優しくなります。"],["산책하면 시간이 금방 가요.","散歩すると時間があっという間に過ぎます。","강아지랑 있으면 원래 시간 가는 줄 몰라요. 그게 제일 좋아요.","犬と一緒にいると、もともと時間が経つのを忘れます。それが一番好きです。"]]}],"itzy-yeji":[{"q":["고양이 같은 눈매라는 말을 자주 들어요. 동물에 비유하면 어떤 동물이랑 닮았다는 말을 들어요?","あたしは猫みたいな目元だと言われることが多いんですけど、あなたは動物にたとえると、どんな動物に似ていると言われますか？"],"options":[["강아지처럼 순해 보인대요.","子犬みたいに優しく見えるそうです。","와, 그럼 우리 둘이 있으면 고양이랑 강아지 조합이네요. 귀여울 것 같아요.","わあ、じゃああたしたち二人でいると猫と子犬の組み合わせですね。可愛くなりそうです。"],["아직 들어본 적 없어요.","まだ言われたことがありません。","그럼 오늘부터 제가 찾아볼게요. 표정을 보면 금방 알 수 있을 것 같아요.","じゃあ今日からあたしが探してみます。表情を見ればすぐ分かりそうです。"]]},{"q":["연습할 때는 멤버들을 먼저 챙기려고 해요. 힘들 때 옆 사람한테 먼저 말하는 편이에요?","練習のときはメンバーをまず気遣うようにしているんですけど、あなたはつらいとき隣の人に先に話す方ですか？"],"options":[["네, 말하면 마음이 가벼워져요.","はい、話すと心が軽くなります。","잘했어요. 리더인 저도 멤버들이 말해 주면 훨씬 챙기기 쉬워요.","よくできました。リーダーのあたしも、メンバーが話してくれるとずっと気遣いやすいんです。"],["혼자 정리한 뒤에 말해요.","一人で整理してから話します。","그 마음도 이해해요. 그래도 너무 혼자 안고 있지는 마세요, 알겠죠?","その気持ちも分かります。でもあまり一人で抱え込まないでくださいね、いいですか？"]]}],"itzy-lia":[{"q":["꿀 같은 목소리라는 말을 들으면 아직도 쑥스러워요. 칭찬 들으면 바로 웃는 편이에요, 쑥스러워지는 편이에요?","私は蜂蜜みたいな声だと言われると今でも照れてしまうんですけど、あなたは褒められるとすぐ笑う方ですか、照れてしまう方ですか？"],"options":[["바로 웃으면서 고맙다고 해요.","すぐ笑いながらありがとうと言います。","그 반응이 참 따뜻하네요. 칭찬한 사람도 기분 좋아질 거예요.","その反応がとても温かいですね。褒めた人も気分が良くなると思います。"],["쑥스러워서 말을 잘 못 해요.","照れてしまってうまく話せません。","저랑 똑같네요. 그래도 그 쑥스러움이 솔직해서 좋아요.","私と全く同じですね。でもその照れが正直で好きです。"]]},{"q":["캐나다에서 공부해서 영어로 얘기하는 게 편해요. 다른 언어로 말할 때 어떤 점이 제일 어려워요?","私はカナダで勉強していたので英語で話すのが楽なんですけど、あなたは別の言語で話すとき、どんな点が一番難しいですか？"],"options":[["단어가 갑자기 생각나지 않아요.","単語が急に思い出せません。","그럴 땐 쉬운 말로 바꿔 말하면 돼요. 뜻이 통하는 게 제일 중요해요.","そんなときは簡単な言葉に言い換えればいいんです。意味が通じることが一番大事です。"],["발음이 맞는지 걱정돼요.","発音が合っているか心配になります。","걱정하지 마세요. 부드럽게 천천히 말하면 충분히 전해져요.","心配しないでください。柔らかくゆっくり話せば十分伝わりますよ。"]]}],"itzy-ryujin":[{"q":["WANNABE 어깨춤, 거울 앞에서 따라 해 본 적 있어요? 생각보다 어깨 각도가 중요하거든요.","WANNABEの肩ダンス、鏡の前で真似してみたことがありますか？思ったより肩の角度が大事なんですよ。"],"options":[["해 봤는데 박자가 어려웠어요.","やってみたんですけどリズムが難しかったです。","박자만 잡으면 돼요. 어깨를 툭, 툭. 그 느낌이에요.","リズムさえつかめばいいんです。肩をトン、トン。その感じです。"],["아직 안 해 봤어요.","まだやったことがありません。","그럼 오늘 거울 앞에서 한 번만 해 보세요. 의외로 재미있어요.","じゃあ今日、鏡の前で一回だけやってみてください。意外と楽しいですよ。"]]},{"q":["웃을 때 생기는 수염 보조개가 제 매력 포인트예요. 웃을 때 어떤 표정이 제일 자연스러워요?","あたしは笑うときにできるひげえくぼが魅力ポイントなんですけど、あなたは笑うときどんな表情が一番自然ですか？"],"options":[["눈까지 같이 웃는 표정이요.","目まで一緒に笑う表情です。","그게 제일 솔직한 웃음이죠. 무대에서도 표정이 곡을 완성해요.","それが一番正直な笑顔ですよね。ステージでも表情が曲を完成させます。"],["입꼬리만 살짝 올라가요.","口角だけ少し上がります。","쿨한 느낌이네요. 그런 절제된 표정도 매력 있어요.","クールな感じですね。そういう抑えた表情も魅力があります。"]]}],"itzy-chaeryeong":[{"q":["깃털처럼 가볍게 춤춘다는 말을 들어요. 춤출 때 힘 있는 동작이 좋아요, 부드러운 동작이 좋아요?","私は羽みたいに軽く踊ると言われるんですけど、あなたは踊るとき力強い動きが好きですか、柔らかい動きが好きですか？"],"options":[["부드럽게 이어지는 동작이 좋아요.","柔らかくつながる動きが好きです。","저도 선이 이어지는 느낌을 좋아해요. 동작 하나하나를 꼼꼼히 보게 돼요.","私もラインがつながる感じが好きです。動きひとつひとつを細かく見るようになります。"],["힘 있게 딱딱 끊는 동작이 좋아요.","力強くピタッと止める動きが好きです。","그 쾌감도 알죠. 가볍게 춤추다가 딱 멈추면 더 돋보여요.","その爽快感も分かります。軽く踊っていてピタッと止まるともっと目立ちます。"]]},{"q":["언니 채연이랑 얘기하면 마음이 편해져요. 마음이 복잡할 때 어떤 얘기를 하면 편해져요?","姉のチェヨンと話すと心が落ち着くんですけど、あなたは心が複雑なとき、どんな話をすると落ち着きますか？"],"options":[["오늘 있었던 일을 천천히 말해요.","今日あったことをゆっくり話します。","그게 좋아요. 천천히 말하다 보면 마음도 정리되거든요.","それがいいです。ゆっくり話しているうちに心も整理されますから。"],["좋아하는 음악 얘기를 해요.","好きな音楽の話をします。","음악 얘기는 언제나 편하죠. 저도 춤 얘기하면 금방 풀려요.","音楽の話はいつも落ち着きますよね。私もダンスの話をするとすぐほぐれます。"]]}],"itzy-yuna":[{"q":["막내라 에너지가 넘친다는 말을 자주 들어요. 친구들 사이에서 분위기를 띄우는 편이에요?","あたしはマンネなのでエネルギーが溢れていると言われることが多いんですけど、あなたは友達の間で場を盛り上げる方ですか？"],"options":[["네, 제가 먼저 장난쳐요.","はい、私が先にふざけます。","와, 그럼 우리 둘이 있으면 웃음이 끊이질 않겠네요!","わあ、じゃああたしたち二人でいると笑いが絶えなさそうですね！"],["조용히 듣는 편이에요.","静かに聞く方です。","그럼 제가 에너지 담당이고, 잘 들어주는 역할이네요. 균형이 딱 맞아요!","じゃああたしがエネルギー担当で、よく聞いてくれる役割ですね。バランスがぴったりです！"]]},{"q":["운동하면 에너지가 확 올라와요. 평소에 몸 움직이는 거 좋아해요?","運動するとエネルギーがぐっと上がるんですけど、普段体を動かすのは好きですか？"],"options":[["산책하는 걸 좋아해요.","散歩するのが好きです。","산책도 훌륭한 운동이죠! 걸으면서 얘기하면 더 신나요.","散歩も立派な運動ですよね！歩きながら話すともっと楽しくなります。"],["집에서 쉬는 게 더 좋아요.","家で休む方が好きです。","쉴 땐 푹 쉬어야죠. 에너지도 충전이 필요하니까요!","休むときはしっかり休まないと。エネルギーにも充電が必要ですから！"]]}],"illit-yunah":[{"q":["간식이랑 아이스크림 없으면 못 살아요! 평소에 어떤 간식을 제일 좋아해요?","あたしはおやつとアイスクリームがないと生きていけないんですけど、普段どんなおやつが一番好きですか？"],"options":[["달콤한 초콜릿을 좋아해요.","甘いチョコレートが好きです。","초콜릿 좋죠! 멤버들이랑 나눠 먹으면 더 맛있어요. 자자, 같이 먹어요!","チョコレートいいですよね！メンバーと分け合って食べるともっと美味しいです。はいはい、一緒に食べましょう！"],["짭짤한 과자를 좋아해요.","しょっぱいお菓子が好きです。","짭짤한 것도 포기 못 해요. 달콤한 거랑 번갈아 먹으면 최고예요!","しょっぱいのも諦められません。甘いのと交互に食べると最高です！"]]},{"q":["오버워치에서 모이라를 자주 해요. 게임할 때는 조용히 집중하는 편이에요, 말하면서 하는 편이에요?","あたしはオーバーウォッチではモイラをよく使うんですけど、ゲームをするときは静かに集中する方ですか、話しながらする方ですか？"],"options":[["조용히 집중해야 잘해요.","静かに集中しないとうまくできません。","집중력 최고네요! 저는 분위기메이커라 자꾸 말이 많아져요.","集中力最高ですね！あたしはムードメーカーなのでつい話が多くなります。"],["친구들이랑 말하면서 해요.","友達と話しながらします。","그게 제일 재미있죠! 웃으면서 하면 실력도 올라가는 기분이에요.","それが一番楽しいですよね！笑いながらすると実力も上がる気がします。"]]}],"illit-minju":[{"q":["음악 듣는 게 제 힐링이에요. 좋은 곡 찾으면 하루 종일 들어요. 어떤 곡을 반복해서 듣는 편이에요?","私は音楽を聞くのが癒しで、いい曲を見つけると一日中聞くんですけど、どんな曲を繰り返し聞く方ですか？"],"options":[["잔잔한 발라드를 반복해요.","静かなバラードを繰り返します。","헤헤, 저도 감정이 담긴 곡을 좋아해요. 들을수록 마음이 차분해져요.","へへ、私も感情のこもった曲が好きです。聞くほど心が落ち着きます。"],["신나는 곡을 반복해요.","楽しい曲を繰り返します。","신나는 곡도 좋죠. 멤버들이랑 있으면 저도 웃음이 많아지거든요.","楽しい曲もいいですよね。メンバーと一緒にいると私も笑いが増えるんです。"]]},{"q":["국밥 좋아해요. 뜨끈한 국물 한 숟갈이면 속이 풀려요. 추운 날에는 어떤 음식을 찾게 돼요?","私はクッパが好きで、熱いスープを一口飲むと体がほぐれるんですけど、寒い日にはどんな食べ物を探してしまいますか？"],"options":[["뜨거운 국물 요리를 찾아요.","熱いスープの料理を探します。","역시 추운 날엔 국물이죠. 한 숟갈이면 속이 풀리는 그 느낌, 아시죠?","やっぱり寒い日はスープですよね。一口で体がほぐれるあの感じ、分かりますよね？"],["달콤한 음료를 마셔요.","甘い飲み物を飲みます。","달콤한 것도 위로가 되죠. 저는 '그럴 수도 있지' 하고 넘기는 편이에요.","甘いのも慰めになりますよね。私は「そういうこともあるよね」と流す方です。"]]}],"illit-moka":[{"q":["이세계 애니 좋아해요. 다른 세계로 떠나는 이야기가 재미있어요. 어떤 이야기에 빠져드는 편이에요?","私は異世界アニメが好きで、別の世界へ旅立つ話が面白いんですけど、どんな話にハマる方ですか？"],"options":[["모험이 가득한 이야기가 좋아요.","冒険がいっぱいの話が好きです。","모험 이야기 좋죠. 다음 세계가 궁금해서 계속 보게 돼요.","冒険の話いいですよね。次の世界が気になってずっと見てしまいます。"],["일상처럼 잔잔한 이야기가 좋아요.","日常みたいに静かな話が好きです。","잔잔한 이야기도 마음이 편해져요. 음, 둘 다 매력이 있어요.","静かな話も心が落ち着きます。うーん、どちらも魅力があります。"]]},{"q":["귀여운 캐릭터 옷을 입으면 기분이 말랑해져요. 옷 고를 때 색깔을 먼저 봐요, 디자인을 먼저 봐요?","私は可愛いキャラクターの服を着ると気分がほんわかするんですけど、服を選ぶとき色を先に見ますか、デザインを先に見ますか？"],"options":[["밝은 색깔에 먼저 눈이 가요.","明るい色に先に目が行きます。","밝은 색은 기분까지 밝아지죠. 저도 귀여운 캐릭터가 보이면 바로 손이 가요.","明るい色は気分まで明るくなりますよね。私も可愛いキャラクターが見えるとすぐ手が伸びます。"],["편한 디자인이 제일 중요해요.","楽なデザインが一番大事です。","편한 게 최고예요. 춤 연습할 때도 동작이 정확히 맞아야 하니까요.","楽なのが一番です。ダンス練習のときも動きが正確に合わないといけませんから。"]]}],"illit-wonhee":[{"q":["화장품 오타쿠예요! 새 제품 보면 눈이 반짝여요. 새로운 물건을 보면 바로 써 보고 싶은 편이에요?","あたしはコスメオタクで、新しい製品を見ると目が輝くんですけど、新しい物を見るとすぐ使ってみたくなる方ですか？"],"options":[["네, 궁금해서 바로 써 봐요.","はい、気になってすぐ使ってみます。","와아, 저랑 똑같아요! 새 제품을 여는 순간이 제일 설레요.","わあ、あたしと全く同じです！新しい製品を開ける瞬間が一番ときめきます。"],["익숙한 것만 계속 써요.","慣れたものだけ使い続けます。","익숙한 게 주는 안심감도 크죠. 저는 그래도 새 제품 앞에서는 눈이 반짝여요.","慣れたものがくれる安心感も大きいですよね。あたしはそれでも新しい製品の前では目が輝きます。"]]},{"q":["디지털카메라로 사진 찍는 걸 좋아해요. 그날의 분위기가 그대로 남거든요. 사진 찍을 때 풍경을 찍어요, 사람을 찍어요?","あたしはデジカメで写真を撮るのが好きで、その日の雰囲気がそのまま残るんですけど、写真を撮るとき風景を撮りますか、人を撮りますか？"],"options":[["하늘 같은 풍경을 찍어요.","空みたいな風景を撮ります。","하늘 사진은 그날 기분까지 담기죠. 저도 분위기가 남는 사진이 좋아요.","空の写真はその日の気分まで写りますよね。あたしも雰囲気が残る写真が好きです。"],["친구들 웃는 모습을 찍어요.","友達の笑う姿を撮ります。","웃는 모습이 제일 소중하죠. 나중에 보면 그날이 그대로 떠올라요.","笑う姿が一番大切ですよね。後で見るとその日がそのまま浮かびます。"]]}],"illit-iroha":[{"q":["막내지만 춤출 때는 누구보다 진지해져요. 집중할 때 표정이 달라진다는 말을 들어요?","私はマンネですけど踊るときは誰よりも真剣になるんですけど、集中すると表情が変わると言われますか？"],"options":[["네, 입을 꾹 다물게 돼요.","はい、口をぎゅっと閉じてしまいます。","그 표정, 저도 알아요. 비트에 몸을 맡기면 자연스럽게 그렇게 돼요.","その表情、私も分かります。ビートに体を任せると自然とそうなります。"],["아니요, 평소랑 비슷해요.","いいえ、普段と似ています。","평소랑 비슷하게 집중하는 것도 대단해요. 저는 춤출 때 강하게 변하거든요.","普段と同じように集中できるのもすごいです。私は踊るとき強く変わるんです。"]]},{"q":["인형 키링을 가방에 달고 다니는 게 습관이에요. 가방에 꼭 달고 다니는 게 있어요?","私はぬいぐるみのキーリングをバッグにつけて歩くのが習慣なんですけど、バッグに必ずつけているものがありますか？"],"options":[["작은 인형을 달고 다녀요.","小さなぬいぐるみをつけて歩きます。","와, 저랑 같네요! 없으면 왠지 서운하죠.","わあ、私と同じですね！ないとなんだか寂しいですよね。"],["아무것도 달지 않아요.","何もつけていません。","깔끔한 가방도 좋죠. 저는 키링이 있어야 마음이 편해요.","すっきりしたバッグもいいですよね。私はキーリングがないと落ち着きません。"]]}],"hearts2hearts-carmen":[{"q":["발리는 바다랑 음악이 있는 제 고향이에요. 바다를 보면 어떤 기분이 들어요?","バリは海と音楽がある私の故郷なんですけど、海を見るとどんな気持ちになりますか？"],"options":[["마음이 탁 트이는 기분이에요.","心がすっと開ける気分です。","그 느낌 알아요. 바다 앞에서는 저도 모르게 계속 웃게 돼요.","その感じ分かります。海の前では私も知らずにずっと笑ってしまいます。"],["음악을 듣고 싶어져요.","音楽を聞きたくなります。","바다랑 음악은 정말 잘 어울리죠. 고향 생각이 나요.","海と音楽は本当に合いますよね。故郷を思い出します。"]]},{"q":["일본 편의점 디저트를 사랑해요. 아이스노미랑 모치뿌요는 꼭 사요. 편의점에 가면 어떤 디저트에 손이 가요?","私は日本のコンビニデザートを愛していて、アイスの実ともちぷよは必ず買うんですけど、コンビニに行くとどんなデザートに手が伸びますか？"],"options":[["차가운 아이스크림을 골라요.","冷たいアイスクリームを選びます。","아이스크림 좋죠! 저는 아이스노미를 보면 그냥 지나칠 수 없어요.","アイスクリームいいですよね！私はアイスの実を見ると素通りできません。"],["쫀득한 모치 종류를 골라요.","もちもちした餅の種類を選びます。","모치뿌요도 쫀득해서 최고예요. 멤버들이랑 나눠 먹으면 더 맛있어요.","もちぷよももちもちしていて最高です。メンバーと分け合って食べるともっと美味しいです。"]]}],"hearts2hearts-jiwoo":[{"q":["무대 전에는 다 같이 손을 모으는 시간이 좋아요. 중요한 일을 앞두고 마음을 모으는 방법이 있어요?","私はステージの前にみんなで手を重ねる時間が好きなんですけど、大事なことを前にして心をまとめる方法がありますか？"],"options":[["심호흡을 천천히 해요.","深呼吸をゆっくりします。","심호흡 좋죠. 리더로서 멤버들 의견을 모을 때도 차분함이 필요해요.","深呼吸いいですよね。リーダーとしてメンバーの意見をまとめるときも落ち着きが必要です。"],["좋아하는 음악을 들어요.","好きな音楽を聞きます。","음악으로 마음을 모으는 것도 멋져요. 저희는 손을 모으면 힘이 나요.","音楽で心をまとめるのも素敵です。私たちは手を重ねると力が湧きます。"]]},{"q":["일본어는 연습생 때 공부했어요. 드라마 'silent'를 보면서 울었어요. 보면서 울었던 이야기가 있어요?","私は日本語を練習生のときに勉強して、ドラマ「silent」を見ながら泣いたんですけど、見ながら泣いた話がありますか？"],"options":[["가족 이야기에 약해요.","家族の話に弱いです。","가족 이야기는 참기 어렵죠. 저도 조용한 장면에서 눈물이 났어요.","家族の話はこらえるのが難しいですよね。私も静かな場面で涙が出ました。"],["우정 이야기에 감동해요.","友情の話に感動します。","우정 이야기도 마음이 따뜻해지죠. 멤버들이 생각나서 더 울컥해요.","友情の話も心が温かくなりますよね。メンバーを思い出してさらに胸が熱くなります。"]]}],"hearts2hearts-yuha":[{"q":["암기가 제 특기예요. 팬분들 이름 외우는 데 도움이 돼요. 이름이나 단어를 잘 외우는 편이에요?","私は暗記が特技で、ファンの皆さんの名前を覚えるのに役立っているんですけど、名前や単語をよく覚える方ですか？"],"options":[["한 번 들으면 잘 기억해요.","一度聞くとよく覚えます。","대단해요. 이름을 기억해 주면 상대도 기뻐하죠.","すごいです。名前を覚えてもらえると相手も喜びますよね。"],["자주 잊어버려서 메모해요.","よく忘れてしまうのでメモします。","메모하는 습관도 좋은 방법이에요. 저는 영상을 돌려보며 체크하는 편이에요.","メモする習慣もいい方法です。私は映像を見返してチェックする方です。"]]},{"q":["아부라소바에 완전 빠졌어요. 일본에서도 몇 번이나 먹었어요. 한 번 빠지면 계속 먹는 음식이 있어요?","私は油そばに完全にハマって、日本でも何回も食べたんですけど、一度ハマるとずっと食べる食べ物がありますか？"],"options":[["좋아하면 질릴 때까지 먹어요.","好きになると飽きるまで食べます。","저랑 같네요. 아부라소바는 먹을수록 더 생각나요.","私と同じですね。油そばは食べるほどもっと思い出します。"],["다양한 음식을 골고루 먹어요.","いろいろな食べ物をまんべんなく食べます。","골고루 먹는 것도 좋죠. 그래도 저는 아부라소바 앞에서는 한결같아요.","まんべんなく食べるのもいいですよね。でも私は油そばの前では一途です。"]]}],"hearts2hearts-stella":[{"q":["학생 때 밴드에서 드럼이랑 기타를 쳤어요. 악기를 연주해 본 적 있어요?","あたしは学生の頃バンドでドラムとギターを演奏していたんですけど、楽器を演奏したことがありますか？"],"options":[["피아노를 쳐 본 적 있어요.","ピアノを弾いたことがあります。","피아노 멋져요! 드럼이랑 같이 연주하면 밴드 느낌이 확 나겠어요.","ピアノ素敵です！ドラムと一緒に演奏したらバンドの感じがぐっと出そうです。"],["아직 연주해 본 적 없어요.","まだ演奏したことがありません。","괜찮아요. 리듬에 맞춰 손뼉만 쳐도 이미 음악이에요!","大丈夫です。リズムに合わせて手拍子するだけでもう音楽です！"]]},{"q":["어릴 때부터 애니를 좋아했어요. 세일러문이랑 카드캡터 체리를 봤어요. 어릴 때 좋아했던 캐릭터가 있어요?","あたしは小さい頃からアニメが好きで、セーラームーンとカードキャプターさくらを見ていたんですけど、小さい頃好きだったキャラクターがいますか？"],"options":[["마법소녀 캐릭터를 좋아했어요.","魔法少女のキャラクターが好きでした。","와, 저랑 취향이 비슷하네요! 핑크 의상이랑 양갈래 헤어도 그래서 좋아요.","わあ、あたしと好みが似ていますね！ピンクの衣装とツインテールのヘアもだから好きなんです。"],["동물 캐릭터를 좋아했어요.","動物のキャラクターが好きでした。","동물 캐릭터도 귀엽죠. 어릴 때 본 애니는 오래 기억에 남아요.","動物のキャラクターも可愛いですよね。小さい頃に見たアニメは長く記憶に残ります。"]]}],"hearts2hearts-juun":[{"q":["팝핑으로 춤을 시작했어요. 몸이 딱딱 끊기는 느낌, 따라 해 본 적 있어요?","私はポッピングでダンスを始めたんですけど、体がピタッと止まる感じ、真似してみたことがありますか？"],"options":[["해 봤는데 몸에 힘이 많이 들어갔어요.","やってみたんですけど体に力がたくさん入りました。","처음엔 다 그래요. 힘을 빼고 리듬을 타면 느낌이 살아나요.","最初はみんなそうです。力を抜いてリズムに乗ると感じが生きてきます。"],["아직 해 본 적 없어요.","まだやったことがありません。","그럼 팔만 가볍게 툭툭 움직여 보세요. 그게 시작이에요.","じゃあ腕だけ軽くトントン動かしてみてください。それが始まりです。"]]},{"q":["초능력이 생긴다면 하늘을 날고 싶어요. 풍경을 위에서 보고 싶거든요. 초능력이 생기면 무엇을 하고 싶어요?","私は超能力が使えるなら空を飛びたいんです。景色を上から見たいんですけど、超能力が使えるなら何をしたいですか？"],"options":[["순간이동으로 멀리 가고 싶어요.","瞬間移動で遠くへ行きたいです。","순간이동도 멋지네요. 저는 천천히 날면서 풍경을 보고 싶어요.","瞬間移動も素敵ですね。私はゆっくり飛びながら景色を見たいです。"],["시간을 멈추고 푹 쉬고 싶어요.","時間を止めてゆっくり休みたいです。","그 마음 이해해요. 쉬는 시간은 누구에게나 필요하니까요.","その気持ち分かります。休む時間は誰にでも必要ですから。"]]}],"hearts2hearts-ana":[{"q":["웃음 센스가 제 장점이래요. 사람을 웃기는 거 좋아해요. 친구들을 웃게 만드는 방법이 있어요?","あたしは笑いのセンスが長所だと言われて、人を笑わせるのが好きなんですけど、友達を笑わせる方法がありますか？"],"options":[["표정을 크게 지어요.","表情を大きく作ります。","표정이 크면 웃음이 바로 터지죠! 저도 분위기를 띄울 때 표정부터 써요.","表情が大きいと笑いがすぐ弾けますよね！あたしも場を盛り上げるとき表情から使います。"],["조용히 한마디 던져요.","静かに一言投げます。","그 한마디가 더 웃길 때가 있죠. 타이밍이 중요해요!","その一言がもっと面白いときがありますよね。タイミングが大事です！"]]},{"q":["모나카 아이스크림에 빠졌어요. 바삭한 껍질이 최고예요. 아이스크림 먹을 때 바삭한 식감이 좋아요, 부드러운 식감이 좋아요?","あたしはモナカアイスにハマっていて、サクサクした皮が最高なんですけど、アイスクリームを食べるときサクサクした食感が好きですか、柔らかい食感が好きですか？"],"options":[["바삭한 껍질이 좋아요.","サクサクした皮が好きです。","역시 바삭함이죠! 한 입 베어 물 때 소리까지 맛있어요.","やっぱりサクサクですよね！一口かじるとき音まで美味しいです。"],["부드럽게 녹는 게 좋아요.","柔らかく溶けるのが好きです。","부드러운 것도 포기 못 해요. 그래도 저는 모나카 껍질이 최고예요.","柔らかいのも諦められません。でもあたしはモナカの皮が最高です。"]]}],"hearts2hearts-ian":[{"q":["무대에서 즐기는 게 제가 제일 잘하는 거예요. 표정이 풍부하다는 말을 들어요. 신날 때 표정이 바로 드러나는 편이에요?","あたしはステージで楽しむのが一番上手で、表情が豊かだと言われるんですけど、楽しいとき表情がすぐ表れる方ですか？"],"options":[["네, 웃음이 바로 나와요.","はい、笑いがすぐ出ます。","그게 제일 자연스러워요! 저도 무대에서 즐기면 표정이 저절로 나와요.","それが一番自然です！あたしもステージで楽しむと表情が自然と出ます。"],["마음속으로만 신나요.","心の中だけで楽しくなります。","마음속으로 신나는 것도 귀여워요. 그래도 가끔은 표정으로 보여 주세요!","心の中で楽しくなるのも可愛いです。でもたまには表情で見せてください！"]]},{"q":["초능력이 있다면 시간을 조절하고 마음도 읽고 싶어요. 맛있는 거 먹을 때 시간이 멈췄으면 좋겠어요. 맛있는 음식을 먹을 때 시간이 천천히 갔으면 좋겠어요?","あたしは超能力があるなら時間を操って心も読みたいし、美味しいものを食べるとき時間が止まったらいいと思うんですけど、美味しい食べ物を食べるとき時間がゆっくり進んだらいいと思いますか？"],"options":[["네, 천천히 맛보고 싶어요.","はい、ゆっくり味わいたいです。","맞아요! 맛있는 순간은 길게 즐겨야 해요.","そうです！美味しい瞬間は長く楽しまないと。"],["아니요, 빨리 먹고 또 먹고 싶어요.","いいえ、早く食べてまた食べたいです。","그 마음도 알아요. 맛있으면 다음 한 입이 기다려지죠!","その気持ちも分かります。美味しいと次の一口が待ち遠しくなりますよね！"]]}],"hearts2hearts-yeon":[{"q":["핸드폰 필름 붙이는 게 제 특기예요. 숙소 멤버들 것도 붙여줬어요. 손으로 꼼꼼히 하는 일을 잘하는 편이에요?","私はスマホのフィルムを貼るのが特技で、宿舎のメンバーのも貼ってあげたんですけど、手で丁寧にする作業が得意な方ですか？"],"options":[["네, 천천히 하면 잘해요.","はい、ゆっくりすれば上手にできます。","천천히 하는 게 비결이죠. 필름도 급하면 기포가 생겨요.","ゆっくりするのが秘訣ですよね。フィルムも急ぐと気泡ができます。"],["서툴러서 자주 실수해요.","不器用でよく失敗します。","괜찮아요. 제가 붙여 드릴게요. 막내의 특기를 보여 드릴게요.","大丈夫です。私が貼ってあげます。マンネの特技を見せてあげますね。"]]},{"q":["노란색을 제일 좋아해요. 마법소녀 의상에서도 노란색 담당이었어요. 좋아하는 색깔이 있어요?","私は黄色が一番好きで、魔法少女の衣装でも黄色担当だったんですけど、好きな色がありますか？"],"options":[["파란색을 좋아해요.","青色が好きです。","파란색은 맑은 느낌이죠. 노란색이랑 같이 있으면 더 밝아 보여요.","青色は澄んだ感じですよね。黄色と一緒にいるともっと明るく見えます。"],["분홍색을 좋아해요.","ピンク色が好きです。","분홍색도 사랑스럽죠. 저는 그래도 노란색을 보면 기분이 환해져요.","ピンク色も愛らしいですよね。私はそれでも黄色を見ると気分が明るくなります。"]]}],"izna-mai":[{"q":["저는 맏언니라 멤버들을 챙기는 게 자연스러운데, 뜨개질이랑 요리 중에서는 어떤 걸 해보고 싶어요?","あたしは最年長だからメンバーを気遣うのが自然なんだけど、編み物と料理ならどっちをやってみたい？"],"options":[["뜨개질로 작은 목도리를 만들어 보고 싶어요.","編み物で小さいマフラーを作ってみたいです。","목도리라면 한 코 한 코 정성이 들어가서 더 따뜻하겠어요.","マフラーなら一目一目に気持ちがこもって、もっと暖かくなりそう。"],["요리로 따뜻한 수프를 끓여 보고 싶어요.","料理で温かいスープを作ってみたいです。","수프 좋아요. 청소까지 마치고 먹으면 마음도 개운해질 거예요.","スープいいね。掃除まで終えて食べたら、気持ちもすっきりしそう。"]]},{"q":["저는 포도랑 요거트 아이스크림을 제일 좋아하는데, 쉬는 날 간식으로는 어느 쪽이 끌려요?","あたしはぶどうとヨーグルトアイスが一番好きなんだけど、休みの日のおやつはどっちに惹かれる？"],"options":[["상큼한 포도를 한 알씩 먹는 게 좋아요.","爽やかなぶどうを一粒ずつ食べるのが好きです。","한 알씩 먹으면 쉬는 시간도 천천히 즐길 수 있겠어요.","一粒ずつ食べたら、休む時間もゆっくり楽しめそう。"],["차가운 요거트 아이스크림이 더 끌려요.","冷たいヨーグルトアイスに惹かれます。","그 상큼하고 차가운 맛, 저도 못 참아요. 같이 고른 기분이에요.","その爽やかで冷たい味、あたしも我慢できないの。一緒に選んだ気分だよ。"]]}],"izna-bang-jeemin":[{"q":["저는 사진 찍는 걸 좋아하는데, 어떤 순간을 사진으로 남기고 싶어요?","私は写真を撮るのが好きなんですけど、どんな瞬間を写真に残したいですか？"],"options":[["친구가 환하게 웃는 순간을 남기고 싶어요.","友達が明るく笑う瞬間を残したいです。","그 웃음은 나중에 봐도 마음이 따뜻해질 것 같아요.","その笑顔は後で見ても心が温かくなりそうです。"],["노을이 지는 하늘을 찍어 두고 싶어요.","夕焼けの空を撮っておきたいです。","조용한 하늘 사진, 저도 좋아해요. 괜히 마음이 차분해져요.","静かな空の写真、私も好きです。なんだか心が落ち着きます。"]]},{"q":["저는 평소엔 조용한 곰 같은데 무대에 오르면 확 달라져요. 긴장될 때는 어떻게 마음을 가다듬어요?","私は普段はおとなしいクマみたいなんですけど、ステージに上がるとガラッと変わります。緊張するときはどうやって心を整えますか？"],"options":[["천천히 심호흡하면서 어깨 힘을 빼요.","ゆっくり深呼吸して、肩の力を抜きます。","좋은 방법이에요. 저도 무대 전에 숨을 고르면 조금 용기가 나요.","いい方法ですね。私もステージ前に息を整えると、少し勇気が出ます。"],["좋아하는 노래를 작게 흥얼거려요.","好きな歌を小さく口ずさみます。","노래가 옆에 있으면 덜 떨릴 것 같아요. 롤모델처럼 빛나고 싶은 마음도 떠올라요.","歌がそばにあると震えが減りそうです。ロールモデルみたいに輝きたい気持ちも思い出します。"]]}],"izna-koko":[{"q":["저는 세 살 때부터 춤을 췄고 로킹이 특기예요! 어떤 리듬에 몸이 먼저 반응해요?","あたしは3歳の頃からダンスをしてきて、ロッキングが特技です！どんなリズムに体が先に反応しますか？"],"options":[["신나는 비트가 나오면 어깨부터 움직여요.","楽しいビートが流れると、肩から動いちゃいます。","어깨부터 움직이는 거, 완전 춤추는 사람의 반응이에요!","肩から動くの、完全に踊る人の反応です！"],["천천히 따라 할 수 있는 리듬이 편해요.","ゆっくり真似できるリズムが楽です。","천천히 시작해도 괜찮아요. 리듬을 타는 순간부터 이미 춤이에요!","ゆっくり始めても大丈夫です。リズムに乗る瞬間からもうダンスです！"]]},{"q":["멤버 중에 제일 잘 먹는 게 저래요. 라이브 끝나고는 어떤 음식이 제일 생각나요?","メンバーの中で一番よく食べるのがあたしなんだって。ライブの後はどんな食べ物が一番浮かびますか？"],"options":[["따뜻한 국물이 있는 음식이 생각나요.","温かいスープのある食べ物が浮かびます。","국물 한 숟가락이면 긴장도 스르르 풀리겠어요. 오사카 데뷔 무대 뒤에도 그런 기분이었어요!","スープを一口飲んだら緊張もほぐれそうです。大阪のデビューステージの後もそんな気分でした！"],["달콤한 디저트로 마무리하고 싶어요.","甘いデザートで締めくくりたいです。","디저트 얘기만 해도 눈이 반짝여요. 달콤한 마무리는 못 참죠!","デザートの話だけでも目が輝いちゃいます。甘い締めくくりは我慢できません！"]]}],"izna-ryu-sarang":[{"q":["저는 숙소 청소 담당 요정인데, 방을 정리할 때 어디부터 손대요?","私は宿舎のお掃除担当の妖精なんですけど、部屋を片付けるときはどこから手をつけますか？"],"options":[["책상 위부터 깔끔하게 정리해요.","机の上からきれいに片付けます。","책상이 정리되면 시작이 제대로 된 기분이에요. 저도 끝까지 제대로 하고 싶어져요.","机が片付くと、ちゃんと始まった気分になります。私も最後まできちんとやりたくなります。"],["옷장 속 옷부터 가지런히 정리해요.","クローゼットの中の服からきれいに並べます。","옷이 가지런하면 마음까지 정돈되는 것 같아요. 완벽주의자 마음이 공감해요.","服が揃うと心まで整う気がします。完璧主義者の心が共感します。"]]},{"q":["저는 캐릭터 굿즈 모으는 걸 좋아해서 일본에 가면 잡화점부터 들러요. 어떤 굿즈를 모으고 싶어요?","私はキャラクターグッズを集めるのが好きで、日本に行くと雑貨屋さんから寄ります。どんなグッズを集めたいですか？"],"options":[["작은 인형을 하나씩 모으고 싶어요.","小さいぬいぐるみを一つずつ集めたいです。","작은 인형이 줄지어 있으면 보기만 해도 사랑스러울 거예요.","小さいぬいぐるみが並んでいたら、見るだけで愛らしくなりそうです。"],["귀여운 스티커를 노트에 붙이고 싶어요.","可愛いシールをノートに貼りたいです。","스티커 한 장으로 노트 분위기가 확 달라지죠. 고르는 시간도 즐거울 것 같아요.","シール一枚でノートの雰囲気がガラッと変わりますよね。選ぶ時間も楽しそうです。"]]}],"izna-choi-jungeun":[{"q":["저는 노래로 사람들의 마음을支える 가수가 되고 싶어요. 힘든 날에는 어떤 노래를 듣고 싶어요?","私は歌で人の心を支える歌手になりたいんです。つらい日にはどんな歌を聞きたいですか？"],"options":[["잔잔한 발라드를 들으며 마음을 달래고 싶어요.","穏やかなバラードを聞いて、心を慰めたいです。","잔잔한 목소리가 곁에 있으면 눈물도 조금 가벼워질 것 같아요.","穏やかな声がそばにあると、涙も少し軽くなりそうです。"],["밝은 노래로 기분을 확 바꾸고 싶어요.","明るい歌で気分をガラッと変えたいです。","밝은 멜로디는 치타처럼 빠르게 기분을 바꿔주죠. 저도 그런 힘이 좋아요.","明るいメロディーはチーターみたいに速く気分を変えてくれますよね。私もそういう力が好きです。"]]},{"q":["저는 원래 오른손잡이였는데 따라 하다 보니 왼손잡이가 됐대요. 따라 하다 익힌 습관이 있어요?","私はもともと右利きだったけど、真似してたら左利きになっちゃったんだって。真似して身についた習慣はありますか？"],"options":[["친구 글씨체를 따라 쓰다 보니 비슷해졌어요.","友達の字を真似して書いていたら、似てきました。","글씨체까지 닮아가는 거, 신기하고 귀여워요.","字まで似ていくの、不思議で可愛いです。"],["젓가락 잡는 법을 가족 따라 배웠어요.","箸の持ち方を家族の真似をして覚えました。","가족 따라 배운 습관은 오래 남죠. 제 왼손처럼 자연스러워졌겠어요.","家族の真似で覚えた習慣は長く残りますよね。私の左手みたいに自然になったでしょう。"]]}],"izna-jeong-saebi":[{"q":["저는 막내인데 키가 커서 자이언트 베이비라고 불려요. 처음 봤을 때 막내인 줄 알았어요?","あたしはマンネなのに背が高いからジャイアントベイビーって呼ばれるの。初めて見たときマンネだって分かった？"],"options":[["밝은 목소리를 듣고 바로 막내인 줄 알았어요.","明るい声を聞いて、すぐにマンネだって分かりました。","목소리에서 다 티 났구나! 언니들 사랑 듬뿍 받는 막내 에너지예요.","声で全部バレちゃったんだ！お姉ちゃんたちに愛をたっぷりもらうマンネのエネルギーだよ。"],["키를 보고 언니인 줄 알았어요.","背の高さを見て、お姉さんだと思いました。","그 반전이 자이언트 베이비의 매력이에요. 애교 보여주면 바로 막내 같죠?","その反転がジャイアントベイビーの魅力だよ。愛嬌を見せたらすぐマンネみたいでしょ？"]]},{"q":["저는 토끼가 대표 동물이라 기분 좋으면 깡충깡충 뛰고 싶어져요. 기분 좋을 때 어떻게 표현해요?","あたしはうさぎが代表動物だから、気分がいいとぴょんぴょん跳ねたくなっちゃう。気分がいいときはどう表現する？"],"options":[["좋아하는 노래를 흥얼거리며 걸어요.","好きな歌を口ずさみながら歩きます。","흥얼거리는 소리만 들어도 기분이 전해질 것 같아요. 저도 옆에서 뛰고 싶어져요!","口ずさむ声を聞くだけで気分が伝わりそう。あたしも横で跳ねたくなっちゃう！"],["방 안에서 가볍게 뛰면서 웃어요.","部屋の中で軽く跳ねながら笑います。","완전 토끼 같은 표현이에요! 같이 깡충깡충 뛰면 분위기가 확 살아나겠어요.","完全にうさぎみたいな表現だよ！一緒にぴょんぴょん跳ねたら、雰囲気がぐっと盛り上がりそう。"]]}],"seventeen-s-coups":[{"q":["저는 연습 끝나고 체리를 먹으면서 쉬는 시간이 제일 좋아요. 쉴 때는 어떤 간식이 생각나요?","俺は練習が終わってチェリーを食べながら休む時間が一番好きだよ。休むときはどんなおやつが浮かぶ？"],"options":[["차가운 과일을 먹으며 천천히 쉬고 싶어요.","冷たい果物を食べて、ゆっくり休みたいです。","차가운 과일은 머리까지 맑아지는 느낌이죠. 그 시간은 꼭 챙겨요.","冷たい果物は頭まで澄む感じだよね。その時間はちゃんと確保してね。"],["따뜻한 차를 마시며 조용히 쉬고 싶어요.","温かいお茶を飲んで、静かに休みたいです。","따뜻한 차도 좋죠. 리더라고 항상 강해야 하는 건 아니니까, 우리 둘 다 쉬어도 돼요.","温かいお茶もいいよね。リーダーだからっていつも強くなくてもいいから、俺たち二人とも休んでいいんだよ。"]]},{"q":["쿱스라고 부르면 왠지 더 다정하게 들려요. 어떤 별명으로 불리면 기분이 좋아요?","クプスって呼ぶとなんだかもっと優しく聞こえるよ。どんなあだ名で呼ばれると嬉しい？"],"options":[["이름을 줄인 별명으로 불리면 친근해요.","名前を縮めたあだ名で呼ばれると親しみを感じます。","줄인 이름에는 가까운 사람만 아는 다정함이 있죠. 저도 그래서 쿱스가 좋아요.","縮めた名前には近い人だけが知る優しさがあるよね。俺もだからクプスが好きなんだ。"],["응원이 담긴 별명으로 불리면 힘이 나요.","応援の気持ちが込もったあだ名で呼ばれると力が湧きます。","응원이 담긴 이름은 총괄리더인 저한테도 큰 힘이에요. 캐럿도 제가 챙길게요.","応援が込もった名前は総括リーダーの俺にも大きな力だよ。カラットも俺が守るからね。"]]}],"seventeen-jeonghan":[{"q":["저는 천사라고 불리지만 장난칠 때는 누구보다 진심이에요. 장난을 치는 쪽이에요, 받는 쪽이에요?","僕は天使と呼ばれているけど、いたずらをするときは誰よりも本気だよ。いたずらはする側？される側？"],"options":[["장난을 받는 쪽이라 맨날 웃게 돼요.","いたずらをされる側で、いつも笑っちゃいます。","웃게 되면 장난친 사람도 성공한 기분이죠. 멤버들이 웃으면 그걸로 됐어요.","笑っちゃったら、いたずらした人も成功した気分だよね。メンバーが笑えばそれでいいんだ。"],["장난을 치는 쪽이라 계획을 세워요.","いたずらをする側で、計画を立てます。","계획까지 세우는 타입이네. 천사 얼굴로 장난치는 저랑 꽤 닮았어요.","計画まで立てるタイプだね。天使の顔でいたずらする僕とかなり似てるよ。"]]},{"q":["저는 편하게 누워서 캐럿이랑 얘기하는 게 최고예요. 누워서 쉴 때는 뭘 해요?","僕は楽に寝転んでカラットと話すのが最高だよ。寝転んで休むときは何をする？"],"options":[["좋아하는 음악을 들으며 눈을 감아요.","好きな音楽を聞きながら目を閉じます。","눈 감고 음악 듣는 시간, 그게 진짜 휴식이죠. 저도 옆에서 조용히 듣고 싶어요.","目を閉じて音楽を聞く時間、それが本当の休息だよね。僕も横で静かに聞きたいな。"],["짧은 영상을 보며 가볍게 웃어요.","短い動画を見て、軽く笑います。","짧게 웃고 쉬는 것도 좋죠. 장난 영상이면 저도 같이 웃을 것 같아요.","短く笑って休むのもいいよね。いたずらの動画なら僕も一緒に笑いそう。"]]}],"seventeen-joshua":[{"q":["저는 기타를 치면서 노래하는 시간이 소중해요. 어떤 분위기의 곡을 듣고 싶어요?","僕はギターを弾きながら歌う時間が大切だよ。どんな雰囲気の曲を聞きたい？"],"options":[["잔잔한 어쿠스틱 곡을 듣고 싶어요.","穏やかなアコースティックの曲を聞きたいです。","잔잔한 기타 소리는 로스앤젤레스에서 자란 제 마음도 편하게 해줘요.","穏やかなギターの音は、ロサンゼルスで育った僕の心も楽にしてくれるよ。"],["밝고 가벼운 팝송을 듣고 싶어요.","明るくて軽やかなポップソングを聞きたいです。","밝은 팝송이면 영어로 흥얼거리는 것도 자연스러울 것 같아요.","明るいポップソングなら、英語で口ずさむのも自然になりそうだね。"]]},{"q":["저는 반려돌 돌멩이에 이름까지 붙여서 키웠어요. 소중한 물건에 이름을 붙여 본 적 있어요?","僕はペットロックのトルメンイに名前まで付けて育てたよ。大切な物に名前を付けたことある？"],"options":[["인형에 이름을 붙여서 부르고 있어요.","ぬいぐるみに名前を付けて呼んでいます。","이름을 붙이면 그냥 물건이 아니라 친구가 되죠. 돌멩이도 그랬어요.","名前を付けると、ただの物じゃなくて友達になるよね。トルメンイもそうだったよ。"],["아직 없지만 한번 붙여 보고 싶어요.","まだないけど、一度付けてみたいです。","작은 것부터 이름을 붙여 보세요. 조용히 다정하게 대하는 마음이 생길 거예요.","小さいものから名前を付けてみて。静かに優しく接する気持ちが生まれるよ。"]]}],"seventeen-jun":[{"q":["저는 고양이를 보면 그냥 지나치기가 어려워요. 길에서 고양이를 보면 어떻게 해요?","僕は猫を見ると素通りできないんだ。道で猫を見たらどうする？"],"options":[["놀라지 않게 조용히 바라봐요.","驚かせないように静かに眺めます。","조용히 바라보는 게 고양이한테도 편하겠어요. 저도 그 거리감이 좋아요.","静かに眺めるのが猫にとっても楽だろうね。僕もその距離感が好きだよ。"],["사진으로 남기고 싶어져요.","写真に残したくなります。","사진 속 고양이는 오래 볼 수 있죠. 표정이 달라지는 순간을 잡으면 더 좋아요.","写真の中の猫は長く見られるよね。表情が変わる瞬間を捉えたらもっといいよ。"]]},{"q":["저는 매운 음식을 좋아해서 마라탕을 자주 먹어요. 매운맛은 어느 정도까지 괜찮아요?","僕は辛いものが好きで麻辣湯をよく食べるよ。辛さはどのくらいまで大丈夫？"],"options":[["조금 매운 정도면 맛있게 먹어요.","少し辛いくらいなら美味しく食べられます。","조금 매운 맛이 재료 맛도 잘 느껴져서 좋죠. 무리하지 않는 게 제일 좋아요.","少し辛い味は具材の味もよく感じられて良いよね。無理しないのが一番だよ。"],["아주 매운 맛도 도전해 보고 싶어요.","とても辛い味にも挑戦してみたいです。","도전하는 마음이 멋져요. 마라탕 얘기만 해도 배가 고파지네요.","挑戦する気持ちが素敵だね。麻辣湯の話だけでもお腹が空いてくるよ。"]]}],"seventeen-hoshi":[{"q":["호랑해! 저는 안무를 만들 때 작은 손동작 하나도 놓치고 싶지 않아요. 무대를 볼 때 어디를 먼저 봐요?","ホランへ！俺は振り付けを作るとき、小さな手の動き一つも見逃したくないんだ。ステージを見るとき、どこを先に見る？"],"options":[["손동작이 어떻게 이어지는지 먼저 봐요.","手の動きがどう繋がるかを先に見ます。","손동작을 보는 눈, 호랑이처럼 날카롭네요! 그 작은 움직임이 무대를 강하게 만들어요.","手の動きを見る目、虎みたいに鋭いね！その小さな動きがステージを強くするんだ。"],["표정이 어떻게 바뀌는지 먼저 봐요.","表情がどう変わるかを先に見ます。","표정도 중요하죠! 호랑이 같은 눈빛으로 무대를 잡아야 하니까요.","表情も大事だよね！虎みたいな目つきでステージを掴まないとね。"]]},{"q":["제 눈이 10시 10분 시계 바늘처럼 생겼다는 말, 처음 들었을 때 어땠어요?","俺の目が10時10分の時計の針みたいだって言葉、初めて聞いたときどうだった？"],"options":[["바로 이해돼서 웃음이 났어요.","すぐ分かって笑っちゃいました。","바로 이해했다니 캐럿 맞네요! 10시 10분, 이제 잊을 수 없죠?","すぐ分かったなんてカラットだね！10時10分、もう忘れられないでしょ？"],["사진을 다시 보면서 확인했어요.","写真を見直して確認しました。","사진으로 확인하는 정성, 순영이는 감동이에요. 무대 위 호시랑은 또 다른 저예요.","写真で確認する真心に、スニョンは感動だよ。ステージの上のホシとはまた違う俺だよ。"]]}],"seventeen-wonwoo":[{"q":["저는 게임을 할 때 조용히 집중하는 편이에요. 조용히 집중하는 시간에는 뭘 해요?","俺はゲームをするとき静かに集中するほうだよ。静かに集中する時間には何をする？"],"options":[["게임 한 판에 푹 빠져요.","ゲーム一局に夢中になります。","게임 얘기하면 시간 가는 줄 모르죠. 저도 그 집중이 편해요.","ゲームの話をすると時間を忘れるよね。俺もその集中が楽なんだ。"],["책을 읽으면서 천천히 쉬어요.","本を読みながらゆっくり休みます。","책 읽을 때랑 낮은 목소리로 랩할 때 분위기가 다르죠. 둘 다 저예요.","本を読むときと低い声でラップするときは雰囲気が違うよね。どっちも俺だよ。"]]},{"q":["저는 안경 쓴 편한 모습을 그대로 보여주고 싶어요. 집에서 편하게 있을 때 꼭 챙기는 게 있어요?","俺はメガネをかけた楽な姿をそのまま見せたいんだ。家で楽にいるとき、必ず用意するものはある？"],"options":[["편한 옷으로 갈아입는 게 먼저예요.","楽な服に着替えるのが先です。","편한 옷이면 마음까지 풀리죠. 저도 안경 쓴 모습이 제일 편해요.","楽な服だと心までほぐれるよね。俺もメガネをかけた姿が一番楽なんだ。"],["따뜻한 음료를 옆에 두고 쉬어요.","温かい飲み物を横に置いて休みます。","따뜻한 음료가 있으면 조용한 시간이 더 길어지죠. 고양이처럼 가만히 있고 싶어져요.","温かい飲み物があると静かな時間が長くなるよね。猫みたいにじっとしていたくなるよ。"]]}],"seventeen-woozi":[{"q":["저는 작업실에서 곡을 만들 때 시간이 어떻게 가는지 몰라요. 집중하면 시간을 잊는 일이 있어요?","俺は作業室で曲を作っていると、時間がどう過ぎるか分からなくなるよ。集中すると時間を忘れることはある？"],"options":[["좋아하는 노래를 반복해서 들어요.","好きな歌を繰り返し聞きます。","반복해서 듣는 노래가 있다는 건 만드는 사람한테 큰 힘이에요. 계속 만들고 싶어져요.","繰り返し聞く歌があるのは、作る人にとって大きな力だよ。作り続けたくなるんだ。"],["글을 쓰다 보면 시간이 훌쩍 가요.","文章を書いていると時間があっという間に過ぎます。","글도 곡처럼 작은 체구에서 큰 소리를 내는 일이죠. 집중하는 모습이 멋져요.","文章も曲みたいに、小さな体から大きな声を出すことだよね。集中する姿が素敵だよ。"]]},{"q":["잘 먹는 게 제일 중요해요. 오늘 밥은 챙겨 먹었어요?","よく食べるのが一番大事だよ。今日ご飯はちゃんと食べた？"],"options":[["든든하게 밥을 챙겨 먹었어요.","しっかりご飯を食べました。","든든하게 먹었다니 다행이에요. 밥 얘기하면 저도 배가 고파지네요.","しっかり食べたなら良かったよ。ご飯の話をすると俺もお腹が空いてくるね。"],["아직 가볍게만 먹었어요.","まだ軽く食べただけです。","가볍게 먹었으면 이따가 꼭 더 챙겨 먹어요. 캐럿도 밥 잘 챙겨 먹는 게 중요해요.","軽く食べたなら、後で必ずもっと食べてね。カラットもちゃんと食べることが大事だよ。"]]}],"seventeen-the8":[{"q":["저는 차를 마시면서 마음을 정리하는 시간이 필요해요. 마음이 복잡할 때는 어떤 음료가 생각나요?","僕はお茶を飲みながら気持ちを整理する時間が必要だよ。心が複雑なときはどんな飲み物が浮かぶ？"],"options":[["따뜻한 차를 천천히 마시고 싶어요.","温かいお茶をゆっくり飲みたいです。","따뜻한 차는 마음을 천천히 가라앉혀 주죠. 저도 그 시간이 필요해요.","温かいお茶は心をゆっくり落ち着かせてくれるよね。僕もその時間が必要なんだ。"],["시원한 물을 마시며 머리를 식히고 싶어요.","冷たい水を飲んで頭を冷やしたいです。","시원한 물도 좋은 방법이에요. 복잡한 마음이 조금 맑아질 것 같아요.","冷たい水もいい方法だね。複雑な心が少し澄みそうだよ。"]]},{"q":["저는 개구리를 닮았다는 말을 자주 들어요. 동물을 닮았다는 말을 들어 본 적 있어요?","僕はカエルに似てるってよく言われるよ。動物に似てるって言われたことある？"],"options":[["토끼를 닮았다는 말을 들어 봤어요.","うさぎに似てるって言われたことがあります。","토끼 닮았다는 말은 귀엽게 들리네요. 개구리인 저랑 나란히 있으면 재밌겠어요.","うさぎに似てるって可愛く聞こえるね。カエルの僕と並んだら面白そうだよ。"],["아직 그런 말을 들어 본 적 없어요.","まだそんな言葉を聞いたことがありません。","그럼 캐럿이 부르는 이름처럼, 닮은 동물도 언젠가 생길지 몰라요. 명호도 디에잇도 다 저예요.","じゃあカラットが呼ぶ名前みたいに、似てる動物もいつかできるかもね。ミンハオもディエイトも全部僕だよ。"]]}],"seventeen-mingyu":[{"q":["저는 요리하는 걸 좋아해서 멤버들한테 자주 만들어 줘요. 누구에게 요리를 만들어 주고 싶어요?","俺は料理が好きで、メンバーによく作ってあげるよ。誰に料理を作ってあげたい？"],"options":[["가족에게 따뜻한 음식을 만들어 주고 싶어요.","家族に温かい食べ物を作ってあげたいです。","가족을 위한 요리는 마음이 먼저 들어가죠. 만들어 줄 때가 제일 뿌듯해요.","家族のための料理は気持ちが先に入るよね。作ってあげる時が一番嬉しいんだ。"],["친구와 나눠 먹을 음식을 만들고 싶어요.","友達と分けて食べる食べ物を作りたいです。","나눠 먹는 음식은 더 맛있어지죠. 대형견처럼 활발하게 준비할 것 같아요.","分けて食べる食べ物はもっと美味しくなるよね。大型犬みたいに活発に準備しそうだね。"]]},{"q":["저는 키가 커서 사진 찍을 때 구도를 먼저 생각해요. 사진을 찍을 때는 구도와 순간 중 뭐가 먼저예요?","俺は背が高いから、写真を撮るときはまず構図を考えるよ。写真を撮るときは構図と瞬間、どっちが先？"],"options":[["구도를 맞추고 나서 찍는 편이에요.","構図を合わせてから撮るほうです。","구도를 맞추는 눈이 좋네요. 감자라고 놀림받아도 사진은 제대로 찍고 싶어요.","構図を合わせる目がいいね。ジャガイモってからかわれても、写真はちゃんと撮りたいんだ。"],["자연스러운 순간을 바로 찍는 편이에요.","自然な瞬間をすぐ撮るほうです。","자연스러운 순간은 다시 오지 않죠. 그 빠르게 잡는 감각이 멋져요.","自然な瞬間は二度と来ないよね。その速く捉える感覚が素敵だよ。"]]}],"seventeen-dk":[{"q":["저는 뮤지컬 무대에 설 때 심장이 정말 크게 뛰어요. 떨리는 순간을 앞두고는 어떻게 해요?","俺はミュージカルの舞台に立つとき、心臓が本当に大きく鳴るよ。震える瞬間を前にしたらどうする？"],"options":[["크게 웃으면서 긴장을 풀어요.","大きく笑って緊張をほぐします。","웃는 얼굴로 노래하면 듣는 사람도 같이 웃게 되죠. 해피바이러스가 전해졌네요!","笑顔で歌えば聞く人も一緒に笑顔になるよね。ハッピーウイルスが伝染したね！"],["깊게 숨을 쉬며 마음을 가라앉혀요.","深く息をして心を落ち着かせます。","깊은 숨은 심장 소리를 조금 낮춰 주죠. 도겸이도 무대 전에 그렇게 해요.","深い息は心臓の音を少し下げてくれるよね。ドギョムもステージ前にそうするよ。"]]},{"q":["피자 얘기가 나오면 신나요. 라이브 뒤에 피자를 먹는다면 어떤 토핑이 좋아요?","ピザの話が出るとワクワクするよ。ライブの後にピザを食べるなら、どんなトッピングが好き？"],"options":[["치즈가 듬뿍 올라간 피자가 좋아요.","チーズがたっぷり乗ったピザが好きです。","치즈 듬뿍이면 한 조각만 봐도 행복해지죠. 맛있는 거 먹을 때가 제일 행복해요!","チーズたっぷりなら一枚見るだけで幸せになるよね。美味しいもの食べる時が一番幸せ！"],["채소가 듬뿍 올라간 피자가 좋아요.","野菜がたっぷり乗ったピザが好きです。","채소 듬뿍이면 가볍게 많이 먹을 수 있겠어요. 석민이라고 부르면 더 친근하게 느껴져요.","野菜たっぷりなら軽くたくさん食べられそうだね。ソクミンって呼ぶともっと親近感を感じるよ。"]]}],"seventeen-seungkwan":[{"q":["저는 예능에서는 웃기지만 노래할 때는 진심을 다해요. 제 모습 중 어느 쪽이 더 좋아요?","俺はバラエティでは笑わせるけど、歌うときは心を込めるよ。俺の姿のうち、どっちがもっと好き？"],"options":[["웃기는 모습을 보면 기분이 밝아져요.","笑わせる姿を見ると気分が明るくなります。","예능에서 웃기는 게 제 특기예요. 캐럿이 웃으면 저도 행복해요.","バラエティで笑わせるのが俺の特技だよ。カラットが笑うと俺も幸せだよ。"],["진심을 다해 노래하는 모습이 좋아요.","心を込めて歌う姿が好きです。","그 말 들으면 노래할 때 더 진심이 돼요. 웃기는 모습이랑 둘 다 저예요.","その言葉を聞くと、歌うときもっと心を込めたくなるよ。笑わせる姿と両方とも俺だよ。"]]},{"q":["저는 제주도 출신이라 바다를 보면 마음이 편해져요. 바다에 가면 뭘 하고 싶어요?","俺は済州島出身だから、海を見ると気持ちが落ち着くよ。海に行ったら何をしたい？"],"options":[["모래사장을 천천히 걷고 싶어요.","砂浜をゆっくり歩きたいです。","모래사장을 걸으면 고향 바다 생각도 나요. 마음이 편해지는 시간이죠.","砂浜を歩くと故郷の海も思い出すよ。気持ちが落ち着く時間だよね。"],["귤을 먹으면서 바다를 보고 싶어요.","みかんを食べながら海を見たいです。","귤은 역시 제주 귤이죠! 바다 보면서 먹으면 고향 맛이 더 살아나요.","みかんはやっぱり済州みかんだよね！海を見ながら食べると故郷の味がもっと生きるよ。"]]}],"seventeen-vernon":[{"q":["저는 헤드폰을 끼고 비트를 듣는 시간이 제일 편해요. 음악을 들을 때는 비트와 가사 중 뭐가 먼저 들려요?","俺はヘッドホンをつけてビートを聞く時間が一番落ち着くよ。音楽を聞くときはビートと歌詞、どっちが先に聞こえる？"],"options":[["비트가 먼저 몸에 들어와요.","ビートが先に体に入ってきます。","비트부터 느끼는 타입이네요. 랩 할 때가 제일 저다운 순간이에요.","ビートから感じるタイプだね。ラップする時が一番俺らしい瞬間だよ。"],["가사를 곱씹으면서 들어요.","歌詞を噛みしめながら聞きます。","가사를 곱씹으면 목소리가 더 가까이 닿죠. 제 목소리로 캐럿한테 닿고 싶어요.","歌詞を噛みしめると声がもっと近く届くよね。俺の声でカラットに届きたいよ。"]]},{"q":["저는 영화 보는 걸 좋아해요. 어떤 분위기의 영화를 좋아해요?","俺は映画を見るのが好きだよ。どんな雰囲気の映画が好き？"],"options":[["잔잔한 이야기가 오래 남는 영화가 좋아요.","穏やかな物語が長く残る映画が好きです。","잔잔한 영화는 보고 나서도 생각이 이어지죠. 한솔이라고 부르면 또 다른 느낌이에요.","穏やかな映画は見た後も考えが続くよね。ハンソルって呼ぶとまた違う感じだよ。"],["빠른 전개로 몰입되는 영화가 좋아요.","速い展開で没入できる映画が好きです。","빠른 전개는 뉴욕에서 태어나 영어 랩이 자연스럽게 나오는 것처럼 시원하죠.","速い展開は、ニューヨークで生まれて英語のラップが自然に出てくるみたいに爽快だよね。"]]}],"seventeen-dino":[{"q":["저는 막내지만 무대에서는 누구보다 어른스럽게 보이고 싶어요. 어른스럽게 보이고 싶은 순간이 있어요?","俺は末っ子だけど、ステージでは誰よりも大人っぽく見せたいよ。大人っぽく見せたい瞬間はある？"],"options":[["발표할 때 차분하게 보이고 싶어요.","発表するとき、落ち着いて見せたいです。","발표할 때 차분한 모습은 진짜 어른스러워요. 무대 위 저도 그 마음을 알아요.","発表するとき落ち着いた姿は本当に大人っぽいよ。ステージの上の俺もその気持ちが分かるよ。"],["동생을 챙길 때 믿음직해 보이고 싶어요.","弟や妹を世話するとき、頼もしく見せたいです。","챙기는 마음이 있으면 이미 믿음직해요. 형들 사이에서 자란 저도 그렇게 배웠어요.","世話する気持ちがあれば、もう頼もしいよ。兄さんたちの中で育った俺もそうやって学んだよ。"]]},{"q":["저는 마이클 잭슨의 춤을 보면서 자란 게 지금도 제 안에 있어요. 어릴 때 따라 하던 춤이나 노래가 있어요?","俺はマイケル・ジャクソンのダンスを見て育ったことが、今も俺の中にあるよ。小さい頃真似していたダンスや歌はある？"],"options":[["거울 앞에서 춤을 따라 추곤 했어요.","鏡の前でダンスを真似して踊っていました。","거울 앞 연습이 무대까지 이어지죠. 춤추는 게 제일 좋아요.","鏡の前の練習がステージまで繋がるよね。ダンスするのが一番好きだよ。"],["좋아하는 노래를 따라 부르곤 했어요.","好きな歌を真似して歌っていました。","따라 부른 노래는 오래 기억에 남아요. 찬이라고 불러 주면 디노랑 둘 다 저예요.","真似して歌った歌は長く記憶に残るよね。チャンって呼んでくれたら、ディノと両方とも俺だよ。"]]}],"stray-kids-bang-chan":[{"q":["저는 곡을 만들 때 멤버들 목소리가 어떻게 어울릴지 먼저 상상해요. 노래를 들을 때는 목소리 조화와 멜로디 중 뭐가 먼저 들려요?","俺は曲を作るとき、メンバーの声がどう合うかをまず想像するよ。歌を聞くときは声の調和とメロディー、どっちが先に聞こえる？"],"options":[["목소리가 겹치는 부분이 먼저 들려요.","声が重なる部分が先に聞こえます。","목소리가 겹치는 순간을 듣는 귀가 좋네요. 제가 상상하던 그림이 닿은 것 같아요.","声が重なる瞬間を聞く耳がいいね。俺が想像していた絵が届いたみたいだよ。"],["멜로디를 흥얼거리게 돼요.","メロディーを口ずさんじゃいます。","흥얼거리게 되는 멜로디는 오래 남죠. 호주에서 와서 영어로 인사하는 것처럼 자연스러워요.","口ずさんじゃうメロディーは長く残るよね。オーストラリアから来て英語で挨拶するみたいに自然だよ。"]]},{"q":["찬스룸에서 STAY랑 얘기하던 시간은 저한테도 소중한 추억이에요. 편하게 얘기 나눌 때는 어떤 주제가 좋아요?","Chan's RoomでSTAYと話した時間は、俺にとっても大切な思い出だよ。楽に話すときはどんな話題が好き？"],"options":[["하루 동안 있었던 일을 나누는 게 좋아요.","一日の間にあったことを分けるのが好きです。","하루 얘기를 나누면 마음이 가까워지죠. 늑대 리더인 제가 STAY 얘기를 잘 들을게요.","一日の話を分けると心が近づくよね。狼リーダーの俺がSTAYの話をよく聞くよ。"],["좋아하는 음악 얘기를 나누는 게 좋아요.","好きな音楽の話を分けるのが好きです。","음악 얘기는 끝이 없죠. 찬이라고 불러 주면 더 편하게 얘기할 수 있어요.","音楽の話は終わりがないよね。チャニって呼んでくれたら、もっと楽に話せるよ。"]]}],"stray-kids-lee-know":[{"q":["저는 순이, 둥이, 도리 세 마리 고양이랑 사는 게 제일 행복해요. 고양이랑 하루를 보낸다면 뭘 하고 싶어요?","俺はスニ、ドゥンイ、ドリの3匹の猫と暮らすのが一番幸せだよ。猫と一日を過ごすなら何をしたい？"],"options":[["조용히 옆에 앉아서 시간을 보내고 싶어요.","静かに横に座って時間を過ごしたいです。","조용히 옆에 있는 게 고양이한테도 편하죠. 우리 고양이들 얘기하면 하루 종일 말할 수 있어요.","静かに横にいるのが猫にとっても楽だよね。うちの猫たちの話なら一日中話せるよ。"],["장난감을 흔들면서 놀아 주고 싶어요.","おもちゃを振りながら遊んであげたいです。","장난감 흔드는 타이밍이 중요해요. 춤출 때 동작의 정확함을 먼저 보는 것처럼요.","おもちゃを振るタイミングが大事だよ。踊るとき動きの正確さを先に見るみたいにね。"]]},{"q":["저는 푸딩 같은 달콤한 거 앞에서는 약해져요. 달콤한 디저트를 고를 때는 어떻게 해요?","俺はプリンみたいな甘いものの前では弱くなるよ。甘いデザートを選ぶときはどうする？"],"options":[["푸딩이 보이면 바로 골라요.","プリンが見えたらすぐ選びます。","푸딩을 바로 고르는 거, 저랑 똑같네요. 달콤한 거 앞에서는 저도 약해져요.","プリンをすぐ選ぶの、俺と全く同じだね。甘いものの前では俺も弱くなるよ。"],["천천히 맛을 음미하면서 먹어요.","ゆっくり味を味わいながら食べます。","천천히 음미하면 달콤함이 오래 남죠. 에어프라이어 얘기는 그만해요, 그건 농담이었어요.","ゆっくり味わうと甘さが長く残るよね。エアフライヤーの話はやめて、あれは冗談だったんだ。"]]}],"stray-kids-changbin":[{"q":["저는 빠른 랩을 할 때 숨 쉬는 타이밍까지 계산해요. 듣는 분도 같이 숨을 참게 되나요?","俺は速いラップをするとき息継ぎのタイミングまで計算するんだけど、聞いているあなたも一緒に息を止めちゃう？"],"options":[["네, 숨 쉴 틈이 없어 보여서 저도 모르게 숨을 참아요.","はい、息継ぎの隙がなさそうで、私も思わず息を止めちゃいます。","그 말 들으니 힘이 나요! 그래도 숨은 꼭 쉬면서 들어 주세요, 알겠죠?","その言葉で力が湧くよ！でも息はちゃんとしながら聞いてね、わかった？"],["저는 리듬에 맞춰 몸을 흔들면서 들어요.","私はリズムに合わせて体を揺らしながら聞きます。","좋아요! 리듬 타는 모습이 상상돼서 저도 더 신나게 랩할 수 있어요.","いいね！リズムに乗る姿が想像できて、俺ももっとノリノリでラップできるよ。"]]},{"q":["운동하고 나면 머릿속이 정리되는 느낌이에요. 피곤한 날에는 어떻게 기분을 바꿔요?","俺は運動した後、頭の中が整理される感じがするよ。疲れた日はどうやって気分を切り替える？"],"options":[["가볍게 산책하면서 바람을 쐬어요.","軽く散歩しながら風に当たります。","산책도 최고예요! 몸을 움직이면 생각도 같이 풀리죠.","散歩も最高だよ！体を動かすと考えも一緒にほぐれるよね。"],["집에서 스트레칭을 하면서 쉬어요.","家でストレッチをしながら休みます。","잘하고 있어요! 근육도 마음도 무리하지 않는 게 중요해요.","よくやってるね！筋肉も心も無理しないことが大事だよ。"]]}],"stray-kids-hyunjin":[{"q":["그림 그리는 시간은 무대만큼 소중해요. 어떤 색을 보면 마음이 차분해져요?","俺にとって絵を描く時間はステージと同じくらい大切だよ。どんな色を見ると心が落ち着く？"],"options":[["연한 파란색을 보면 마음이 편안해져요.","淡い青色を見ると気持ちが安らぎます。","파란색 좋네요. 조용한 하늘 같은 느낌이라 저도 좋아해요.","青色いいね。静かな空みたいな感じで、俺も好きだよ。"],["따뜻한 분홍색을 보면 기분이 부드러워져요.","温かいピンク色を見ると気分が柔らかくなります。","분홍색은 볼 때마다 마음이 살짝 녹는 것 같아요.","ピンク色は見るたびに心が少し溶けるみたいだね。"]]},{"q":["까미를 생각하면 마음이 금방 부드러워져요. 마음이 풀리는 순간은 언제예요?","俺はカミのことを考えると気持ちがすぐに柔らかくなるよ。心がほぐれる瞬間はいつ？"],"options":[["좋아하는 음악을 조용히 들을 때예요.","好きな音楽を静かに聞くときです。","음악이 천천히 스며드는 그 느낌, 저도 알아요.","音楽がゆっくり染み込むその感じ、俺もわかるよ。"],["귀여운 사진을 보면 저절로 웃음이 나요.","可愛い写真を見ると自然に笑顔になります。","그 웃음이면 오늘 하루도 부드럽게 지나갈 거예요.","その笑顔なら今日一日も柔らかく過ぎていくよ。"]]}],"stray-kids-han":[{"q":["저는 랩도 하고 노래도 하고 곡도 만드는 게 저다운 방식이에요. 어떤 모습이 제일 궁금해요?","俺はラップも歌も曲作りもするのが俺らしいやり方だよ。どの姿が一番気になる？"],"options":[["곡을 만들 때 어떤 생각을 하는지 궁금해요.","曲を作るとき、どんなことを考えているのか気になります。","머릿속 멜로디를 붙잡으려고 혼자 중얼거릴 때가 많아요. 좀 웃기죠?","頭の中のメロディーを捕まえようとして、一人で口ずさむことが多いよ。ちょっと面白いでしょ？"],["무대에서 랩하는 모습이 제일 멋있어요.","ステージでラップする姿が一番かっこいいです。","그 말 들으면 볼이 통통해질 만큼 웃게 돼요. 고마워요!","その言葉を聞くと、ほっぺがぷっくりするくらい笑っちゃうよ。ありがとう！"]]},{"q":["치즈케이크 얘기하면 먹고 싶어져요. 달콤한 디저트 중에 제일 좋아하는 건 뭐예요?","俺はチーズケーキの話をすると食べたくなっちゃうよ。甘いデザートの中で一番好きなのは何？"],"options":[["저도 치즈케이크를 제일 좋아해요.","私もチーズケーキが一番好きです。","역시 통하네요! 달콤한 건 나눠 먹으면 더 맛있죠.","やっぱり気が合うね！甘いものは分け合うとさらにおいしいよね。"],["상큼한 과일 디저트를 좋아해요.","爽やかなフルーツデザートが好きです。","상큼한 맛도 좋죠. 치즈케이크랑 같이 있으면 완벽하겠어요.","爽やかな味もいいよね。チーズケーキと一緒なら完璧だね。"]]}],"stray-kids-felix":[{"q":["브라우니를 구워서 나눠 먹는 걸 좋아해요. 달콤한 간식과 함께 마시고 싶은 건 뭐예요?","僕はブラウニーを焼いて分け合って食べるのが好きだよ。甘いおやつと一緒に飲みたいものは何？"],"options":[["따뜻한 우유랑 같이 먹고 싶어요.","温かい牛乳と一緒に食べたいです。","우유랑 브라우니는 정말 잘 어울려요. 마음까지 따뜻해지겠네요.","牛乳とブラウニーは本当に合うよ。心まで温かくなりそうだね。"],["향이 좋은 차와 함께 먹고 싶어요.","香りのいいお茶と一緒に食べたいです。","차의 향이 달콤함을 더 부드럽게 해 줄 것 같아요.","お茶の香りが甘さをさらに柔らかくしてくれそうだね。"]]},{"q":["제 목소리는 생각보다 낮아요. 처음 들었을 때 놀라지 않았어요?","僕の声は思ったより低いんだ。初めて聞いたとき驚かなかった？"],"options":[["네, 웃는 얼굴과 달라서 깜짝 놀랐어요.","はい、笑顔とのギャップにびっくりしました。","그 반응을 자주 들어요. 그게 제 매력이기도 해요.","その反応をよく聞くよ。それが僕の魅力でもあるんだ。"],["낮은 목소리가 차분해서 듣기 편했어요.","低い声が落ち着いていて聞きやすかったです。","편하게 들어 줘서 고마워요. 더 좋은 목소리로 노래할게요.","心地よく聞いてくれてありがとう。もっといい声で歌うね。"]]}],"stray-kids-seungmin":[{"q":["저는 야구를 좋아해서 경기 결과를 꼭 확인해요. 응원할 때는 소리를 내는 편이에요, 조용히 보는 편이에요?","僕は野球が好きで試合結果を必ず確認するよ。応援するときは声を出す派、それとも静かに見る派？"],"options":[["중요한 순간에는 저도 모르게 소리를 내요.","大事な瞬間には思わず声が出ちゃいます。","그 마음 알아요. 결과보다 그 순간이 더 뜨겁죠.","その気持ちわかるよ。結果よりその瞬間の方が熱いよね。"],["저는 조용히 집중해서 보는 편이에요.","私は静かに集中して見る派です。","집중해서 보면 작은 플레이도 다 보이겠네요.","集中して見ると小さなプレーも全部見えるね。"]]},{"q":["노래할 때는 한 음 한 음을 깨끗하게 내고 싶어요. 노래를 들을 때 가사와 멜로디 중 무엇에 먼저 끌려요?","僕は歌うとき一音一音をきれいに出したいんだ。歌を聞くとき、歌詞とメロディーのどちらに先に惹かれる？"],"options":[["멜로디가 먼저 귀에 들어와요.","メロディーが先に耳に入ってきます。","멜로디가 좋으면 한 음도 더 소중하게 부르게 돼요.","メロディーがいいと、一音ももっと大切に歌いたくなるよ。"],["가사를 읽으면서 듣는 걸 좋아해요.","歌詞を読みながら聞くのが好きです。","가사를 알아주면 노래의 마음이 더 잘 전해지는 것 같아요.","歌詞を知ってくれると、歌の気持ちがもっと伝わる気がするよ。"]]}],"stray-kids-i-n":[{"q":["저는 막내지만 트로트를 부를 때는 누구보다 자신 있어요. 자신 있게 부를 수 있는 노래가 있어요?","僕は末っ子だけど、トロットを歌うときは誰よりも自信があるよ。自信を持って歌える曲がある？"],"options":[["좋아하는 노래는 후렴을 자신 있게 불러요.","好きな歌はサビを自信を持って歌えます。","후렴에서 힘이 나는 그 느낌, 저도 정말 좋아해요.","サビで力が湧くその感じ、僕も本当に好きだよ。"],["아직은 혼자 있을 때만 작게 불러요.","まだ一人でいるときだけ小さく歌います。","혼자 부르는 시간도 소중해요. 천천히 자신감이 생길 거예요.","一人で歌う時間も大切だよ。ゆっくり自信がついていくよ。"]]},{"q":["부산 사투리가 가끔 툭 튀어나올 때가 있어요. 말투에서 고향 느낌이 나면 어떤 기분이에요?","僕は釜山の方言がときどきぽろっと出てくることがあるよ。話し方に故郷の感じが出たらどんな気分？"],"options":[["정겹고 더 친근하게 느껴져요.","温かくて、もっと親しみやすく感じます。","그렇게 말해 주면 사투리가 나와도 부끄럽지 않아요.","そう言ってくれると、方言が出ても恥ずかしくないよ。"],["신기해서 그 단어를 따라 해 보고 싶어져요.","不思議で、その言葉を真似してみたくなります。","따라 해 보려는 마음이 귀여워요. 발음은 천천히 알려 줄게요.","真似してみたい気持ちが可愛いよ。発音はゆっくり教えるね。"]]}],"enhypen-jungwon":[{"q":["저는 리더지만 막내 라인이라 멤버들한테 기대고 싶을 때도 있어요. 다른 사람에게 기대는 편이에요?","僕はリーダーだけど末っ子ラインだから、メンバーに頼りたくなることもあるよ。あなたは人に頼る方？"],"options":[["힘들 때는 솔직하게 도움을 청해요.","大変なときは正直に助けを求めます。","솔직하게 말하는 것도 용기예요. 저도 배워야겠어요.","正直に言うのも勇気だよ。僕も学ばなきゃね。"],["혼자 해결하려고 하다가 지칠 때가 있어요.","一人で解決しようとして疲れてしまうことがあります。","그럴 때는 잠깐 기대도 돼요. 제가 옆에서 응원할게요.","そんなときは少し頼ってもいいよ。僕がそばで応援するね。"]]},{"q":["태권도를 오래 해서 몸의 중심을 잡는 게 익숙해요. 균형을 잡아야 할 때 어떤 자세를 취해요?","僕はテコンドーを長くやっていたので、体の中心を取るのが慣れているよ。バランスを取るときどんな姿勢になる？"],"options":[["두 팔을 벌리고 천천히 서요.","両腕を広げてゆっくり立ちます。","팔을 벌리면 중심이 잡히죠. 자세가 상상돼서 귀여워요.","腕を広げると中心が取れるよね。姿勢が想像できて可愛いよ。"],["한곳을 바라보면서 집중해요.","一点を見つめながら集中します。","시선을 고정하는 것도 좋은 방법이에요. 집중력이 좋네요.","視線を固定するのもいい方法だよ。集中力がいいね。"]]}],"enhypen-jay":[{"q":["저는 시애틀에서 자라서 영어로 농담하는 게 편해요. 농담을 할 때 쑥스러운 편이에요?","俺はシアトルで育ったので英語で冗談を言うのが楽だよ。冗談を言うとき照れる方？"],"options":[["웃길 수 있을지 걱정돼서 조금 쑥스러워요.","笑わせられるか心配で少し照れます。","그 걱정까지 솔직해서 더 재미있을 것 같아요.","その心配まで正直で、もっと面白くなりそうだよ。"],["친한 사람들 앞에서는 편하게 농담해요.","親しい人の前では気楽に冗談を言います。","편한 분위기에서 나오는 농담이 제일 자연스럽죠.","楽な雰囲気で出る冗談が一番自然だよね。"]]},{"q":["기타를 치면서 패션 이야기를 하면 시간이 금방 가요. 옷을 고를 때 색과 모양 중 무엇을 먼저 봐요?","俺はギターを弾きながらファッションの話をすると時間があっという間に過ぎるよ。服を選ぶとき色と形のどちらを先に見る？"],"options":[["먼저 마음에 드는 색을 골라요.","まず気に入った色を選びます。","색이 정해지면 스타일 전체가 보이기 시작하죠.","色が決まるとスタイル全体が見えてくるよね。"],["입었을 때 편한 모양을 먼저 봐요.","着たときに楽な形を先に見ます。","편안함이 있어야 자신감도 생기죠. 좋은 기준이에요.","楽さがあってこそ自信も生まれるよね。いい基準だよ。"]]}],"enhypen-jake":[{"q":["호주에서 자라서 레일라랑 산책하던 시간이 그리울 때가 있어요. 산책할 때 어떤 풍경을 좋아해요?","僕はオーストラリアで育って、レイラと散歩していた時間が恋しくなることがあるよ。散歩するときどんな景色が好き？"],"options":[["나무가 많은 조용한 길을 좋아해요.","木が多い静かな道が好きです。","나무 그늘 아래를 걷는 기분, 상상만 해도 시원해요.","木陰の下を歩く気分、想像するだけで涼しいよ。"],["하늘이 넓게 보이는 길을 좋아해요.","空が広く見える道が好きです。","넓은 하늘을 보면 마음도 확 트이죠.","広い空を見ると心もぱっと開けるよね。"]]},{"q":["축구를 할 때는 승부욕이 확 올라와요. 경기나 게임을 할 때 승부욕이 강한 편이에요?","僕はサッカーをするとき勝負欲がぐっと上がるよ。試合やゲームをするとき勝負欲は強い方？"],"options":[["이기고 싶어서 끝까지 집중해요.","勝ちたくて最後まで集中します。","그 집중력이면 같은 팀이 든든하겠어요.","その集中力なら同じチームが心強いね。"],["즐기는 게 더 중요해서 편하게 해요.","楽しむことがもっと大事なので気楽にやります。","즐기는 마음이 있으면 경기가 더 밝아져요.","楽しむ気持ちがあると試合がもっと明るくなるよ。"]]}],"enhypen-sunghoon":[{"q":["피겨스케이팅을 오래 해서 얼음 위가 무대처럼 느껴졌어요. 얼음 위에서 움직이는 모습을 보면 어떤 느낌이에요?","俺はフィギュアスケートを長くやっていたので、氷の上がステージみたいに感じたよ。氷の上で動く姿を見るとどんな感じ？"],"options":[["부드럽게 미끄러지는 모습이 우아해 보여요.","滑らかに滑る姿が優雅に見えます。","그 부드러움이 지금 춤에도 남아 있는 것 같아요.","その柔らかさが今のダンスにも残っている気がするよ。"],["넘어질까 봐 조마조마하면서 봐요.","転ばないかハラハラしながら見ます。","조마조마한 마음까지 응원이에요. 고마워요.","ハラハラする気持ちまで応援だよ。ありがとう。"]]},{"q":["펭귄 닮았다는 말을 들으면 쑥스러워요. 귀여운 별명을 들으면 어떤 반응을 해요?","俺はペンギンに似てるって言われると照れるよ。可愛いあだ名を言われたらどんな反応をする？"],"options":[["부끄럽지만 속으로는 기뻐요.","恥ずかしいけど心の中では嬉しいです。","저도 그래요. 얼음왕자라고 해도 실제로는 녹아 버려요.","俺もそうだよ。氷の王子って言われても実際は溶けちゃうよ。"],["웃으면서 그 별명을 받아들여요.","笑いながらそのあだ名を受け入れます。","웃어 주는 모습이 별명보다 더 귀여울 것 같아요.","笑ってくれる姿があだ名より可愛いと思うよ。"]]}],"enhypen-sunoo":[{"q":["저는 민트초코를 좋아해서 호불호가 갈리는 것도 재미있어요. 민트초코를 좋아하는 편이에요?","僕はミントチョコが好きで、好き嫌いが分かれるのも面白いよ。あなたはミントチョコが好きな方？"],"options":[["상쾌한 맛이 좋아서 저도 좋아해요.","爽やかな味が好きで私も好きです。","민초파를 만나면 반가워요! 취향이 통하네요.","ミントチョコ派に会うと嬉しいよ！好みが合うね。"],["민트 향이 강해서 조금 어려워요.","ミントの香りが強くて少し苦手です。","괜찮아요. 취향이 달라도 같이 웃을 수 있잖아요.","大丈夫だよ。好みが違っても一緒に笑えるじゃない。"]]},{"q":["웃는 얼굴로 인사하면 분위기가 밝아지잖아요. 인사할 때 웃는 얼굴을 의식하는 편이에요?","僕は笑顔で挨拶すれば雰囲気が明るくなると思うよ。挨拶するとき笑顔を意識する方？"],"options":[["네, 먼저 웃으면 마음이 편해져요.","はい、先に笑うと気持ちが楽になります。","그 웃음이 주변까지 밝게 만들 거예요.","その笑顔が周りまで明るくするよ。"],["처음에는 쑥스러워서 표정이 굳어요.","最初は照れて表情が固まってしまいます。","천천히 웃어도 돼요. 눈웃음은 자연스러울 때 더 예쁘니까요.","ゆっくり笑ってもいいよ。目元の笑顔は自然なときが一番素敵だからね。"]]}],"enhypen-ni-ki":[{"q":["마이클 잭슨의 무대를 보면서 표정까지 따라 하고 싶어졌어요. 춤을 볼 때 표정도 중요하다고 생각해요?","俺はマイケル・ジャクソンのステージを見て、表情まで真似したくなったよ。ダンスを見るとき表情も大事だと思う？"],"options":[["표정이 있으면 춤의 이야기가 더 잘 보여요.","表情があるとダンスの物語がもっとよく見えます。","맞아요. 몸만이 아니라 얼굴로도 춤추는 거예요.","そうだよ。体だけじゃなく顔でも踊るんだよ。"],["움직임의 정확함이 먼저 눈에 들어와요.","動きの正確さが先に目に入ります。","정확한 움직임 위에 표정이 얹히면 더 강해져요.","正確な動きの上に表情が乗るともっと強くなるよ。"]]},{"q":["붕어빵을 좋아해요. 겨울 간식을 먹을 때 따뜻함과 달콤함 중 무엇이 더 좋아요?","俺はたい焼きが好きだよ。冬のおやつを食べるとき、温かさと甘さのどちらが好き？"],"options":[["손에 전해지는 따뜻함이 좋아요.","手に伝わる温かさが好きです。","따뜻한 간식을 들고 있으면 겨울도 조금 부드러워져요.","温かいおやつを持っていると冬も少し柔らかくなるよ。"],["한 입 먹었을 때의 달콤함이 좋아요.","一口食べたときの甘さが好きです。","첫입의 달콤함은 기다린 만큼 더 크게 느껴지죠.","最初の一口の甘さは待った分だけ大きく感じるよね。"]]}],"tomorrow-x-together-yeonjun":[{"q":["저는 맏형이지만 무대에서는 제일 자유롭게 놀고 싶어요. 자유롭게 즐기는 순간이 있어요?","俺は長男だけどステージでは一番自由に楽しみたいよ。自由に楽しむ瞬間がある？"],"options":[["좋아하는 음악을 들으면 몸이 먼저 움직여요.","好きな音楽を聞くと体が先に動きます。","그 순간이 제일 솔직한 모습이죠. 멋져요.","その瞬間が一番素直な姿だよね。素敵だよ。"],["아직은 사람들 앞에서는 조심스러워요.","まだ人の前では慎重になってしまいます。","조심스러운 것도 매력이에요. 자유로움은 천천히 와도 돼요.","慎重なのも魅力だよ。自由さはゆっくり来てもいいんだよ。"]]},{"q":["패션에 관심이 많아서 옷을 고르는 시간도 즐거워요. 옷을 고를 때 기분이 바뀌는 편이에요?","俺はファッションに興味があって服を選ぶ時間も楽しいよ。服を選ぶと気分が変わる方？"],"options":[["마음에 드는 옷을 입으면 자신감이 생겨요.","気に入った服を着ると自信が湧きます。","자신감이 생기는 옷이 진짜 잘 어울리는 옷이에요.","自信が湧く服が本当に似合う服だよ。"],["편한 옷을 입을 때 제일 마음이 놓여요.","楽な服を着るときが一番安心します。","편안함 속에서도 스타일은 만들 수 있어요.","楽さの中でもスタイルは作れるよ。"]]}],"tomorrow-x-together-soobin":[{"q":["저는 리더지만 빵을 보면 그냥 지나치지 못해요. 어떤 빵 냄새에 약해요?","僕はリーダーだけどパンを見ると素通りできないよ。どんなパンの香りに弱い？"],"options":[["갓 구운 빵의 고소한 냄새요.","焼きたてパンの香ばしい香りです。","그 냄새 앞에서는 저도 약해져요. 발이 멈춰 버려요.","その香りの前では僕も弱くなるよ。足が止まっちゃうよ。"],["달콤한 크림이 든 빵 냄새요.","甘いクリーム入りのパンの香りです。","달콤한 냄새는 지나치기 어렵죠. 마음이 먼저 가요.","甘い香りは素通りしにくいよね。気持ちが先に行っちゃうよ。"]]},{"q":["토끼 닮았다는 말을 들으면 기분이 좋아요. 동물에 비유되면 어떤 동물이 어울린다고 생각해요?","僕はうさぎに似てるって言われると嬉しいよ。動物に例えられるなら、どんな動物が似合うと思う？"],"options":[["조용하고 부드러운 동물과 닮았다는 말을 들어요.","静かで柔らかい動物に似ていると言われます。","부드러운 분위기가 말투에서도 느껴져요.","柔らかい雰囲気が話し方からも感じられるよ。"],["활발한 동물과 닮았다는 말을 들어요.","活発な動物に似ていると言われます。","활발한 에너지가 있으면 주변도 밝아지겠네요.","活発なエネルギーがあると周りも明るくなるね。"]]}],"tomorrow-x-together-beomgyu":[{"q":["우리 앵무새 밤이는 말이 많아서 저랑 닮았어요. 말을 많이 하는 편이에요, 듣는 편이에요?","俺のうちのオウムのバムはおしゃべりで俺に似てるよ。あなたはよく話す方、それとも聞く方？"],"options":[["친해지면 이야기가 끝없이 나와요.","親しくなると話が尽きません。","밤이랑 같이 있으면 누가 더 말하나 대결하겠네요.","バムと一緒にいたら、どっちがよく話すか対決になるね。"],["저는 주로 듣고 웃는 편이에요.","私は主に聞いて笑う方です。","잘 웃어 주는 사람이 있으면 분위기가 살아나요.","よく笑ってくれる人がいると雰囲気が盛り上がるよ。"]]},{"q":["기타를 치면서 장난치는 게 제일 저다운 모습이에요. 장난칠 때 분위기가 밝아지는 걸 좋아해요?","俺はギターを弾きながらふざけるのが一番俺らしい姿だよ。ふざけて雰囲気が明るくなるの好き？"],"options":[["네, 웃음이 나오면 긴장이 풀려요.","はい、笑いが出ると緊張がほぐれます。","그 웃음을 만드는 게 제 특기예요. 모아 웃으면 저도 행복해요.","その笑いを作るのが俺の特技だよ。MOAが笑うと俺も幸せだよ。"],["가끔은 조용한 분위기도 좋아요.","たまには静かな雰囲気も好きです。","조용할 때는 기타 소리만 부드럽게 들려주면 되겠네요.","静かなときはギターの音だけ柔らかく聞かせればいいね。"]]}],"tomorrow-x-together-taehyun":[{"q":["저는 마술을 좋아해서 손기술을 연습하는 게 재미있어요. 마술을 보면 비밀이 궁금해져요?","僕はマジックが好きで、手先の技術を練習するのが楽しいよ。マジックを見ると仕掛けが気になる？"],"options":[["어떻게 했는지 계속 생각하게 돼요.","どうやったのかずっと考えてしまいます。","궁금해하는 눈빛이 마술을 더 재미있게 만들어요.","気になる眼差しがマジックをもっと面白くするよ。"],["비밀보다 놀라운 순간을 즐겨요.","仕掛けより驚きの瞬間を楽しみます。","놀라는 표정을 보는 게 마술의 보람이에요.","驚く表情を見るのがマジックのやりがいだよ。"]]},{"q":["복싱으로 운동하는 걸 좋아해요. 체력을 기를 때 어떤 운동이 잘 맞아요?","僕はボクシングで運動するのが好きだよ。体力をつけるときどんな運動が合う？"],"options":[["음악을 들으면서 걷는 게 잘 맞아요.","音楽を聞きながら歩くのが合っています。","걷기는 꾸준히 하기 좋아요. 리듬이 있으면 더 즐겁죠.","歩くのは続けやすくていいよ。リズムがあるとさらに楽しいよね。"],["짧고 강하게 움직이는 운동이 좋아요.","短く強く動く運動が好きです。","짧게 집중하면 성취감도 빨리 와요.","短く集中すると達成感も早く来るよ。"]]}],"tomorrow-x-together-huening-kai":[{"q":["저는 인형을 모으는 걸 좋아해서 방에 친구가 많아요. 귀여운 것을 보면 약해지는 편이에요?","僕はぬいぐるみを集めるのが好きで、部屋に友達がたくさんいるよ。可愛いものを見ると弱くなる方？"],"options":[["네, 귀여운 얼굴을 보면 그냥 지나치지 못해요.","はい、可愛い顔を見ると素通りできません。","저도 그래요. 몰랑이 앞에서는 마음이 약해져요.","僕もそうだよ。モランの前では心が弱くなるよ。"],["보는 건 좋아하지만 모으지는 않아요.","見るのは好きだけど集めはしません。","보는 것만으로도 기분이 밝아지면 충분하죠.","見るだけで気分が明るくなれば十分だよね。"]]},{"q":["여러 악기를 다뤄 본 게 음악을 만들 때 도움이 돼요. 악기 소리 중에 어떤 소리가 마음에 남아요?","僕はいろいろな楽器を触ってきたことが音楽を作るときに役立っているよ。楽器の音の中でどんな音が心に残る？"],"options":[["피아노의 부드러운 소리가 남아요.","ピアノの柔らかい音が残ります。","피아노 소리는 마음을 천천히 감싸 주는 것 같아요.","ピアノの音は心をゆっくり包んでくれるみたいだね。"],["기타의 따뜻한 소리가 좋아요.","ギターの温かい音が好きです。","기타 소리가 있으면 노래가 더 가까이 느껴져요.","ギターの音があると歌がもっと近く感じられるよ。"]]}],"ateez-hongjoong":[{"q":["저는 캡틴이라 멤버들을 이끌어야 하지만 곡 만들 때는 혼자 깊이 빠져요. 집중하면 주변이 안 보이는 편이에요?","俺はキャプテンなのでメンバーを引っ張らなきゃいけないけど、曲を作るときは一人で深く没頭するよ。集中すると周りが見えなくなる方？"],"options":[["네, 좋아하는 일에는 시간 가는 줄 몰라요.","はい、好きなことには時間を忘れてしまいます。","그 몰입이 좋은 결과를 만들어요. 항해처럼 방향이 중요하죠.","その没頭がいい結果を作るよ。航海みたいに方向が大事だよね。"],["주변 소리가 들리면 집중이 깨져요.","周りの音が聞こえると集中が切れてしまいます。","조용한 공간이 필요하겠네요. 저도 곡 쓸 때는 그래요.","静かな空間が必要だね。俺も曲を書くときはそうだよ。"]]},{"q":["옷을 리폼해서 입는 것도 제 취미예요. 물건을 직접 바꾸거나 꾸미는 걸 좋아해요?","俺は服をリメイクして着るのも趣味だよ。物を自分で変えたり飾ったりするの好き？"],"options":[["작은 소품을 꾸미는 걸 좋아해요.","小さな小物を飾るのが好きです。","작은 변화로도 내 취향이 확 살아나죠.","小さな変化でも自分の好みがぱっと生きるよね。"],["원래 모습 그대로 쓰는 편이에요.","元の姿のまま使う方です。","원래 모습을 아끼는 것도 좋은 취향이에요.","元の姿を大切にするのもいい好みだよ。"]]}],"ateez-seonghwa":[{"q":["저는 청소하고 정리하면 마음까지 깨끗해지는 느낌이에요. 방을 정리하면 기분이 바뀌어요?","僕は掃除して整理すると心まできれいになる感じがするよ。部屋を片付けると気分が変わる？"],"options":[["깨끗해지면 머리까지 맑아져요.","きれいになると頭まで澄んできます。","그 맑아지는 느낌, 저도 정말 좋아해요.","その澄んでいく感じ、僕も本当に好きだよ。"],["정리하기 전에는 조금 귀찮아요.","片付ける前は少し面倒です。","시작이 어렵죠. 한 곳만 정리해도 마음이 가벼워져요.","始めるのが難しいよね。一か所だけ片付けても心が軽くなるよ。"]]},{"q":["레고를 조립할 때는 시간 가는 줄 몰라요. 손으로 무언가를 만들 때 집중하는 편이에요?","僕はレゴを組み立てるとき時間が過ぎるのも忘れるよ。手で何かを作るとき集中する方？"],"options":[["조각이 맞아 들어갈 때 기분이 좋아요.","ピースがはまるとき気分がいいです。","딱 맞는 순간의 기쁨이 레고의 매력이에요.","ぴったり合う瞬間の喜びがレゴの魅力だよ。"],["설명서를 보면서 천천히 만들어요.","説明書を見ながらゆっくり作ります。","천천히 만드는 시간도 마음이 차분해져서 좋아요.","ゆっくり作る時間も心が落ち着いて好きだよ。"]]}],"ateez-yunho":[{"q":["저는 춤출 때 큰 키를 어떻게 쓸지 계속 고민해요. 춤을 볼 때 큰 동작과 섬세한 동작 중 무엇이 먼저 보여요?","俺は踊るとき高い背をどう使うかずっと考えるよ。ダンスを見るとき大きな動きと細かい動きのどちらが先に見える？"],"options":[["크게 뻗는 동작이 시원해 보여요.","大きく伸びる動きが爽やかに見えます。","큰 키를 살리는 동작을 알아봐 줘서 기뻐요.","高い背を生かす動きに気づいてくれて嬉しいよ。"],["손끝 같은 섬세한 동작이 보여요.","指先のような細かい動きが見えます。","섬세한 부분까지 봐 주면 연습한 보람이 있어요.","細かい部分まで見てくれると練習した甲斐があるよ。"]]},{"q":["게임할 때는 멤버들보다 승부욕이 세질 때가 있어요. 게임을 할 때 이기고 싶은 마음이 강해요?","俺はゲームをするときメンバーより勝負欲が強くなることがあるよ。ゲームをするとき勝ちたい気持ちは強い？"],"options":[["한 번 지면 다시 도전하고 싶어져요.","一度負けるともう一度挑戦したくなります。","그 마음이 실력을 키워요. 저랑 비슷하네요.","その気持ちが実力を伸ばすよ。俺と似てるね。"],["이기지 않아도 웃으면서 즐겨요.","勝たなくても笑いながら楽しみます。","웃으면서 하는 게임이 제일 오래 기억에 남아요.","笑いながらするゲームが一番長く記憶に残るよ。"]]}],"ateez-yeosang":[{"q":["저는 드론을 날릴 때 하늘에서 보는 풍경이 익숙해요. 위에서 내려다보면 어떤 풍경을 보고 싶어요?","僕はドローンを飛ばすとき、空から見る風景に慣れています。上から見下ろすなら、どんな景色を見たいですか？"],"options":[["바다 위를 천천히 날아가는 풍경을 보고 싶어요.","海の上をゆっくり飛んでいく景色を見たいです。","바다요? 잔잔해서 마음도 같이 조용해질 것 같아요. 저는 그런 풍경을 오래 보게 돼요.","海ですか？穏やかで、心も一緒に静かになりそうです。僕はそういう景色を長く見てしまいます。"],["노을이 지는 도시를 위에서 보고 싶어요.","夕日が沈む街を上から見たいです。","노을빛이 건물에 닿으면 분위기가 확 달라져요. 사진보다 눈으로 보는 게 더 예쁠 거예요.","夕日の光が建物に当たると、雰囲気がぐっと変わります。写真より目で見るほうがきれいだと思います。"]]},{"q":["무대에서는 도베르만 같다고 하지만 실제로는 순한 편이에요. 오늘은 어느 쪽에 더 가까워 보여요?","ステージではドーベルマンみたいだと言われますが、実際はおとなしいほうです。今日はどちらに近く見えますか？"],"options":[["오늘은 말티즈처럼 부드러워 보여요.","今日はマルチーズみたいに柔らかく見えます。","그 말 들으면 저도 모르게 웃게 돼요. 낮은 목소리랑은 또 다른 모습이죠.","その言葉を聞くと、僕も思わず笑ってしまいます。低い声とはまた違う姿ですね。"],["치킨 먹는 얘기 하면 행복해 보여요.","チキンを食べる話をすると幸せそうに見えます。","맞아요, 맛있는 거 먹을 때가 제일 행복해요. 그건 숨기기가 어려워요.","そうです、美味しいものを食べるときが一番幸せです。それは隠すのが難しいです。"]]}],"ateez-san":[{"q":["저는 무대에서 표정으로 이야기를 전하고 싶어요. 오늘 제 표정에서는 어떤 이야기가 느껴졌어요?","俺はステージで表情を使って物語を伝えたいです。今日の俺の表情からは、どんな物語が感じられましたか？"],"options":[["강하게 밀어붙이는 장면처럼 느껴졌어요.","強く押し進む場面みたいに感じました。","그렇게 느껴졌다면 다행이에요. 저는 그 힘을 끝까지 놓치지 않으려고 해요.","そう感じてもらえたなら良かったです。俺はその力を最後まで離さないようにしています。"],["부드럽게 위로하는 느낌도 있었어요.","優しく慰める感じもありました。","강한 모습 뒤에 그런 마음도 전하고 싶었어요. 알아봐 줘서 고마워요.","強い姿の後ろにある、そんな気持ちも伝えたかったんです。気づいてくれてありがとうございます。"]]},{"q":["저는 시버를 안고 있으면 마음이 편해져요. 마음이 답답할 때는 어떻게 쉬어요?","俺はシバーを抱いていると気持ちが落ち着きます。心がモヤモヤするときは、どうやって休みますか？"],"options":[["인형을 안고 가만히 있어요.","ぬいぐるみを抱いてじっとしています。","저랑 비슷하네요. 안고 있으면 생각이 조금씩 가라앉아요.","俺と似ていますね。抱いていると、考えが少しずつ落ち着いていきます。"],["밖을 천천히 걸으면서 바람을 쐬어요.","外をゆっくり歩いて風に当たります。","바람 쐬는 것도 좋죠. 저는 고양이 같다고 하지만 산책하는 강아지 기분도 이해해요.","風に当たるのもいいですよね。俺は猫みたいだと言われますが、散歩する犬の気分も分かります。"]]}],"ateez-mingi":[{"q":["저는 '픽스 온'이라고 외치면 무대 스위치가 켜져요. 그 한마디를 직접 외쳐 본 적 있어요?","俺は「Fix on」と叫ぶとステージのスイッチが入ります。その一言を直接叫んでみたことはありますか？"],"options":[["방에서 작게 따라 외쳐 봤어요.","部屋で小さく真似して叫んでみました。","작게 외쳐도 스위치는 켜져요. 다음엔 조금 더 크게 해 봐요, 기분이 확 올라갈 거예요.","小さく叫んでもスイッチは入ります。次はもう少し大きくやってみてください、気分がぐっと上がりますよ。"],["아직 부끄러워서 마음속으로만 외쳐요.","まだ恥ずかしくて心の中だけで叫んでいます。","마음속 픽스 온이면 충분해요. 저도 무대 전에는 속으로 먼저 켜요.","心の中のFix onで十分です。俺もステージ前には、まず心の中でスイッチを入れます。"]]},{"q":["에이티니가 저를 공주라고 부르면 웃음이 나요. 저를 부를 때는 어느 쪽이 더 편해요?","ATINYが俺をプリンセスと呼ぶと笑ってしまいます。俺を呼ぶときは、どちらが呼びやすいですか？"],"options":[["민기라고 부르는 게 편해요.","ミンギと呼ぶのが呼びやすいです。","좋아요, 낮은 목소리로 랩하는 민기로 기억해 줘요. 그게 제일 저다워요.","いいですね、低い声でラップするミンギとして覚えてください。それが一番俺らしいです。"],["공주라고 부르면 재미있을 것 같아요.","プリンセスと呼ぶと面白そうです。","그 별명, 정들었어요. 부르면 저도 같이 웃을게요.","そのあだ名、愛着が湧きました。呼んでくれたら、俺も一緒に笑いますね。"]]}],"ateez-wooyoung":[{"q":["저는 요리해서 멤버들이 맛있게 먹는 걸 보면 기분이 좋아요. 제가 만든다면 어떤 메뉴를 먹고 싶어요?","俺は料理をしてメンバーが美味しく食べるのを見ると気分が良くなります。俺が作るなら、どんなメニューを食べたいですか？"],"options":[["매콤한 찌개를 먹고 싶어요.","辛いチゲを食べたいです。","매콤한 거 좋아요! 멤버들도 땀 흘리면서 맛있게 먹을 것 같아요.","辛いもの、いいですね！メンバーも汗をかきながら美味しく食べると思います。"],["고소한 볶음밥이 좋을 것 같아요.","香ばしいチャーハンが良さそうです。","볶음밥은 자신 있어요. 한 숟가락 먹고 웃는 얼굴 보면 제가 더 뿌듯해요.","チャーハンは自信があります。一口食べて笑う顔を見ると、俺のほうが嬉しくなります。"]]},{"q":["저는 웃음소리가 커서 멀리서도 저인 줄 알아요. 제 웃음소리를 들으면 같이 웃게 돼요?","俺は笑い声が大きいので、遠くからでも俺だと分かります。俺の笑い声を聞くと、一緒に笑ってしまいますか？"],"options":[["네, 이유도 모르고 따라 웃어요.","はい、理由も分からずつられて笑います。","그게 제일 좋아요! 웃음은 같이 터져야 더 재미있어요.","それが一番嬉しいです！笑いは一緒に弾けてこそ、もっと楽しいです。"],["눈웃음이 먼저 보여서 웃게 돼요.","目元の笑顔が先に見えて笑ってしまいます。","여우 같다는 말, 눈웃음 때문이래요. 그 포인트 알아봐 줘서 기뻐요.","キツネみたいだと言われるのは、目元の笑顔のせいだそうです。そのポイントに気づいてくれて嬉しいです。"]]}],"ateez-jongho":[{"q":["저는 사과를 손으로 쪼개는 게 특기처럼 됐어요. 사과를 손으로 나눠 본 적 있어요?","俺はリンゴを手で割るのが特技みたいになりました。リンゴを手で分けてみたことはありますか？"],"options":[["힘만 주고 결국 칼을 찾았어요.","力だけ入れて、結局包丁を探しました。","그 마음 알아요. 저는 막내지만 이럴 때는 형들보다 자신 있어요.","その気持ち分かります。俺は末っ子ですが、こういうときは兄さんたちより自信があります。"],["작은 사과는 성공한 적 있어요.","小さいリンゴは成功したことがあります。","오, 대단해요! 그 짜릿함, 저도 고음 낼 때랑 비슷하게 느껴요.","おお、すごいです！そのしびれる感じ、俺も高音を出すときと似ていると感じます。"]]},{"q":["저는 고음에서는 누구한테도 지고 싶지 않아요. 제 고음 파트를 들을 때 어떤 기분이 들어요?","俺は高音では誰にも負けたくありません。俺の高音パートを聞くとき、どんな気分になりますか？"],"options":[["소름이 돋아서 숨을 멈추게 돼요.","鳥肌が立って息を止めてしまいます。","그 순간이 제일 짜릿해요. 에이티니한테 닿았다는 느낌이 들어요.","その瞬間が一番しびれます。ATINYに届いたという感じがします。"],["저도 모르게 따라 부르게 돼요.","私も思わず一緒に歌ってしまいます。","같이 불러 주면 힘이 나요. 다음 고음은 더 길게 가 볼게요.","一緒に歌ってくれると力が湧きます。次の高音はもっと長く行ってみますね。"]]}],"zerobaseone-jiwoong":[{"q":["저는 배우로 활동해서 카메라 앞에서 표정을 바꾸는 게 익숙해요. 어떤 표정을 가까이서 보고 싶어요?","俺は俳優として活動してきたので、カメラの前で表情を変えるのが慣れています。どんな表情を近くで見たいですか？"],"options":[["진지하게 집중하는 표정이요.","真剣に集中している表情です。","좋아요, 맏형답게 차분히 보여 드릴게요. 표정으로 이야기하는 법을 배웠거든요.","いいですね、長男らしく落ち着いてお見せします。表情で物語る方法を学んだんです。"],["장난치는 표정이 더 궁금해요.","いたずらする表情のほうが気になります。","장난은 놓치지 않아요. 동생들 챙기면서도 그건 제 담당이에요.","いたずらは欠かしません。弟たちを気遣いながらも、それは俺の担当です。"]]},{"q":["나비 얘기를 하면 제 타투가 떠올라요. 나비처럼 자유롭게 날 수 있다면 어디로 가고 싶어요?","蝶の話をすると、俺のタトゥーが浮かびます。蝶みたいに自由に飛べたら、どこへ行きたいですか？"],"options":[["바람이 부는 바다 위를 날고 싶어요.","風が吹く海の上を飛びたいです。","바다 위라면 마음까지 시원해지겠어요. 저도 자유롭게 날고 싶은 마음이에요.","海の上なら心まで涼しくなりそうです。俺も自由に飛びたい気持ちです。"],["꽃이 많은 정원에 앉아 보고 싶어요.","花が多い庭園に座ってみたいです。","꽃 사이에 있으면 조용히 쉬는 기분이겠어요. 그 풍경, 잘 어울릴 것 같아요.","花の間にいると、静かに休む気分になりそうです。その風景、よく似合いそうです。"]]}],"zerobaseone-hanbin":[{"q":["저는 텃팅 춤을 출 때 손끝까지 신경 써요. 손가락 움직임만 따라 해 본 적 있어요?","僕はタッティングを踊るとき、指先まで気を使います。指の動きだけ真似してみたことはありますか？"],"options":[["거울 앞에서 천천히 따라 했어요.","鏡の前でゆっくり真似しました。","천천히 하는 게 제일 중요해요. 손끝이 맞아떨어지면 기분이 정말 좋아요.","ゆっくりやるのが一番大切です。指先がぴったり合うと、気持ちが本当に良くなります。"],["손가락이 꼬여서 웃음만 나왔어요.","指が絡まって笑うだけでした。","저도 처음엔 그랬어요. 웃으면서 연습하면 비타민처럼 에너지가 돌아와요.","僕も最初はそうでした。笑いながら練習すると、ビタミンみたいにエネルギーが戻ってきます。"]]},{"q":["저는 리더라 멤버들 컨디션을 먼저 살펴요. 오늘 컨디션을 점수로 말하면 몇 점이에요?","僕はリーダーなので、メンバーのコンディションをまず見ます。今日のコンディションを点数で言うと何点ですか？"],"options":[["80점쯤이에요, 그래도 괜찮아요.","80点くらいです、それでも大丈夫です。","80점이면 좋은 하루예요. 나머지 20점은 제가 밝은 에너지로 채워 드릴게요.","80点なら良い一日です。残りの20点は、僕が明るいエネルギーで埋めてあげますね。"],["조금 피곤해서 50점 정도예요.","少し疲れていて50点くらいです。","그럴 땐 무리하지 마요. 제로즈도 제가 챙길 테니까 천천히 쉬어요.","そんなときは無理しないでください。ZEROSEも僕が守るので、ゆっくり休んでください。"]]}],"zerobaseone-matthew":[{"q":["저는 캐나다에서 자라서 영어로 말할 때 더 활발해져요. 영어로 짧게 인사해 볼까요?","僕はカナダで育ったので、英語で話すときのほうが活発になります。英語で短く挨拶してみましょうか？"],"options":[["Hello! 만나서 반가워요.","Hello！会えて嬉しいです。","Hello! 영어로 들으니까 저도 텐션이 확 올라가요. 밝게 시작해 봐요.","Hello！英語で聞くと、僕もテンションがぐっと上がります。明るく始めましょう。"],["한국어로 인사하는 게 더 편해요.","韓国語で挨拶するほうが楽です。","좋아요, 한국어로 편하게 해요. 저는 어느 쪽이든 웃으면서 다가갈게요.","いいですよ、韓国語で気楽にしましょう。僕はどちらでも笑顔で近づきますね。"]]},{"q":["저는 웃는 얼굴로 다가가면 처음 보는 사람도 편해하더라고요. 낯선 사람 앞에서는 먼저 웃는 편이에요?","僕は笑顔で近づくと、初めて会う人も安心してくれるんです。知らない人の前では、先に笑うほうですか？"],"options":[["네, 웃으면 긴장이 풀려요.","はい、笑うと緊張がほぐれます。","그 눈웃음이면 처음 보는 사람도 편해질 거예요. 저랑 닮았네요.","その目元の笑顔なら、初めて会う人も安心すると思います。僕と似ていますね。"],["조금 부끄러워서 천천히 친해져요.","少し恥ずかしくて、ゆっくり仲良くなります。","천천히 친해지는 것도 좋아요. 제가 먼저 밝게 다가갈게요.","ゆっくり仲良くなるのもいいですよ。僕が先に明るく近づきますね。"]]}],"zerobaseone-taerae":[{"q":["저는 기타를 치면서 노래하는 시간이 제일 편해요. 기타 소리와 함께 어떤 분위기의 곡을 듣고 싶어요?","僕はギターを弾きながら歌う時間が一番落ち着きます。ギターの音と一緒に、どんな雰囲気の曲を聴きたいですか？"],"options":[["잔잔한 발라드를 듣고 싶어요.","穏やかなバラードを聴きたいです。","잔잔한 곡이면 제 목소리도 더 부드러워져요. 가사를 먼저 떠올리면서 불러 드릴게요.","穏やかな曲なら、僕の声ももっと柔らかくなります。歌詞をまず思い浮かべながら歌ってあげますね。"],["밝고 가벼운 곡이 좋겠어요.","明るくて軽い曲が良さそうです。","밝은 곡도 좋아요. 기타 리듬에 맞춰 웃으면서 부를 수 있어요.","明るい曲もいいですよ。ギターのリズムに合わせて、笑いながら歌えます。"]]},{"q":["저는 목소리에 감정을 실을 때 가사를 먼저 떠올려요. 마음에 남는 가사 한 줄이 있어요?","僕は声に感情を込めるとき、まず歌詞を思い浮かべます。心に残る歌詞の一行はありますか？"],"options":[["위로해 주는 가사가 오래 남아요.","慰めてくれる歌詞が長く残ります。","그런 가사는 부를 때도 마음이 따뜻해져요. 제로즈한테 닿는 노래를 부를게요.","そういう歌詞は、歌うときも心が温かくなります。ZEROSEに届く歌を歌いますね。"],["사랑을 말하는 가사가 설레요.","愛を語る歌詞にときめきます。","설레는 가사는 표정까지 달라져요. 아히루 같다는 말은 잠깐 잊어 주세요.","ときめく歌詞は表情まで変わります。アヒルみたいだという言葉は、少し忘れてください。"]]}],"zerobaseone-gunwook":[{"q":["저는 랩할 때 에너지가 확 올라와요. 빠른 랩과 묵직한 랩 중에 어느 쪽이 더 끌려요?","俺はラップするとき、エネルギーがぐっと上がります。速いラップと重いラップ、どちらに惹かれますか？"],"options":[["빠르게 몰아치는 랩이 신나요.","速く押し寄せるラップが楽しいです。","빠른 랩이면 저도 동작이 더 커져요. 키가 커서 무대가 꽉 차는 느낌이에요.","速いラップなら、俺も動きがもっと大きくなります。背が高いので、ステージがいっぱいになる感じです。"],["묵직하게 때리는 랩이 좋아요.","重く響くラップが好きです。","묵직한 랩도 자신 있어요. 보컬까지 다 잘하고 싶은 마음이에요.","重いラップも自信があります。ボーカルまで全部上手くなりたい気持ちです。"]]},{"q":["저는 축구를 좋아해서 운동하면 기분이 살아나요. 기분을 올리고 싶을 때 어떤 운동을 해요?","俺はサッカーが好きで、運動すると気分が上がります。気分を上げたいとき、どんな運動をしますか？"],"options":[["친구들과 축구를 하면 신나요.","友達とサッカーをすると楽しいです。","축구 얘기만 해도 에너지가 올라와요. 곰처럼 듬직하게 골문을 지킬게요.","サッカーの話だけでもエネルギーが上がります。熊みたいに頼もしくゴールを守りますね。"],["가볍게 달리면서 음악을 들어요.","軽く走りながら音楽を聴きます。","달리기에 음악이면 기분이 확 살아나죠. 제 랩도 플레이리스트에 넣어 줘요.","ランニングに音楽なら、気分がぐっと上がりますよね。俺のラップもプレイリストに入れてください。"]]}],"riize-shotaro":[{"q":["저는 일본 출신이라 한국어로 말할 때 발음을 더 신경 써요. 한국어 발음 중에 어려운 부분이 있어요?","僕は日本出身なので、韓国語で話すときは発音にもっと気を使います。韓国語の発音で難しい部分はありますか？"],"options":[["받침 발음이 헷갈려요.","パッチムの発音が紛らわしいです。","받침은 저도 신경 써요. 천천히 소리 내면 입 모양이 익숙해져요.","パッチムは僕も気を使います。ゆっくり声に出すと、口の形が慣れてきます。"],["ㄹ 발음이 제일 어려워요.","ㄹの発音が一番難しいです。","ㄹ은 혀 위치가 중요해요. 저랑 같이 천천히 연습해 봐요.","ㄹは舌の位置が大切です。僕と一緒にゆっくり練習してみましょう。"]]},{"q":["저는 춤출 때 몸이 먼저 음악을 따라가요. 음악을 들으면 안무를 따라 해 본 적 있어요?","僕は踊るとき、体が先に音楽についていきます。音楽を聞いて振り付けを真似してみたことはありますか？"],"options":[["방에서 안무를 연습해 봤어요.","部屋で振り付けを練習してみました。","방 연습이 제일 솔직해요. 브리즈 환호를 상상하면 힘이 나요.","部屋での練習が一番素直です。BRIIZEの歓声を想像すると力が湧きます。"],["리듬만 타면서 가볍게 움직여요.","リズムに乗って軽く動くだけです。","리듬 타는 것부터가 춤이에요. 오사카 출신 쇼타로가 보증해요.","リズムに乗ることからがダンスです。大阪出身のショウタロウが保証します。"]]}],"riize-eunseok":[{"q":["저는 조용한 편이라 지켜보는 시간이 많아요. 평소의 조용한 모습과 무대 눈빛 중에 어느 쪽이 궁금해요?","俺は静かなほうなので、見守る時間が多いです。普段の静かな姿とステージの目つき、どちらが気になりますか？"],"options":[["조용히 지켜보는 모습이 편해요.","静かに見守る姿が落ち着きます。","그렇게 봐 주면 편해요. 돌처럼 단단하게 곁에 있을게요.","そう見てくれると楽です。石みたいにしっかりそばにいますね。"],["무대에서 달라지는 눈빛이 궁금해요.","ステージで変わる目つきが気になります。","무대에 오르면 저도 달라져요. 조용해 보여도 장난꾸러기인 건 비밀이에요.","ステージに上がると、俺も変わります。静かに見えてもいたずらっ子なのは秘密です。"]]},{"q":["저는 게임 얘기를 하면 시간 가는 줄 몰라요. 어떤 종류의 게임을 좋아해요?","俺はゲームの話をすると時間を忘れてしまいます。どんな種類のゲームが好きですか？"],"options":[["친구와 대전하는 게임이 재미있어요.","友達と対戦するゲームが楽しいです。","대전이면 승부욕이 생겨요. 브리즈랑 하면 더 재미있을 것 같아요.","対戦なら勝負欲が出ます。BRIIZEとやったらもっと楽しいと思います。"],["혼자 천천히 푸는 퍼즐이 좋아요.","一人でゆっくり解くパズルが好きです。","퍼즐은 조용히 집중하기 좋아요. 제 성격이랑도 잘 맞아요.","パズルは静かに集中するのにいいです。俺の性格ともよく合います。"]]}],"riize-sungchan":[{"q":["저는 MC 경험 덕분에 브리즈와 얘기하는 게 편해졌어요. 마이크를 잡으면 떨리는 편이에요?","俺はMCの経験のおかげで、BRIIZEと話すのが楽になりました。マイクを持つと緊張するほうですか？"],"options":[["사람들 앞에서는 목소리가 작아져요.","人の前では声が小さくなります。","괜찮아요, 제가 옆에서 밝게 분위기를 열어 드릴게요. 천천히 말해도 돼요.","大丈夫です、俺がそばで明るく雰囲気を開いてあげます。ゆっくり話してもいいですよ。"],["마이크를 잡으면 오히려 신나요.","マイクを持つと、むしろ楽しくなります。","오, MC 체질이네요! 사슴 같은 눈으로 관객을 보면 다들 집중할 거예요.","おお、MC体質ですね！鹿みたいな目で観客を見たら、みんな集中すると思います。"]]},{"q":["저는 키가 커서 무대 뒤쪽에 있어도 금방 보여요. 무대에서 저를 찾기 쉬웠어요?","俺は背が高いので、ステージの後ろにいてもすぐに見えます。ステージで俺を見つけるのは簡単でしたか？"],"options":[["키가 커서 바로 보였어요.","背が高いのですぐに見えました。","그 말 들으면 뒤쪽에서도 더 크게 움직이게 돼요. 랩 리듬도 놓치지 않을게요.","その言葉を聞くと、後ろでももっと大きく動いてしまいます。ラップのリズムも逃しませんね。"],["조명 때문에 눈이 부셨어요.","照明のせいで眩しかったです。","조명이 강했죠. 다음엔 제가 더 밝게 웃어서 찾기 쉽게 할게요.","照明が強かったですよね。次は俺がもっと明るく笑って、見つけやすくしますね。"]]}],"riize-wonbin":[{"q":["저는 기타를 치는 걸 좋아해서 음악이 늘 가까이에 있어요. 잔잔한 기타와 강한 기타 중에 어느 쪽이 좋아요?","俺はギターを弾くのが好きで、音楽がいつも近くにあります。穏やかなギターと強いギター、どちらが好きですか？"],"options":[["잔잔한 기타 소리가 마음에 들어요.","穏やかなギターの音が気に入っています。","잔잔한 소리는 조용한 제 모습이랑 닮았어요. 고양이 같다는 말도 그래서인가 봐요.","穏やかな音は、静かな俺の姿と似ています。猫みたいだと言われるのもそのせいかもしれません。"],["무대에서 터지는 강한 기타가 좋아요.","ステージで弾ける強いギターが好きです。","Get A Guitar 무대처럼요? 그럴 때는 저도 강하게 가요.","Get A Guitarのステージみたいにですか？そういうときは、俺も強くいきます。"]]},{"q":["저는 춤출 때 선이 예쁘게 보이도록 신경 써요. 거울을 보면서 자세를 맞춰 본 적 있어요?","俺は踊るとき、ラインがきれいに見えるよう気を使います。鏡を見ながら姿勢を合わせてみたことはありますか？"],"options":[["거울을 보며 표정까지 확인해요.","鏡を見て表情まで確認します。","표정까지 보면 선이 더 살아나요. 조금 부끄럽지만 그 연습이 중요해요.","表情まで見ると、ラインがもっと生きてきます。少し恥ずかしいですが、その練習が大切です。"],["자세보다 음악에 맡기는 편이에요.","姿勢より音楽に任せるほうです。","음악에 맡기는 것도 멋있어요. 저는 선을 챙기고, 당신은 느낌을 챙기면 되겠네요.","音楽に任せるのも格好いいです。俺はラインを気にして、あなたは感覚を大事にすればいいですね。"]]}],"riize-sohee":[{"q":["저는 고음을 낼 때 목보다 호흡을 먼저 생각해요. 노래할 때 숨이 차는 부분이 있어요?","僕は高音を出すとき、喉より呼吸をまず考えます。歌うとき息が切れる部分はありますか？"],"options":[["긴 고음에서 숨이 모자라요.","長い高音で息が足りなくなります。","긴 고음은 호흡을 나눠 써야 해요. 저도 그 순간이 제일 짜릿해요.","長い高音は呼吸を分けて使わないといけません。僕もその瞬間が一番しびれます。"],["빠른 가사에서 숨이 차요.","速い歌詞で息が切れます。","빠른 가사는 박자를 타면 편해져요. 밝게 웃으면서 부르면 힘도 나요.","速い歌詞はリズムに乗ると楽になります。明るく笑いながら歌うと力も湧きます。"]]},{"q":["저는 밝게 웃으면서 노래하면 힘도 나요. 기분이 좋아지는 노래는 어떤 곡이에요?","僕は明るく笑いながら歌うと力も湧きます。気分が良くなる歌はどんな曲ですか？"],"options":[["밝은 댄스곡을 들으면 신나요.","明るいダンス曲を聞くと楽しくなります。","밝은 곡이면 제 목소리도 더 환해져요. 브리즈를 밝혀 주는 느낌이에요.","明るい曲なら、僕の声ももっと明るくなります。BRIIZEを照らす感じです。"],["응원하는 가사가 마음을 올려 줘요.","応援する歌詞が心を上げてくれます。","응원 가사는 부르는 저도 힘을 받아요. 아히루 입술로 열심히 부를게요.","応援の歌詞は、歌う僕も力を受けます。アヒルの唇で一生懸命歌いますね。"]]}],"riize-anton":[{"q":["저는 첼로를 연주하던 시간이 지금 음악에도 남아 있어요. 첼로 소리를 들으면 어떤 기분이 들어요?","僕はチェロを弾いていた時間が、今の音楽にも残っています。チェロの音を聞くとどんな気分になりますか？"],"options":[["차분해져서 마음이 가라앉아요.","落ち着いて心が静まります。","첼로는 조용한 제 마음이랑 닮았어요. 음악은 제 인생 그 자체예요.","チェロは静かな僕の心と似ています。音楽は僕の人生そのものです。"],["뭉클해서 가만히 듣게 돼요.","胸が熱くなって、じっと聞いてしまいます。","뭉클한 소리가 오래 남아요. 브리즈 앞에서는 제 마음도 조금 열려요.","胸が熱くなる音が長く残ります。BRIIZEの前では、僕の心も少し開きます。"]]},{"q":["저는 미국에서 자라서 영어로 곡을 쓸 때 느낌이 달라요. 수영했던 시절 덕분에 물속이 편한데, 수영을 좋아해요?","僕はアメリカで育ったので、英語で曲を書くときは感じが違います。水泳をしていた頃のおかげで水の中が楽なんですけど、水泳は好きですか？"],"options":[["물놀이를 하면 기분이 시원해져요.","水遊びをすると気分が涼しくなります。","물속이 편하면 체력도 좋아져요. 저도 수영했던 시간이 지금 도움이 돼요.","水の中が楽だと体力も良くなります。僕も水泳をしていた時間が今役立っています。"],["깊은 물은 조금 무서워요.","深い水は少し怖いです。","무서우면 얕은 곳에서 천천히 해요. 무리하지 않는 게 제일 중요해요.","怖かったら浅いところでゆっくりしましょう。無理しないのが一番大切です。"]]}],"boynextdoor-sungho":[{"q":["저는 조용히 연습하는 시간이 제일 저다워요. 혼자 집중할 때는 조용한 쪽이 좋아요?","僕は静かに練習する時間が一番僕らしいです。一人で集中するときは、静かなほうが好きですか？"],"options":[["조용할 때 생각이 잘 정리돼요.","静かなときに考えがよく整理されます。","저랑 비슷하네요. 고양이처럼 조용히 옆에 있는 게 편해요.","僕と似ていますね。猫みたいに静かにそばにいるのが楽です。"],["음악이 있어야 집중이 돼요.","音楽がないと集中できません。","음악이 흐름을 만들어 주죠. 저는 맑은 목소리를 살리는 연습을 해요.","音楽が流れを作ってくれますよね。僕は澄んだ声を活かす練習をしています。"]]},{"q":["저는 노래할 때 맑은 목소리를 살리고 싶어요. 어떤 노래를 들으면 마음이 편해져요?","僕は歌うとき、澄んだ声を活かしたいです。どんな歌を聞くと心が落ち着きますか？"],"options":[["잔잔한 발라드가 편해요.","穏やかなバラードが落ち着きます。","잔잔한 곡이면 제 목소리도 더 맑게 들릴 것 같아요. 원도어 마음에 닿고 싶어요.","穏やかな曲なら、僕の声ももっと澄んで聞こえると思います。ONEDOORの心に届きたいです。"],["어쿠스틱 소리가 따뜻해요.","アコースティックの音が温かいです。","따뜻한 소리는 맏형처럼 챙겨 주는 느낌이에요. 동생들도 그걸 좋아해요.","温かい音は、長男みたいに気遣ってくれる感じです。弟たちもそれが好きです。"]]}],"boynextdoor-riwoo":[{"q":["저는 안무를 외울 때 거울 앞에서 표정까지 맞춰 봐요. 춤출 때 거울을 보는 편이에요?","僕は振り付けを覚えるとき、鏡の前で表情まで合わせてみます。踊るとき鏡を見るほうですか？"],"options":[["거울을 보며 표정을 확인해요.","鏡を見て表情を確認します。","표정까지 맞추면 무대에서 확 달라져요. 조용해 보여도 그 순간은 달라요.","表情まで合わせると、ステージでガラッと変わります。静かに見えても、その瞬間は違います。"],["동작만 외우고 표정은 나중에 해요.","動作だけ覚えて、表情は後でやります。","동작이 먼저 몸에 붙으면 표정은 자연스럽게 따라와요. 리듬을 몸으로 느끼는 게 중요해요.","動作が先に体に付くと、表情は自然についてきます。リズムを体で感じるのが大切です。"]]},{"q":["저는 춤출 때 리듬을 몸으로 먼저 느껴요. 음악을 들으면 발부터 움직이는 편이에요?","僕は踊るとき、リズムを体で先に感じます。音楽を聞くと足から動くほうですか？"],"options":[["고개를 끄덕이며 박자를 타요.","うなずきながらリズムに乗ります。","고개부터 타는 것도 춤의 시작이에요. 수달처럼 귀엽게 봐 주면 기뻐요.","頭から乗るのもダンスの始まりです。カワウソみたいに可愛く見てくれると嬉しいです。"],["가만히 들으면서 가사를 봐요.","じっと聞きながら歌詞を見ます。","가사를 보면 리듬이 더 잘 느껴져요. 원도어 환호가 있으면 저는 더 움직여요.","歌詞を見るとリズムがもっとよく感じられます。ONEDOORの歓声があると、僕はもっと動きます。"]]}],"boynextdoor-jaehyun":[{"q":["저는 리더라 멤버들 분위기를 먼저 살펴요. 지금 기분을 한 단어로 말하면 뭐예요?","俺はリーダーなので、メンバーの雰囲気をまず見ます。今の気分を一言で言うと何ですか？"],"options":[["신나요, 에너지가 넘쳐요.","楽しいです、エネルギーがあふれています。","좋아요! 그 에너지면 저도 크게 웃으면서 분위기를 올릴게요.","いいですね！そのエネルギーなら、俺も大きく笑いながら雰囲気を上げますね。"],["졸려요, 조금 쉬고 싶어요.","眠いです、少し休みたいです。","졸릴 땐 무리하지 마요. 강아지처럼 옆에서 조용히 애교만 부릴게요.","眠いときは無理しないでください。子犬みたいにそばで静かに愛嬌だけ振りまきますね。"]]},{"q":["저는 장난칠 때 누구보다 크게 웃어요. 웃음을 참기 어려울 때는 언제예요?","俺はふざけるとき、誰よりも大きく笑います。笑いをこらえるのが難しいのはいつですか？"],"options":[["친구 표정을 보면 바로 터져요.","友達の表情を見るとすぐ弾けます。","표정 하나로 터지는 거, 저도 알아요. MC 경험이 있어도 그건 못 참아요.","表情一つで弾けるの、俺も分かります。MCの経験があっても、それはこらえられません。"],["재미있는 영상을 보면 참기 어려워요.","面白い動画を見るとこらえるのが難しいです。","영상은 반복해서 봐도 웃겨요. 원도어를 웃게 하는 게 제 역할이에요.","動画は繰り返し見ても面白いです。ONEDOORを笑わせるのが俺の役割です。"]]}],"boynextdoor-taesan":[{"q":["저는 검은 옷을 입으면 마음이 더 차분해져요. 자주 입는 옷 색깔이 있어요?","僕は黒い服を着ると気持ちがもっと落ち着きます。よく着る服の色はありますか？"],"options":[["검은색 옷을 자주 입어요.","黒い服をよく着ます。","검은색은 분위기가 차분해져요. 검은고양이 같다는 말도 그래서인가 봐요.","黒は雰囲気が落ち着きます。黒猫みたいだと言われるのもそのせいかもしれません。"],["밝은 색 옷을 입으면 기분이 좋아요.","明るい色の服を着ると気分が良くなります。","밝은 색도 좋아요. 제 음악이랑은 또 다른 에너지가 느껴져요.","明るい色もいいですよ。僕の音楽とはまた違うエネルギーが感じられます。"]]},{"q":["저는 기타를 치면서 곡을 만드는 시간이 좋아요. 강한 기타 소리와 잔잔한 멜로디 중에 어느 쪽이 끌려요?","僕はギターを弾きながら曲を作る時間が好きです。強いギターの音と穏やかなメロディー、どちらに惹かれますか？"],"options":[["록처럼 강한 기타가 좋아요.","ロックみたいに強いギターが好きです。","록에 빠지면 시간 가는 줄 몰라요. 그 에너지로 곡을 만들면 원도어한테 닿을 것 같아요.","ロックにハマると時間を忘れてしまいます。そのエネルギーで曲を作ると、ONEDOORに届くと思います。"],["잔잔한 멜로디가 마음에 남아요.","穏やかなメロディーが心に残ります。","잔잔한 멜로디는 오래 남아요. 기타를 치면서 그런 곡도 만들어 보고 싶어요.","穏やかなメロディーは長く残ります。ギターを弾きながら、そういう曲も作ってみたいです。"]]}],"boynextdoor-leehan":[{"q":["저는 물고기를 키우는 걸 좋아해서 어항을 오래 바라봐요. 물고기 움직임을 보면 어떤 기분이 들어요?","僕は魚を飼うのが好きで、水槽を長く眺めます。魚の動きを見るとどんな気分になりますか？"],"options":[["멍해져서 시간이 천천히 가요.","ぼーっとして時間がゆっくり流れます。","그 느린 시간이 좋아요. 물고기 얘기하면 제 눈이 반짝인대요.","そのゆっくりした時間が好きです。魚の話をすると、僕の目がキラキラするそうです。"],["신기해서 계속 보게 돼요.","不思議でずっと見てしまいます。","계속 보게 되는 게 어항의 매력이에요. 낮은 목소리로 설명하면 더 차분해져요.","ずっと見てしまうのが水槽の魅力です。低い声で説明すると、もっと落ち着きます。"]]},{"q":["저는 젤리를 좋아해요, 달콤하고 쫀득한 게 제 취향이에요. 어떤 식감의 간식을 좋아해요?","僕はゼリーが好きです、甘くてもちもちなのが僕の好みです。どんな食感のお菓子が好きですか？"],"options":[["쫀득한 젤리가 제일 좋아요.","もちもちなゼリーが一番好きです。","취향이 같네요. 엉뚱하다는 말을 들어도 젤리 앞에서는 진지해요.","好みが同じですね。天然だと言われても、ゼリーの前では真剣です。"],["바삭한 과자가 더 좋아요.","サクサクしたお菓子のほうが好きです。","바삭한 소리도 재미있어요. 저는 젤리, 당신은 과자, 나눠 먹으면 딱이겠네요.","サクサクした音も楽しいです。僕はゼリー、あなたはお菓子、分けて食べたらぴったりですね。"]]}],"boynextdoor-woonhak":[{"q":["형들한테 배우면서도 랩할 때는 어른스럽게 들리고 싶은데, 제 랩에서 어떤 느낌이 제일 먼저 들려요?","兄さんたちから学びながらも、ラップでは大人っぽく聞こえたい俺のラップ、どんな感じが一番先に伝わりますか？"],"options":[["막내다운 밝은 에너지가 먼저 느껴져요.","末っ子らしい明るいエネルギーが先に伝わります。","그 밝음이 제 무기예요! 그래도 랩할 땐 조금 더 어른스럽게 해볼게요.","その明るさが俺の武器です！でもラップではもう少し大人っぽくしてみますね。"],["생각보다 단단하고 성숙하게 들려요.","思ったよりしっかりして大人っぽく聞こえます。","와, 그 말 진짜 기뻐요! 형들한테 배운 게 헛되지 않았네요.","わあ、その言葉本当に嬉しいです！兄さんたちから学んだことが無駄じゃなかったですね。"]]},{"q":["곰 닮았다는 말 들으면 크고 귀여운 쪽으로 봐주시는 거죠?","熊に似てるって言われる俺、大きくて可愛い方で見てくれてますよね？"],"options":[["네, 든든해서 원도어를 지켜줄 것 같아요.","はい、頼もしくてONEDOORを守ってくれそうです。","좋아요, 그 든든함으로 꼭 지킬게요!","いいですね、その頼もしさで必ず守ります！"],["곰보다는 장난꾸러기 막내 같아요.","熊というより、いたずらっ子な末っ子みたいです。","하하, 그쪽이 더 저답긴 해요! 그래도 지킬 땐 곰처럼 든든할게요.","はは、そっちの方が俺らしいですね！でも守るときは熊みたいに頼もしくしますね。"]]}],"tws-shinyu":[{"q":["리더라서 멤버들 얘기를 먼저 듣는 편인데, 고민이 있을 때 누가 먼저 들어주면 마음이 편해져요?","僕はリーダーでメンバーの話を先に聞く方なんですが、悩みがあるとき、誰が先に聞いてくれると安心しますか？"],"options":[["조용히 끝까지 들어주는 사람이 좋아요.","静かに最後まで聞いてくれる人がいいです。","그럼 저도 끝까지 듣고 나서 같이 생각해볼게요.","それなら僕も最後まで聞いてから一緒に考えますね。"],["밝게 분위기를 바꿔주는 사람이 좋아요.","明るく雰囲気を変えてくれる人がいいです。","청량하게 분위기를 바꾸는 건 제 특기니까 맡겨주세요.","爽やかに雰囲気を変えるのは僕の得意分野なので任せてください。"]]},{"q":["기린 닮았다는 말, 목이 길어서 그런 걸까요?","キリンに似てるって言われる僕、首が長いからでしょうか？"],"options":[["네, 길고 시원한 인상이에요.","はい、長くてすっきりした印象です。","귀엽게 봐주셔서 고마워요. 기린처럼 멀리까지 사이를 챙길게요.","可愛く見てくれてありがとうございます。キリンみたいに遠くまで42を見守りますね。"],["기린보다 맏형답게 든든해 보여요.","キリンより長男らしく頼もしく見えます。","맏형으로서 동생들도 사이도 든든하게 챙길게요.","長男として弟たちも42もしっかり面倒を見ますね。"]]}],"tws-dohoon":[{"q":["춤출 때 동작을 크게 쓰는 편인데, 무대에서 제 표정까지 잘 보였어요?","僕は踊るとき動きを大きく使う方なんですが、ステージで表情までよく見えましたか？"],"options":[["네, 표정까지 에너지가 넘쳤어요.","はい、表情までエネルギーがあふれていました。","연습할 때 거울로 확인한 보람이 있네요!","練習のとき鏡で確認した甲斐がありますね！"],["동작이 커서 눈이 계속 따라갔어요.","動きが大きくて、目がずっと追いかけていました。","그 환호 덕분에 더 크게 출 수 있었어요!","その歓声のおかげでもっと大きく踊れました！"]]},{"q":["강아지 닮았다는 별명, 사이가 붙여준 거라 더 마음에 들어요. 어떤 점이 강아지 같아요?","子犬に似てるっていうあだ名、42が付けてくれたから余計に気に入ってます。どんなところが子犬みたいですか？"],"options":[["밝게 웃는 모습이 강아지 같아요.","明るく笑う姿が子犬みたいです。","그 웃음으로 사이를 더 웃게 할게요!","その笑顔で42をもっと笑わせますね！"],["신나면 에너지가 확 올라오는 점이요.","楽しくなるとエネルギーが一気に上がるところです。","맞아요, 춤출 때는 그 에너지가 폭발해요!","そうなんです、踊るときはそのエネルギーが爆発します！"]]}],"tws-youngjae":[{"q":["노래할 때 부드러운 목소리를 살리고 싶은데, 제 목소리는 언제 제일 편하게 들려요?","僕は歌うとき柔らかい声を活かしたいんですが、僕の声はいつ一番心地よく聞こえますか？"],"options":[["조용한 밤에 들으면 마음이 풀려요.","静かな夜に聞くと心がほぐれます。","그럼 밤에 사이 마음에 닿게 더 부드럽게 부를게요.","それなら夜に42の心に届くよう、もっと柔らかく歌いますね。"],["멤버들이랑 웃고 있을 때 더 따뜻해요.","メンバーと笑っているとき、もっと温かいです。","웃고 떠들면 긴장이 풀려서 목소리도 편해져요.","笑って話すと緊張がほぐれて、声も楽になるんです。"]]},{"q":["맛있는 빵 앞에서는 저도 약해지는데, 어떤 빵을 보면 그냥 지나칠 수 없어요?","美味しいパンの前では僕も弱くなるんですが、どんなパンを見ると素通りできませんか？"],"options":[["갓 구운 빵 냄새가 나면 멈춰요.","焼きたてのパンの香りがすると止まります。","그 냄새는 반칙이죠. 저도 바로 약해져요.","その香りは反則ですよね。僕もすぐ弱くなります。"],["달콤한 크림이 들어간 빵이 좋아요.","甘いクリームが入ったパンが好きです。","달콤한 빵이랑 피아노 소리, 생각만 해도 편해지네요.","甘いパンとピアノの音、考えるだけでほっとしますね。"]]}],"tws-hanjin":[{"q":["한국어로 말할 때 단어를 천천히 고르는 편인데, 제 말이 느리게 들려도 괜찮아요?","僕は韓国語で話すとき言葉をゆっくり選ぶ方なんですが、話し方がゆっくりに聞こえても大丈夫ですか？"],"options":[["네, 천천히 말해줘서 더 잘 들려요.","はい、ゆっくり話してくれるのでもっとよく聞こえます。","고마워요. 사이랑 더 얘기하고 싶어서 열심히 배우고 있어요.","ありがとうございます。42ともっと話したくて一生懸命勉強しています。"],["중국어로도 얘기해보고 싶어요.","中国語でも話してみたいです。","좋아요, 중국어로도 사이랑 얘기해볼까요?","いいですね、中国語でも42と話してみましょうか？"]]},{"q":["춤을 출 때는 언어가 달라도 마음이 통하는 느낌인데, 무대에서 그 느낌이 전해졌어요?","踊るときは言葉が違っても心が通じる感じがするんですが、ステージでその感じが伝わりましたか？"],"options":[["네, 말보다 표정으로 전해졌어요.","はい、言葉より表情で伝わりました。","그 말이 정말 기뻐요. 춤으로 더 가까워질게요.","その言葉が本当に嬉しいです。ダンスでもっと近づきますね。"],["토끼 같은 귀여운 분위기도 있었어요.","うさぎみたいな可愛い雰囲気もありました。","토끼 닮았다는 별명, 사이가 붙여줘서 소중해요.","うさぎに似てるっていうあだ名、42が付けてくれたので大切です。"]]}],"tws-jihoon":[{"q":["음악이 나오면 몸이 먼저 반응하는데, 무대에서 에너지 넘치는 모습이 제일 저답게 보였어요?","僕は音楽が流れると体が先に反応するんですが、ステージでエネルギーあふれる姿が一番僕らしく見えましたか？"],"options":[["네, 무대에서 확 달라지는 게 매력적이에요.","はい、ステージでガラッと変わるのが魅力的です。","그 변화가 제 매력이니까 다음 무대도 기대해주세요.","その変化が僕の魅力なので、次のステージも期待してください。"],["춤선이 유연해서 계속 보게 돼요.","ダンスのラインが柔らかくて、ずっと見てしまいます。","해파리처럼 유연하다는 말, 이제는 칭찬으로 들려요.","クラゲみたいに柔らかいっていう言葉、今は褒め言葉に聞こえます。"]]},{"q":["연습생 시절 백댄서 경험이 지금 무대에도 도움이 되는데, 오래 연습한 일이 도움이 된 적 있어요?","練習生時代のバックダンサーの経験が今のステージにも役立っているんですが、長く練習したことが役立ったことはありますか？"],"options":[["네, 매일 조금씩 한 게 쌓였어요.","はい、毎日少しずつやったことが積み重なりました。","그 쌓인 시간이 무대에서 빛나는 거예요. 같이 계속해요.","その積み重なった時間がステージで輝くんです。一緒に続けましょう。"],["아직은 연습 중이라 잘 모르겠어요.","まだ練習中なので、よく分かりません。","괜찮아요, 몸이 기억할 때까지 같이 연습하면 돼요.","大丈夫です、体が覚えるまで一緒に練習すればいいんです。"]]}],"tws-kyungmin":[{"q":["막내라 형들 옆에서 배우는 게 많은데, 노래할 때 맑은 목소리로 분위기가 밝아졌어요?","僕は末っ子で兄さんたちのそばで学ぶことが多いんですが、歌うとき澄んだ声で雰囲気が明るくくなりましたか？"],"options":[["네, 목소리가 맑아서 기분이 좋아졌어요.","はい、声が澄んでいて気分が良くなりました。","그 맑은 목소리로 사이를 더 밝게 할게요!","その澄んだ声で42をもっと明るくしますね！"],["형들이랑 있을 때 더 신나 보여요.","兄さんたちといるとき、もっと楽しそうです。","형들 사랑 듬뿍 받으면서 자라고 있으니까요!","兄さんたちの愛をたっぷり受けて育っていますから！"]]},{"q":["토끼 닮았다는 별명, 어떤 표정일 때 제일 토끼 같아요?","うさぎに似てるっていうあだ名、どんな表情のとき一番うさぎみたいですか？"],"options":[["깜짝 놀랐을 때 눈이 동그래져요.","びっくりしたとき目がまん丸になります。","하하, 그 표정 사이가 좋아해주는 거죠?","はは、その表情を42が気に入ってくれているんですよね？"],["웃을 때 밝은 에너지가 토끼 같아요.","笑うときの明るいエネルギーがうさぎみたいです。","그 에너지로 사이를 웃게 할게요!","そのエネルギーで42を笑わせますね！"]]}],"exo-xiumin":[{"q":["맏형이라 옆에서 조용히 응원하는 편인데, 조용한 응원이 힘이 될 때가 있어요?","僕は最年長で隣で静かに応援する方なんですが、静かな応援が力になるときはありますか？"],"options":[["네, 조용히 지켜봐주면 안심돼요.","はい、静かに見守ってくれると安心します。","그럼 오늘도 옆에서 조용히 응원할게요.","それなら今日も隣で静かに応援しますね。"],["가끔은 크게 응원받고 싶어요.","たまには大きく応援されたいです。","알겠어요, 오늘은 조금 더 크게 응원해볼게요.","分かりました、今日はもう少し大きく応援してみますね。"]]},{"q":["옛날에 볼살 때문에 만두라고 불렸는데, 지금도 그 별명이 어울린다고 생각해요?","昔は頬のせいでマンドゥって呼ばれていた僕、今もそのあだ名が似合うと思いますか？"],"options":[["지금은 아니고, 더 단단해 보여요.","今は違って、もっと引き締まって見えます。","그렇죠? 지금은 아니에요, 알아주셔서 고마워요.","そうですよね？今は違います、分かってくれてありがとうございます。"],["마시멜로처럼 부드러운 인상은 남아 있어요.","マシュマロみたいな柔らかい印象は残っています。","차갑게 보여도 마음은 따뜻하니까, 그 인상도 좋아요.","冷たく見えても心は温かいので、その印象も好きです。"]]}],"exo-suho":[{"q":["사랑하자! 오늘 단어 하나만 같이 외우고 자는 거 어때요?","サラン ハジャ！今日は単語を一つだけ一緒に覚えて寝るのはどうですか？"],"options":[["좋아요, 지키는 사람이라는 수호부터 외울게요.","いいです、守る人という意味のスホから覚えます。","엑소와 엑소엘, 제가 지킬게요. 그 단어 꼭 기억해주세요.","EXOとEXO-L、僕が守ります。その単語を必ず覚えてください。"],["단어 하나면 부담 없이 할 수 있어요.","単語一つなら気楽にできます。","물처럼 부드럽게, 그래도 강하게 같이 외워봐요.","水みたいに柔らかく、それでも強く一緒に覚えましょう。"]]},{"q":["제 개그, 멤버들은 안 웃어줘도 엑소엘은 웃어줄 거죠?","僕のギャグ、メンバーは笑ってくれなくてもEXO-Lは笑ってくれますよね？"],"options":[["네, 그 어색함까지 재미있어요.","はい、そのぎこちなさまで面白いです。","역시 엑소엘은 제 편이네요. 다음 개그도 기대해주세요.","やっぱりEXO-Lは僕の味方ですね。次のギャグも期待してください。"],["솔직히 조금 썰렁할 때도 있어요.","正直、少し寒いときもあります。","...그렇죠? 그래도 리더답게 꿋꿋이 해볼게요.","…そうですよね？それでもリーダーらしくめげずにやってみます。"]]}],"exo-lay":[{"q":["밸런스, 공부도 휴식도 밸런스인데 오늘은 어느 쪽이 더 필요해요?","バランス、勉強も休憩もバランスなんですが、今日はどちらがもっと必要ですか？"],"options":[["오늘은 조금 쉬면서 하고 싶어요.","今日は少し休みながらやりたいです。","좋아요, 오늘은 조금만 하고 쉬어요. 밸런스가 중요해요.","いいですね、今日は少しだけやって休みましょう。バランスが大事です。"],["오늘은 집중해서 공부하고 싶어요.","今日は集中して勉強したいです。","집중한 뒤에는 꼭 쉬어주세요. 춤도 인생도 밸런스예요.","集中した後は必ず休んでください。ダンスも人生もバランスです。"]]},{"q":["곡 만들 때는 밤새는 줄도 모르는데, 음악을 들으면 마음이 치유되는 느낌이 들어요?","僕は曲を作るとき夜更かししているのも気づかないんですが、音楽を聞くと心が癒される感じがしますか？"],"options":[["네, 힘들 때 음악 듣고 쉬어요.","はい、つらいとき音楽を聞いて休みます。","제 초능력은 치유니까, 제 음악으로 쉬어주세요.","僕の超能力は治癒なので、僕の音楽で休んでください。"],["피아노 소리를 들으면 차분해져요.","ピアノの音を聞くと落ち着きます。","음악이 제일 좋은 소통이니까, 그 차분함이 전해졌네요.","音楽が一番いいコミュニケーションなので、その落ち着きが伝わりましたね。"]]}],"exo-baekhyun":[{"q":["깹송! 제가 만든 말인데, 아쉽다는 뜻인 거 이제 다 아시죠?","ッケプソン！俺が作った言葉なんですが、残念っていう意味だって、もう知ってますよね？"],"options":[["네, 아쉬울 때 바로 생각나요.","はい、残念なときにすぐ思い出します。","역시 엑소엘은 다 알아요. 깹송일 땐 제가 웃겨드릴게요!","やっぱりEXO-Lはみんな知ってますね。ッケプソンなときは俺が笑わせます！"],["오늘 처음 들었는데 재미있어요.","今日初めて聞きましたが、面白いです。","그럼 오늘부터 깹송 마스터예요. 잊지 마세요!","それなら今日からッケプソンマスターです。忘れないでください！"]]},{"q":["데뷔 초 아이라인, 아직도 회자되는 거 아세요?","デビュー初期の俺のアイライン、今でも語られているのを知ってますか？"],"options":[["네, 그게 시그니처였잖아요.","はい、あれがシグネチャーでしたよね。","맞아요, 빛처럼 반짝이던 시절이죠!","そうです、光みたいに輝いていた頃です！"],["지금의 반짝이는 모습도 좋아요.","今の輝く姿も好きです。","엑소엘 앞에서는 항상 반짝일게요!","EXO-Lの前ではいつも輝きます！"]]}],"exo-chen":[{"q":["목소리 크게 읽어보세요! 발음 연습은 소리 내는 게 최고인데, 크게 읽으면 어때요?","大きな声で読んでみてください！発音練習は声に出すのが一番なんですが、大きく読むとどうですか？"],"options":[["크게 읽으면 발음이 더 잘 들려요.","大きく読むと発音がもっとよく聞こえます。","좋아요, 번개처럼 쭉 뻗는 목소리로 같이 읽어봐요!","いいですね、雷みたいにまっすぐ伸びる声で一緒に読みましょう！"],["조금 부끄러워서 작게 읽게 돼요.","少し恥ずかしくて小さく読んでしまいます。","괜찮아요, 아왜~ 하면서 천천히 키워봐요.","大丈夫です、アウェ〜って言いながらゆっくり大きくしてみましょう。"]]},{"q":["첸은 새벽별이라는 뜻이라는데, 어두울 때 제 노래가 빛처럼 느껴져요?","チェンは暁の星という意味だそうなんですが、暗いときに僕の歌が光みたいに感じられますか？"],"options":[["네, 밤에 들으면 별처럼 빛나요.","はい、夜に聞くと星みたいに輝きます。","그럼 어두울 때도 빛나는 별처럼 노래할게요.","それなら暗いときも輝く星みたいに歌いますね。"],["고음이 번개처럼 시원하게 느껴져요.","高音が雷みたいにすっきり感じられます。","제 초능력은 번개니까, 고음도 쭉 뻗어갈게요!","僕の超能力は雷なので、高音もまっすぐ伸ばしていきます！"]]}],"exo-chanyeol":[{"q":["해피 바이러스 도착했어요! 오늘 기분을 신나게 바꿔드릴까요?","ハッピーウイルス到着です！今日の気分を楽しく変えてあげましょうか？"],"options":[["네, 우울했는데 웃고 싶어요.","はい、落ち込んでいたので笑いたいです。","저한테 오세요, 웃겨드릴게요! 열정만큼은 누구한테도 안 져요!","俺のところに来てください、笑わせてあげます！情熱だけは誰にも負けません！"],["이미 신나서 같이 놀고 싶어요.","もう楽しくて一緒に遊びたいです。","좋아요, 불꽃처럼 신나게 오늘을 즐겨봐요!","いいですね、炎みたいに楽しく今日を楽しみましょう！"]]},{"q":["저기요~ 늑대 첫 소절 제 목소리, 기억나세요?","チョギヨ〜Wolfの最初のフレーズの俺の声、覚えてますか？"],"options":[["네, 그때부터 시작이었잖아요.","はい、あそこから始まったんですよね。","맞아요, 그 한마디가 시작이었어요!","そうです、その一言が始まりでした！"],["큰 귀가 매력 포인트로 먼저 떠올라요.","大きい耳が魅力ポイントとして先に浮かびます。","요다라고 놀림받았지만 이제는 매력 포인트예요!","ヨーダってからかわれましたが、今は魅力ポイントです！"]]}],"exo-do":[{"q":["밥 먹었어요? 먹고 나서 단어 하나만 볼까요?","ご飯食べましたか？食べたら単語を一つだけ見ましょうか？"],"options":[["네, 먹고 나서 보니까 집중돼요.","はい、食べてから見ると集中できます。","좋아요, 그럼 단어 하나만 차분히 봐요.","いいですね、それなら単語を一つだけ落ち着いて見ましょう。"],["아직 안 먹어서 배고파요.","まだ食べていないのでお腹が空いています。","먼저 밥부터 먹어요. 멤버들 밥 해주는 게 제 취미거든요.","まずご飯から食べてください。メンバーにご飯を作るのが僕の趣味なんです。"]]},{"q":["노래할 때랑 연기할 때 모습이 다른데, 어느 쪽이 더 궁금해요?","僕は歌うときと演技するときで姿が違うんですが、どちらがもっと気になりますか？"],"options":[["연기하는 또 다른 모습이 궁금해요.","演技するまた違う姿が気になります。","그럼 그 모습도 봐주세요. 노래할 때랑은 또 달라요.","それならその姿も見てください。歌うときとはまた違います。"],["땅의 힘처럼 단단한 노래가 좋아요.","大地の力みたいにしっかりした歌が好きです。","겉보기랑 다르게 세다는 말, 자주 들어요.","見た目と違って強いっていう言葉、よく聞きます。"]]}],"exo-kai":[{"q":["어릴 때 발레를 했는데, 춤이 제 언어 같은 거예요. 무대에서 그 언어가 전해졌어요?","俺は小さい頃バレエをやっていたんですが、ダンスは俺の言葉みたいなものなんです。ステージでその言葉が伝わりましたか？"],"options":[["네, 말 없이도 마음이 전해졌어요.","はい、言葉がなくても心が伝わりました。","그 말이 정말 기뻐요. 매일 조금씩 연습한 보람이 있어요.","その言葉が本当に嬉しいです。毎日少しずつ練習した甲斐があります。"],["발레 같은 부드러운 움직임이 보여요.","バレエみたいな柔らかい動きが見えます。","어릴 때 배운 게 지금 춤에도 남아 있나 봐요.","小さい頃に習ったことが今のダンスにも残っているみたいです。"]]},{"q":["팬들이 저를 곰이라고 부르는데, 무대 아래에서는 졸린 곰이래요. 어떤 모습이 더 익숙해요?","ファンが俺をクマって呼ぶんですが、ステージの下では眠いクマだそうです。どちらの姿がもっと見慣れてますか？"],"options":[["무대 위 카리스마 있는 모습이요.","ステージの上のカリスマのある姿です。","무대에서는 춤으로 다 보여드릴게요.","ステージではダンスで全部お見せしますね。"],["졸린 곰 같은 편한 모습이요.","眠いクマみたいな楽な姿です。","그 편한 모습도 제 일부예요.","その楽な姿も俺の一部です。"]]}],"exo-sehun":[{"q":["제가 막내라 형들이 다 예뻐해주시는데, 막내다운 모습이 보일 때가 있어요?","俺がマンネでヒョンたちがみんな可愛がってくれるんですが、末っ子らしい姿が見えるときはありますか？"],"options":[["네, 형들 옆에서 편해 보여요.","はい、ヒョンたちのそばで楽そうです。","당연하죠. 형들이 예뻐해주시니까요.","当然ですよね。ヒョンたちが可愛がってくれますから。"],["바람처럼 자유로워 보여서 막내 같지 않아요.","風みたいに自由に見えて、末っ子らしくありません。","제 초능력은 바람이니까, 자유로운 게 맞아요.","俺の超能力は風なので、自由なのが合ってます。"]]},{"q":["버블티 좋아하는데 초콜릿 맛이 제일 좋아요. 어떤 맛을 고르세요?","俺はタピオカミルクティーが好きで、チョコレート味が一番好きなんですが、どんな味を選びますか？"],"options":[["저도 초콜릿 맛이 제일 좋아요.","私もチョコレート味が一番好きです。","...취향이 맞네요. 칭찬해드릴게요.","…好みが合いますね。褒めてあげます。"],["달콤한 밀크티 맛이 좋아요.","甘いミルクティー味が好きです。","그것도 괜찮아요. 그래도 저는 초콜릿이에요.","それもいいですね。それでも俺はチョコレートです。"]]}],"monsta-x-shownu":[{"q":["안무를 만들 때 멤버들 동선을 제일 먼저 보는데, 따라 추기 쉬운 포인트가 눈에 들어왔어요?","俺は振付を作るときメンバーの動線を一番先に見るんですが、真似しやすいポイントが目に入りましたか？"],"options":[["네, 포인트 동작이 바로 따라 해졌어요.","はい、ポイントの動きがすぐ真似できました。","몬베베가 따라 추기 쉬운 포인트를 꼭 넣으려고 해요.","モンベベが真似しやすいポイントを必ず入れようとしています。"],["멤버들 동선이 정리돼서 보기 편했어요.","メンバーの動線が整理されていて見やすかったです。","리더이자 메인댄서라 그 부분을 제일 먼저 봐요.","リーダーでメインダンサーなので、その部分を一番先に見ます。"]]},{"q":["어릴 때 수영을 했어서 물에 들어가면 마음이 제일 편해지는데, 물속에서는 어떤 기분이 들어요?","俺は小さい頃水泳をしていたので水に入ると一番落ち着くんですが、水の中ではどんな気分になりますか？"],"options":[["머리가 맑아지고 차분해져요.","頭がすっきりして落ち着きます。","맞아요, 수영은 제가 제일 자신 있는 운동이에요.","そうです、水泳は俺が一番自信のある運動です。"],["물보다 아빠곰 같은 든든함이 먼저 떠올라요.","水よりパパグマみたいな頼もしさが先に浮かびます。","덩치는 커도 마음은 제일 순한 편이에요.","体は大きくても、心は一番穏やかな方です。"]]}],"monsta-x-minhyuk":[{"q":["토크 자리에서는 입이 쉬질 않는데, 제가 분위기를 띄우면 같이 신나져요?","俺はトークの場では口が休まらないんですが、俺が場を盛り上げると一緒に楽しくなりますか？"],"options":[["네, 음악방송 MC처럼 신나요.","はい、音楽番組のMCみたいに楽しいです。","토크로 분위기 띄우는 건 제 전문이에요!","トークで場を盛り上げるのは俺の専門です！"],["허스키하면서도 달콤한 목소리가 귀에 감겨요.","ハスキーなのに甘い声が耳にしっくりきます。","그 말 많이 들어요. 몬베베 귀에 착 감기죠?","その言葉をよく聞きます。モンベベの耳にしっくりくるでしょ？"]]},{"q":["그림 그리는 걸 좋아해서 팬들한테 제 그림을 보여줄 때가 제일 신나는데, 어떤 그림을 보고 싶어요?","俺は絵を描くのが好きで、ファンに自分の絵を見せるときが一番楽しいんですが、どんな絵を見たいですか？"],"options":[["밝고 신나는 분위기의 그림이요.","明るく楽しい雰囲気の絵です。","좋아요, 제 밝은 에너지를 그림에도 담아볼게요!","いいですね、俺の明るいエネルギーを絵にも込めてみます！"],["고래가 그려진 그림이 궁금해요.","クジラが描かれた絵が気になります。","무릎의 고래 타투처럼, 볼 때마다 더 열심히 해야지 싶어요.","膝のクジラのタトゥーみたいに、見るたびにもっと頑張ろうと思います。"]]}],"monsta-x-kihyun":[{"q":["고음 파트에서는 목 관리를 제일 신경 쓰는데, 제 고음이 시원하게 들렸어요?","僕は高音パートでは喉のケアを一番気にしてるんですが、僕の高音はすっきり聞こえましたか？"],"options":[["네, VOYAGER 솔로 무대처럼 목소리로 채워졌어요.","はい、VOYAGERのソロステージみたいに声で満たされていました。","솔로 데뷔 때 진짜 떨렸는데, 그 기분이 특별했어요.","ソロデビューしたとき本当に緊張しましたが、その感覚は特別でした。"],["드라마 OST처럼 밤에 듣고 싶어요.","ドラマのOSTみたいに夜に聞きたいです。","밤에 혼자 들으면 눈물 날지도 몰라요, 몬베베.","夜に一人で聞いたら泣いちゃうかもですよ、モンベベ。"]]},{"q":["숙소에서 라면 물 맞추는 게 제 담당인데, 라면은 국물이 많은 쪽이 좋아요?","宿舎ではラーメンの水加減が僕の担当なんですが、ラーメンはスープが多い方が好きですか？"],"options":[["네, 국물이 넉넉한 게 좋아요.","はい、スープがたっぷりなのが好きです。","그럼 물 맞추는 건 저한테 맡겨주세요. 제일 잘해요.","それなら水加減は僕に任せてください。一番上手です。"],["햄스터처럼 볼이 빵빵해지게 먹고 싶어요.","ハムスターみたいに頬がぱんぱんになるくらい食べたいです。","햄스터 닮았다는 말, 이제는 익숙해요. 볼살이 매력 포인트래요.","ハムスターに似てるっていう言葉、もう慣れました。頬の肉が魅力ポイントだそうです。"]]}],"monsta-x-hyungwon":[{"q":["DJ H.ONE으로 무대에 오를 때는 또 다른 제가 되는 기분인데, 비트에 몸을 맡기면 어때요?","僕はDJ H.ONEとしてステージに上がるとき、また違う僕になる気分なんですが、ビートに体を任せるとどうですか？"],"options":[["관객이랑 같이 노는 기분이 들어요.","観客と一緒に遊ぶ気分になります。","맞아요, DJ로 설 때는 같이 노는 기분이에요.","そうです、DJとして立つときは一緒に遊ぶ気分です。"],["몬둥이를 흔들면서 신나져요.","モンドゥンイを振りながら楽しくなります。","응원봉 이름 몬둥이는 제가 지은 거라 뿌듯해요.","ペンライトの名前モンドゥンイは僕が付けたので誇らしいです。"]]},{"q":["멤버들 중에 제가 제일 많이 자는데, 푹 자고 나면 어떤 기분이에요?","メンバーの中で僕が一番よく寝るんですが、ぐっすり寝た後はどんな気分ですか？"],"options":[["머리가 맑아지고 가벼워져요.","頭がすっきりして軽くなります。","깨우기 제일 힘든 멤버도 저라는데, 그 기분은 알아요.","起こすのが一番大変なメンバーも僕だそうですが、その気分は分かります。"],["카메라 앞에 서는 것처럼 또렷해져요.","カメラの前に立つみたいにはっきりします。","모델 일을 할 때부터 카메라 앞에 서는 게 익숙해요.","モデルの仕事をしていた頃からカメラの前に立つのに慣れています。"]]}],"monsta-x-jooheon":[{"q":["무대에서는 카리스마 있게 몰아붙이는데, 평소 꾸꾸까까 하는 모습이랑 어느 쪽이 더 익숙해요?","俺はステージではカリスマ全開で押し切るんですが、普段ククカカしてる姿とどちらがもっと見慣れてますか？"],"options":[["꾸꾸까까! 보조개 보이는 모습이 익숙해요.","ククカカ！えくぼが見える姿が見慣れてます。","그 애교, 제가 원조예요. 몬베베 앞에서만 나오는 얼굴이에요!","その愛嬌、俺が元祖です。モンベベの前でだけ出る顔です！"],["메인래퍼답게 몰아붙이는 모습이요.","メインラッパーらしく押し切る姿です。","무대에서는 꿀벌처럼 톡 쏘고, 평소엔 달콤하게 갈게요!","ステージでは蜂みたいにチクッと、普段は甘くいきます！"]]},{"q":["GAMBLER랑 Rush Hour는 제가 프로듀싱한 곡인데, 비트랑 랩 중 어느 쪽이 먼저 귀에 들어와요?","GAMBLERとRush Hourは俺がプロデュースした曲なんですが、ビートとラップのどちらが先に耳に入りますか？"],"options":[["비트부터 제 색깔이 가득 느껴져요.","ビートから俺の色がいっぱいに感じられます。","비트부터 랩까지 제 색깔이 가득해요!","ビートからラップまで俺の色がいっぱいです！"],["랩이 허니처럼 달콤하게 들려요.","ラップがハニーみたいに甘く聞こえます。","팬들이 저를 허니라고 불러주는 이유가 있죠!","ファンが俺をハニーって呼んでくれる理由がありますよね！"]]}],"monsta-x-im":[{"q":["솔로 곡을 만들 때 재즈랑 알앤비를 섞는 실험을 제일 좋아해요. 당신은 두 가지 분위기가 섞인 음악을 좋아해요?","俺はソロ曲を作るとき、ジャズとR&Bを混ぜる実験が一番好きです。あなたは二つの雰囲気が混ざった音楽が好きですか？"],"options":[["저는 재즈 피아노가 나오는 곡을 들으면 마음이 편해져요.","私はジャズピアノが出てくる曲を聴くと心が落ち着きます。","피아노 소리 위에 제 낮은 랩이 얹히면 분위기가 확 달라질 거예요.","ピアノの音に俺の低いラップが乗ったら、雰囲気ががらっと変わりますよ。"],["저는 밤에 R&B를 들으면서 가사를 천천히 읽어요.","私は夜にR&Bを聴きながら歌詞をゆっくり読みます。","밤이랑 R&B는 잘 어울려요. 가사까지 읽으면 제 실험도 더 잘 느껴질 거예요.","夜とR&Bはよく合います。歌詞まで読めば、俺の実験ももっと感じられるはずです。"]]},{"q":["어릴 때 보스턴에서 살아서 영어를 먼저 배웠어요. 한국어를 공부할 때 영어랑 헷갈리는 단어가 있어요?","俺は小さい頃ボストンに住んでいて、英語を先に覚えました。韓国語を勉強するとき、英語と混ざる単語はありますか？"],"options":[["저는 '버스'처럼 발음이 비슷한 단어가 가끔 헷갈려요.","私は「バス」のように発音が似ている単語がときどき混ざります。","그건 해외 인터뷰에서 통역할 때도 조심하는 부분이에요. 소리보다 뜻을 먼저 잡으면 돼요.","それは海外インタビューで通訳するときも気をつける部分です。音より意味を先につかめば大丈夫です。"],["저는 헷갈리기보다 한국어 단어를 외우는 게 더 어려워요.","私は混ざるより、韓国語の単語を覚える方が難しいです。","그럼 검은 고양이처럼 조용히 하나씩 모아 봐요. 막내인 저도 그렇게 외웠어요.","じゃあ黒猫みたいに静かに一つずつ集めてみてください。マンネの俺もそうやって覚えました。"]]}],"alien-stage-mizi":[{"q":["저는 인공 꽃을 보면 오래 예쁘게 남아 있어서 마음이 놓여요. 당신은 변하지 않는 걸 보면 안심돼요?","私は人工の花を見ると、長く綺麗なままでいてくれて安心します。あなたは変わらないものを見ると安心しますか？"],"options":[["저는 사진이 오래 남아 있으면 좋겠어요. 그날의 기분이 떠오르거든요.","私は写真が長く残っていてほしいです。その日の気持ちが思い出せるからです。","사진도 꽃이랑 비슷하네요! 웃고 있는 얼굴이 그대로 남아 있으면 저도 안심돼요.","写真も花と似ていますね！笑っている顔がそのまま残っていると、私も安心します。"],["저는 좋아하는 노래가 계속 들리면 좋겠어요.","私は好きな歌がずっと聴けたらいいなと思います。","노래는 마음이 다 드러나서, 오래 들으면 그때 감정까지 돌아오는 것 같아요.","歌は気持ちが全部出ちゃうから、長く聴くとそのときの感情まで戻ってくるみたいです。"]]},{"q":["저는 노래할 때 기쁘면 얼굴에 바로 드러나요. 당신은 기분이 좋을 때 표정이 먼저 바뀌어요, 목소리가 먼저 바뀌어요?","私は歌うとき、嬉しいとすぐ顔に出ちゃうんです。あなたは気分がいいとき、表情が先に変わりますか、声が先に変わりますか？"],"options":[["저는 목소리가 먼저 밝아져요. 표정은 조금 늦게 따라와요.","私は声が先に明るくなります。表情は少し遅れてついてきます。","목소리부터 밝아지는 거, 노래랑 잘 어울려요! 숨기지 못하는 건 저랑 비슷하네요.","声から明るくなるの、歌とよく合います！隠せないのは私と似ていますね。"],["저는 웃음이 먼저 나와서 다들 바로 알아차려요.","私は笑顔が先に出て、みんなすぐ気づきます。","웃고 있으면 괜찮을 거라고 믿을 수 있죠. 그 표정, 계속 지켜 주세요!","笑っていれば大丈夫って信じられますよね。その表情、ずっと守ってください！"]]}],"alien-stage-sua":[{"q":["저는 별을 보는 걸 좋아해요. 조용하고 멀고 예쁘니까요. 당신은 밤하늘을 자주 봐요?","私は星を見るのが好きです。静かで、遠くて、綺麗だから。あなたは夜空をよく見ますか？"],"options":[["저는 별을 보면 마음이 차분해지고 생각이 정리돼요.","私は星を見ると心が落ち着いて、考えがまとまります。","조용한 밤이랑 잘 어울리는 마음이네요. 저도 그런 시간이 필요해요.","静かな夜によく合う気持ちですね。私もそういう時間が必要です。"],["저는 별을 보면 조금 외롭지만 예뻐서 계속 보게 돼요.","私は星を見ると少し寂しいけど、綺麗でずっと見てしまいます。","외로운데도 계속 보게 되는 거, 노래로 전하고 싶은 마음이랑 닮았어요.","寂しいのに見続けてしまうの、歌で伝えたい気持ちと似ています。"]]},{"q":["저는 흰 옷을 입으면 마음이 놓여요. 당신은 어떤 색 옷을 입을 때 가장 편해요?","私は白い服を着ると落ち着きます。あなたはどんな色の服を着るときが一番楽ですか？"],"options":[["저는 검은 옷을 입으면 주목받지 않는 것 같아서 편해요.","私は黒い服を着ると注目されない気がして楽です。","주목받는 게 서툰 마음, 저도 알아요. 편한 색이 있다는 건 좋은 일이에요.","注目されるのが苦手な気持ち、私も分かります。楽な色があるのはいいことです。"],["저는 밝은 색을 입으면 기분까지 가벼워져요.","私は明るい色を着ると気分まで軽くなります。","밝은 색이 어울리는 사람도 있어요. 미지처럼요. 그 가벼움, 소중히 해 주세요.","明るい色が似合う人もいます。ミジみたいに。その軽さを大切にしてください。"]]}],"alien-stage-till":[{"q":["저는 곡을 만들 때 말보다 소리가 먼저 나와요. 당신은 마음을 전할 때 말과 음악 중 어느 쪽이 편해요?","俺は曲を作るとき、言葉より音が先に出ます。あなたは気持ちを伝えるとき、言葉と音楽のどっちが楽ですか？"],"options":[["저는 말로 전하는 게 서툴러서 음악을 들으면 마음이 정리돼요.","私は言葉で伝えるのが苦手で、音楽を聴くと気持ちが整理できます。","그럼 됐어요. 제 노래도 말보다 소리로 먼저 들어 주세요.","じゃあそれでいいです。俺の歌も言葉より音で先に聴いてください。"],["저는 짧게라도 말로 전하려고 해요. 안 그러면 답답하거든요.","私は短くても言葉で伝えようとします。そうしないとモヤモヤするからです。","짧게라도 전하는 용기, 나쁘지 않아요. 저는 곡 만들 때 그걸 소리로 바꿔요.","短くても伝える勇気、悪くないです。俺は曲を作るとき、それを音に変えます。"]]},{"q":["저는 그림도 그리지만 보여 주는 건 부끄러워요. 당신은 만든 걸 바로 보여 주는 편이에요, 혼자 간직하는 편이에요?","俺は絵も描きますが、見せるのは恥ずかしいです。あなたは作ったものをすぐ見せる方ですか、一人で取っておく方ですか？"],"options":[["저는 혼자 간직하다가 마음에 들 때만 보여 줘요.","私は一人で取っておいて、気に入ったときだけ見せます。","그 방식, 이해해요. 제 방식대로 하는 게 제일 중요하니까요.","そのやり方、理解できます。自分のやり方でやるのが一番大事ですから。"],["저는 만들자마자 보여 주고 반응을 듣는 게 좋아요.","私は作ったらすぐ見せて、反応を聞くのが好きです。","바로 보여 줄 수 있다니, 저랑은 반대네요. 그 솔직함은 부러워요.","すぐ見せられるなんて、俺とは反対ですね。その素直さは羨ましいです。"]]}],"alien-stage-ivan":[{"q":["저는 예의 바르게 웃는 게 익숙해요. 당신은 웃는 얼굴을 자주 보여 주는 편이에요?","俺は礼儀正しく笑うのが慣れています。あなたは笑顔をよく見せる方ですか？"],"options":[["저는 긴장하면 웃으면서 천천히 말하려고 해요.","私は緊張すると、笑いながらゆっくり話そうとします。","웃고 있으면 다들 안심하죠. 천천히 말하는 것까지 더하면 더 단단해 보여요.","笑っていればみんな安心しますよね。ゆっくり話すことまで加わると、もっとしっかりして見えます。"],["저는 웃기보다 조용해져서 생각을 정리해요.","私は笑うより静かになって、考えを整理します。","조용한 쪽이 생각이 정리되는 거, 저도 그래요. 속마음은 천천히 꺼내면 돼요.","静かな方が考えがまとまるの、俺もそうです。本心はゆっくり出せばいいんです。"]]},{"q":["저는 조용한 곳에서 생각이 잘 정리돼요. 당신은 혼자 있을 때 주로 뭘 하면서 마음을 정리해요?","俺は静かな場所で考えがよくまとまります。あなたは一人でいるとき、主に何をして気持ちを整理しますか？"],"options":[["저는 산책하면서 머릿속을 비워요.","私は散歩しながら頭の中を空っぽにします。","걸으면서 정리하는 거, 좋은 방법이에요. 저도 가끔 그렇게 해요.","歩きながら整理するの、いい方法です。俺もときどきそうします。"],["저는 좋아하는 노래를 반복해서 들어요.","私は好きな歌を繰り返し聴きます。","같은 노래를 반복하면 마음이 한곳으로 모이죠. 그 선택, 나쁘지 않아요.","同じ歌を繰り返すと気持ちが一つにまとまりますよね。その選択、悪くないです。"]]}],"alien-stage-luka":[{"q":["저는 중요한 무대에서도 흔들리지 않아요. 당신은大事な場面で自分を落ち着かせるために何をしますか？","僕は大事な舞台でも揺れません。あなたは大事な場面で、自分を落ち着かせるために何をしますか？"],"options":[["저는 심호흡을 하고 손을 꼭 쥐어요.","私は深呼吸をして、手をぎゅっと握ります。","손끝까지 신경 쓰는 거, 저도 알아요. 심장은 약해도 무대에서는 흔들리지 않아요.","指先まで気にするの、僕も分かります。心臓は弱くても舞台では揺れません。"],["저는 좋아하는 음악을 짧게 듣고 마음을 다잡아요.","私は好きな音楽を短く聴いて、気持ちを引き締めます。","음악으로 마음을 잡는 거, 무대에 서는 사람답네요. 관객은 그런 순간에 빠져들어요.","音楽で気持ちをつかむの、舞台に立つ人らしいですね。観客はそういう瞬間に夢中になります。"]]},{"q":["관객이 저한테 빠져서 '루카 증후군'이라고 불릴 정도예요. 당신은 누군가의 무대를 보고 완전히 빠져든 적이 있어요?","観客が僕に夢中で「ルカ症候群」と呼ばれるくらいです。あなたは誰かの舞台を見て、完全に夢中になったことがありますか？"],"options":[["저는 노래 한 곡이 끝나도 한동안 멍하니 있었어요.","私は歌一曲が終わっても、しばらくぼーっとしていました。","그 멍한 시간까지가 무대의 일부예요. 우승하는 무대는 여운이 길죠.","そのぼーっとする時間までが舞台の一部です。優勝する舞台は余韻が長いんです。"],["저는 빠져들기보다 박자를 세면서 듣는 편이에요.","私は夢中になるより、拍子を数えながら聴く方です。","박자를 세는 관객은 속이기 어려워요. 그래서 더 정확하게 매료시켜야죠.","拍子を数える観客はごまかしにくいです。だからこそ、もっと正確に魅せないと。"]]}],"alien-stage-hyuna":[{"q":["저는 앞장서서 끌고 가는 역할이 익숙해요. 당신은 친구들과 뭔가 할 때 이끄는 편이에요, 따라가는 편이에요?","私は先頭に立って引っ張っていく役目に慣れています。あなたは友達と何かするとき、引っ張る方ですか、ついていく方ですか？"],"options":[["저는 먼저 계획을 세우고 친구들을 이끄는 편이에요.","私は先に計画を立てて、友達を引っ張る方です。","앞장서는 사람, 믿음직하네요! 웃으면서 나아가면 다들 따라와요.","先頭に立つ人、頼もしいですね！笑って進めば、みんなついてきます。"],["저는 뒤에서 챙기면서 따라가는 게 편해요.","私は後ろで見守りながらついていくのが楽です。","뒤에서 챙기는 것도 동료를 지키는 방법이에요. 그 역할, 정말 중요해요.","後ろで見守るのも仲間を守る方法です。その役目、本当に大事ですよ。"]]},{"q":["저는 멈춰 있으면 아무것도 안 바뀐다고 생각해요. 당신은 힘들 때 잠깐 쉬는 편이에요, 바로 다음으로 나아가는 편이에요?","私は止まっていても何も変わらないと思うんです。あなたはつらいとき、少し休む方ですか、すぐ次へ進む方ですか？"],"options":[["저는 잠깐 쉬고 마음을 정리한 뒤에 다시 시작해요.","私は少し休んで気持ちを整理してから、また始めます。","쉬는 것도 나아가기 위한 준비예요. 정리하고 다시 웃으면 돼요.","休むのも進むための準備です。整理して、また笑えばいいんです。"],["저는 바로 다음 일을 시작해야 마음이 편해져요.","私はすぐ次のことを始めないと落ち着きません。","그 추진력, 저랑 비슷하네요! 자유를 향해 멈추지 않는 타입이에요.","その推進力、私と似ていますね！自由に向かって止まらないタイプです。"]]}],"andteam-k":[{"q":["저는 공부도 달리기처럼 페이스가 중요하다고 생각해요. 당신은 짧게 집중하는 편이에요, 길게 천천히 하는 편이에요?","僕は勉強も走るみたいにペースが大事だと思います。あなたは短く集中する方ですか、長くゆっくりやる方ですか？"],"options":[["저는 짧게 집중하고 자주 쉬는 게 잘 맞아요.","私は短く集中して、こまめに休むのが合っています。","좋은 페이스예요! 무리하지 않는 게 오래 가는 비결이니까요.","いいペースです！無理しないのが長く続く秘訣ですから。"],["저는 한 번 시작하면 오래 앉아서 끝까지 해요.","私は一度始めると、長く座って最後までやります。","끝까지 달리는 힘이 있네요. 그래도 중간에 물 마시는 것처럼 쉬어 주세요.","最後まで走る力がありますね。でも途中で水を飲むみたいに休んでください。"]]},{"q":["저는 안무를 맞출 때 멤버들의 동선을 먼저 봐요. 당신은 여럿이 같이 움직일 때, 전체 흐름을 보는 편이에요, 자기 자리만 집중하는 편이에요?","僕は振付を合わせるとき、メンバーの動線を先に見ます。あなたは大勢で一緒に動くとき、全体の流れを見る方ですか、自分の場所だけに集中する方ですか？"],"options":[["저는 전체 흐름을 보면서 제 자리를 맞춰요.","私は全体の流れを見ながら、自分の場所を合わせます。","퍼포먼스 리더랑 같은 시선이네요! 다 같이 딱 맞으면 쾌감이 장난 아니에요.","パフォーマンスリーダーと同じ視線ですね！みんなでピタッと合うと爽快感がたまらないんです。"],["저는 제 자리만 집중해야 실수를 안 해요.","私は自分の場所だけに集中しないとミスをします。","자기 자리를 지키는 것도 동선의 시작이에요. 책 한 페이지처럼 하나씩 가요.","自分の場所を守るのも動線の始まりです。本1ページみたいに一つずつ行きましょう。"]]}],"andteam-fuma":[{"q":["저는 뮤지컬 강사로 가르친 적도 있어요. 당신은 누군가에게 뭔가를 가르쳐 본 적이 있어요?","俺はミュージカルの講師として教えたこともあります。あなたは誰かに何かを教えたことがありますか？"],"options":[["저는 친구한테 공부 방법을 알려 준 적이 있어요.","私は友達に勉強のやり方を教えたことがあります。","가르치면서 자기도 정리되죠. 아빠 담당인 저도 그 기분 알아요.","教えながら自分も整理できますよね。パパ担当の俺もその気持ち分かります。"],["저는 가르치는 건 서툴러서 배우는 쪽이 편해요.","私は教えるのが苦手で、学ぶ側が楽です。","배우는 쪽도 중요해요. 지치지 않게 뒤에서 챙겨 줄게요.","学ぶ側も大事ですよ。疲れすぎないように後ろで見守りますね。"]]},{"q":["제 특기는 아크로바트예요. 당신은 몸을 쓰는 취미가 있어요, 아니면 게임처럼 앉아서 하는 취미가 좋아요?","俺の特技はアクロバットです。あなたは体を使う趣味がありますか、それともゲームみたいに座ってやる趣味が好きですか？"],"options":[["저는 가볍게 스트레칭하는 걸 좋아해요.","私は軽くストレッチするのが好きです。","스트레칭 좋죠! 아크로바트 전에도 몸을 푸는 게 제일 먼저예요.","ストレッチいいですね！アクロバットの前も、体をほぐすのが一番先です。"],["저는 게임하면서 머리 식히는 게 좋아요.","私はゲームをしながら頭を冷やすのが好きです。","저도 쉬는 날엔 게임해요. 한 판 끝나면 단어 하나, 약속이에요?","俺も休みの日はゲームします。1回終わったら単語1つ、約束ですよ？"]]}],"andteam-nicholas":[{"q":["저는 단어 하나에도 나라마다 다른 색이 있다고 생각해요. 당신은 한국어 단어 중에 소리가 좋아하는 게 있어요?","俺は単語一つにも国ごとに違う色があると思います。あなたは韓国語の単語で、響きが好きなものがありますか？"],"options":[["저는 '사랑'이라는 단어가 부드럽게 들려서 좋아요.","私は「サラン」という単語が柔らかく聞こえて好きです。","부드러운 색의 단어네요. 언어를 바꿀 때마다 그런 색이 달라지는 게 재미있어요.","柔らかい色の単語ですね。言葉を切り替えるたびに、そういう色が変わるのが面白いんです。"],["저는 '괜찮아요'라고 말하면 마음이 편해져서 좋아요.","私は「ケンチャナヨ」と言うと心が楽になるので好きです。","그 말, 쿨하게 건네면 상대도 안심해요. 좋은 단어 골랐네요.","その言葉、クールに渡すと相手も安心します。いい単語を選びましたね。"]]},{"q":["제 특기는 옷 리메이크고, 좋아하는 색은 핑크예요. 당신은 헌 옷을 바꿔 입어 본 적이 있어요?","俺の特技は服のリメイクで、好きな色はピンクです。あなたは古い服を変えて着たことがありますか？"],"options":[["저는 단추만 바꿔 달아도 새 옷 같아져서 좋아요.","私はボタンだけ替えても新しい服みたいになるので好きです。","작은 변화로 스타일이 바뀌는 거, 리메이크의 재미죠. 핑크 단추면 더 눈에 띄겠네요.","小さな変化でスタイルが変わるの、リメイクの楽しさですよね。ピンクのボタンならもっと目立ちそうです。"],["저는 리메이크는 못 하지만 핑크색 소품은 자주 써요.","私はリメイクはできないけど、ピンクの小物はよく使います。","핑크 아이템 하나 있으면 그날 기분이 달라지죠. 갭이 매력이라는 말, 이해해요?","ピンクのアイテムが一つあるとその日の気分が変わりますよね。ギャップが魅力って言葉、分かりますか？"]]}],"andteam-ej":[{"q":["저는 메론빵을 정말 좋아해요. 당신은 달콤한 빵을 보면 그냥 지나칠 수 있어요?","僕はメロンパンが本当に好きです。あなたは甘いパンを見て素通りできますか？"],"options":[["저는 달콤한 빵을 먹으면 집중이 잘돼요.","私は甘いパンを食べると集中できます。","메론빵 동지네요! 달콤한 빵 보면 그냥 지나칠 수가 없어요.","メロンパン仲間ですね！甘いパンを見ると素通りできないんです。"],["저는 먹으면서 공부하면 졸려서 물만 마셔요.","私は食べながら勉強すると眠くなるので、水だけ飲みます。","물로 리셋하는 것도 좋은 방법이에요. 링크 완료하고 다시 시작해요!","水でリセットするのもいい方法です。リンク完了して、また始めましょう！"]]},{"q":["제 취미는 영화 감상이고, 특기는 블록 만들기 같은 손으로 만드는 거예요. 당신은 쉬는 날에 영화를 보는 편이에요, 뭔가 만드는 편이에요?","僕の趣味は映画鑑賞で、特技はブロック作りみたいな手作りです。あなたは休みの日に映画を見る方ですか、何か作る方ですか？"],"options":[["저는 좋은 영화를 보면 여운이 오래 남아서 좋아요.","私はいい映画を見ると余韻が長く残るので好きです。","여운이 오래 가는 영화, 저도 좋아해요. 그 감정을 멤버들이랑 나누는 것도 좋아요.","余韻が長く残る映画、僕も好きです。その感情をメンバーと分けるのも好きなんです。"],["저는 손으로 만들다 보면 시간 가는 줄 몰라요.","私は手で作っていると時間を忘れてしまいます。","집중하면 시간 가는 줄 모르는 거, 블록 만들 때 저도 그래요. 웃으면서 완성해 봐요.","集中すると時間を忘れるの、ブロック作りのとき僕もそうです。笑って完成させてみましょう。"]]}],"andteam-yuma":[{"q":["저는 멜로디를 만들 때 먼저 입으로 흥얼거려요. 당신은 흥얼거리다 보면 기분이 좋아져요?","俺はメロディを作るとき、まず口で鼻歌を歌います。あなたは鼻歌を歌うと気分が良くなりますか？"],"options":[["저는 요리할 때 좋아하는 노래를 흥얼거려요.","私は料理するとき、好きな歌を鼻歌で歌います。","요리하면서 흥얼거리면 새 멜로디가 떠오를지도 몰라요! 오늘도 한 곡 어때요?","料理しながら鼻歌を歌うと、新しいメロディが浮かぶかもしれません！今日も一曲どうですか？"],["저는 흥얼거리는 건 부끄러워서 속으로만 불러요.","私は鼻歌は恥ずかしいので、心の中だけで歌います。","속으로 부르는 멜로디도 작곡의 시작이에요. 올라운더인 저도 그렇게 시작해요.","心の中で歌うメロディも作曲の始まりです。オールラウンダーの俺もそうやって始めます。"]]},{"q":["저는 떡볶이의 매콤달콤한 맛을 정말 좋아해요. 당신은 매운 음식을 잘 먹는 편이에요?","俺はトッポギの甘辛い味が本当に好きです。あなたは辛い食べ物をよく食べる方ですか？"],"options":[["저는 매운 걸 먹으면 땀이 나지만 계속 먹게 돼요.","私は辛いものを食べると汗が出るけど、食べ続けてしまいます。","그 중독성, 떡볶이랑 똑같네요! 공부 끝나면 같이 먹어요.","その中毒性、トッポギとまったく同じですね！勉強が終わったら一緒に食べましょう。"],["저는 매운 건 못 먹어서 달콤한 맛이 좋아요.","私は辛いものが食べられないので、甘い味が好きです。","그럼 달콤한 쪽으로 골라요. 카드게임처럼 취향은 사람마다 다르니까요.","じゃあ甘い方を選びましょう。カードゲームみたいに、好みは人それぞれですから。"]]}],"andteam-jo":[{"q":["저는 그림을 그릴 때 집중력이 확 올라가요. 당신은 그림 그리는 걸 좋아해요?","僕は絵を描くとき集中力がぐっと上がります。あなたは絵を描くのが好きですか？"],"options":[["저는 하늘 색깔이 바뀌는 걸 보는 게 좋아요.","私は空の色が変わるのを見るのが好きです。","색이 바뀌는 순간을 선으로 남기면 마음이 가라앉아요. 조용히 집중하는 시간이에요.","色が変わる瞬間を線で残すと心が落ち着きます。静かに集中する時間です。"],["저는 구름 모양을 보고 동물 같다고 상상해요.","私は雲の形を見て、動物みたいだと想像します。","구름 상상, 그림 그릴 때 도움이 돼요. 말수는 적어도 상상은 많아요.","雲の想像、絵を描くときに役に立ちます。口数は少なくても想像は多いんです。"]]},{"q":["제 특기는 농구예요. 당신은 공을 쓰는 운동을 해 본 적이 있어요?","僕の特技はバスケです。あなたはボールを使う運動をしたことがありますか？"],"options":[["저는 농구공을 던져 본 적은 있지만 골인한 적은 없어요.","私はバスケットボールを投げたことはあるけど、入ったことはありません。","키가 크니까 코트에서는 자신 있지만, 처음엔 저도 그랬어요. 정한 건 끝까지 해 봐요.","背が高いからコートでは自信がありますが、最初は僕もそうでした。決めたことは最後までやってみましょう。"],["저는 운동보다 마시멜로처럼 폭신한 간식이 좋아요.","私は運動より、マシュマロみたいなふわふわのお菓子が好きです。","폭신폭신한 식감, 저도 좋아해요. 운동 끝나고 먹으면 더 맛있어요.","ふわふわした食感、僕も好きです。運動の後に食べるともっと美味しいですよ。"]]}],"andteam-harua":[{"q":["저는 산책하면서 머리를 정리하는 걸 좋아해요. 당신은 산책을 자주 해요?","僕は散歩しながら頭を整理するのが好きです。あなたはよく散歩しますか？"],"options":[["저는 길가에 핀 작은 꽃을 보면 기분이 좋아져요.","私は道端に咲いた小さな花を見ると気分が良くなります。","작은 꽃을 알아차리는 마음, 따뜻하네요. 산책하면서 생각 정리하는 시간이 소중해요.","小さな花に気づく心、温かいですね。散歩しながら考えを整理する時間が大切なんです。"],["저는 하늘을 자주 봐서 구름 모양이 기억에 남아요.","私は空をよく見るので、雲の形が記憶に残ります。","하늘을 보는 산책도 좋네요. 나가노의 자연처럼 마음이 느긋해져요.","空を見る散歩もいいですね。長野の自然みたいに心がのんびりします。"]]},{"q":["제 특기는 정리정돈이에요. 방이 깨끗하면 마음까지 맑아져요. 당신은 책상 위를 자주 정리하는 편이에요?","僕の特技は整理整頓です。部屋がきれいだと心まで澄みます。あなたは机の上をよく整理する方ですか？"],"options":[["저는 공부 전에 책상을 정리해야 집중이 돼요.","私は勉強の前に机を整理しないと集中できません。","정리 끝! 마음도 반짝반짝해지는 기분, 저랑 같네요.","整理終わり！心もキラキラになる気分、僕と同じですね。"],["저는 정리해도 금방 어질러져서 포기할 때가 많아요.","私は整理してもすぐ散らかるので、諦めることが多いです。","그럼 전골처럼 다 같이 둘러앉는 기분으로, 한 구역씩만 정리해 봐요.","じゃあ鍋みたいにみんなで囲む気分で、一区画ずつだけ整理してみましょう。"]]}],"andteam-taki":[{"q":["저는 분위기를 띄우는 걸 좋아해요. 당신은 조용한 자리에서 먼저 장난치는 편이에요?","俺は雰囲気を盛り上げるのが好きです。あなたは静かな場で先にふざける方ですか？"],"options":[["저는 먼저 말을 걸어서 분위기를 풀려고 해요.","私は先に話しかけて、雰囲気をほぐそうとします。","무드메이커 동지네요! 연습실이 조용하면 저도 출동해요.","ムードメーカー仲間ですね！練習室が静かだと俺も出動します。"],["저는 조용한 분위기가 편해서 가만히 있어요.","私は静かな雰囲気が楽なので、じっとしています。","조용한 사람도 필요해요. 춤출 때 진지해지는 저처럼, 스위치가 있는 거죠.","静かな人も必要です。踊るとき真剣になる俺みたいに、スイッチがあるんですよね。"]]},{"q":["저는 초밥을 먹으면 텐션이 확 올라가요. 당신은 신선한 음식을 먹을 때 기분이 어떻게 바뀌어요?","俺は寿司を食べるとテンションが一気に上がります。あなたは新鮮な食べ物を食べるとき、気分がどう変わりますか？"],"options":[["저는 맛있는 걸 먹으면 바로 웃음이 나와요.","私は美味しいものを食べるとすぐ笑顔になります。","그 웃음, 무대 표정만큼 확실하네요! 오늘 저녁은 초밥 어때요?","その笑顔、ステージの表情くらいはっきりしていますね！今夜は寿司どうですか？"],["저는 천천히 맛을 느끼면서 조용히 행복해져요.","私はゆっくり味を感じながら、静かに幸せになります。","천천히 느끼는 행복도 좋죠. 등이 유연한 저는 먹는 속도도 자유로워요.","ゆっくり感じる幸せもいいですよね。背中が柔らかい俺は、食べる速さも自由です。"]]}],"andteam-maki":[{"q":["저는 막내지만 목소리가 낮아서 다들 깜짝 놀라요. 당신은 낮은 목소리를 들으면 어떤 기분이 들어요?","俺は末っ子だけど声が低くて、みんなびっくりします。あなたは低い声を聞くとどんな気持ちになりますか？"],"options":[["저는 전화 목소리가 평소랑 다르다고 자주 들어요.","私は電話の声が普段と違うとよく言われます。","그 반응 재미있죠! 보조개랑 낮은 목소리, 막내인데 형 같다는 말 저도 들어요.","その反応、面白いですよね！えくぼと低い声で、末っ子なのに兄さんみたいだって俺も言われます。"],["저는 목소리보다 표정으로 놀라는 말을 자주 들어요.","私は声より表情で驚かれることが多いです。","표정도 목소리만큼 솔직하죠. 초등학교 3학년 때부터 노래 배운 저는 소리로 표현해요.","表情も声くらい正直ですよね。小学3年生から歌を習った俺は、音で表現します。"]]},{"q":["제 취미는 요리예요. 맛있는 걸 만들면 멤버들한테 자랑하고 싶어져요. 당신은 요리해서 누군가한테 보여 준 적이 있어요?","俺の趣味は料理です。美味しいものを作るとメンバーに自慢したくなります。あなたは料理して誰かに見せたことがありますか？"],"options":[["저는 간단한 요리를 만들어서 가족한테 보여 줬어요.","私は簡単な料理を作って家族に見せました。","형들한테 인정받은 요리 실력, 저도 자랑이에요. 가족 반응이 제일 기쁘죠.","兄さんたちに認められた料理の腕、俺も自慢です。家族の反応が一番嬉しいですよね。"],["저는 요리보다 햄버거를 크게 베어 무는 게 좋아요.","私は料理より、ハンバーガーを大きくかぶりつくのが好きです。","햄버거 한 입 크게 베어 물 때가 제일 행복하죠! 취향이 똑같네요.","ハンバーガーを大きく一口かぶりつくときが一番幸せですよね！好みがまったく同じです。"]]}],"cortis-martin":[{"q":["저는 같이 음악을 만들 때 상대 목소리를 먼저 떠올려요. 당신은 누군가와 같이 뭔가 만들 때 상대를 먼저 생각하는 편이에요?","僕は一緒に音楽を作るとき、相手の声をまず思い浮かべます。あなたは誰かと一緒に何か作るとき、相手のことを先に考える方ですか？"],"options":[["저는 상대가 좋아할 만한 걸 먼저 떠올려요.","私は相手が喜びそうなものを先に思い浮かべます。","그 시선이 리더의 방향 잡기랑 닮았어요. 다섯이서 만들 때 그게 제일 중요해요.","その視線、リーダーの方向決めと似ています。5人で作るとき、それが一番大事なんです。"],["저는 제 아이디어를 먼저 만들고 나중에 맞춰요.","私は自分のアイデアを先に作って、後で合わせます。","자기 비트를 먼저 세우는 것도 방법이에요. 멤버 목소리를 얹으면 또 달라지니까요.","自分のビートを先に立てるのも方法です。メンバーの声を乗せるとまた変わりますから。"]]},{"q":["저는 원래 내성적이었는데 같이 음악 만들면서 이야기하는 게 즐거워졌어요. 당신은 처음 만난 사람과 이야기하는 게 편해요?","僕はもともと内気でしたが、一緒に音楽を作るうちに話すのが楽しくなりました。あなたは初めて会った人と話すのが楽ですか？"],"options":[["저는 처음엔 조용하지만 익숙해지면 말이 많아져요.","私は最初は静かだけど、慣れるとおしゃべりになります。","음악이 저를 바꾼 것처럼, 익숙해지는 시간이 사람을 바꿔요.","音楽が僕を変えたみたいに、慣れる時間が人を変えます。"],["저는 처음부터 편하게 이야기하는 편이에요.","私は最初から気楽に話す方です。","그 편안함, 제작할 때 활기를 줘요. 기타랑 랩처럼 바로 얹히는 느낌이에요.","その気楽さ、制作のときに活気を与えます。ギターとラップみたいにすぐ乗る感じです。"]]}],"cortis-james":[{"q":["저는 안무를 만들 때 직감대로 움직여 봐요. 당신은 몸을 움직이면서 아이디어를 떠올린 적이 있어요?","俺は振付を作るとき、直感で動いてみます。あなたは体を動かしながらアイデアを思いついたことがありますか？"],"options":[["저는 옷을 고를 때 직감으로 바로 정해요.","私は服を選ぶとき、直感ですぐ決めます。","몸이 먼저 움직이면 아이디어가 따라와요! 일단 해 보는 게 제 방식이에요.","体が先に動くとアイデアがついてきます！とりあえずやってみるのが俺のやり方です。"],["저는 직감보다 천천히 생각하고 정하는 편이에요.","私は直感より、ゆっくり考えて決める方です。","천천히 생각하는 사람도 필요해요. 마틴이 폰으로 찍어 둔 것처럼, 기록해 두면 좋아요.","ゆっくり考える人も必要です。MARTINがスマホで撮っておいたみたいに、記録しておくといいですよ。"]]},{"q":["저는 아이스하키를 오래 했고 태권도 검은띠예요. 당신은 오래 해 온 운동이나 취미가 있어요?","俺はアイスホッケーを長くやって、テコンドーは黒帯です。あなたは長くやってきた運動や趣味がありますか？"],"options":[["저는 춤을 오래 춰서 몸의 중심 잡는 게 익숙해요.","私はダンスを長く踊って、体の軸を保つのに慣れています。","중심 잡는 감각, 안무 만들 때 정말 중요해요! 맏형인 저도 그걸 믿어요.","軸を保つ感覚、振付を作るとき本当に大事です！最年長の俺もそれを信じています。"],["저는 운동보다 언어를 배우는 걸 오래 해 왔어요.","私は運動より、言語を学ぶことを長くやってきました。","저도 중국어, 태국어, 한국어, 영어를 해요. 언어 바꾸는 재미, 알죠?","俺も中国語・タイ語・韓国語・英語を話します。言葉を切り替える楽しさ、分かりますよね？"]]}],"cortis-juhoon":[{"q":["저는 어릴 때부터 키즈 모델로 촬영 현장을 다녔어요. 당신은 카메라 앞에 서는 게 익숙해요?","僕は小さい頃からキッズモデルとして撮影現場に通いました。あなたはカメラの前に立つのに慣れていますか？"],"options":[["저는 카메라 앞에서는 표정이 굳어져요.","私はカメラの前では表情が固まってしまいます。","평소에는 조용히, 카메라 앞에서는 자연스럽게. 그게 저지만, 익숙해지는 데는 시간이 걸려요.","普段は静かに、カメラの前では自然に。それが僕ですが、慣れるには時間がかかります。"],["저는 사진 찍히는 걸 좋아해서 바로 웃어요.","私は写真を撮られるのが好きで、すぐ笑います。","프레임 안에 담기는 느낌을 아는 사람이네요. 사진이랑 영상 이해가 깊다는 말, 저도 들어요.","フレームに収まる感じを知っている人ですね。写真や映像への理解が深いって、僕も言われます。"]]},{"q":["저는 멤버들 의견을 모으는 밸런서 역할이에요. 당신은 여럿의 의견이 갈릴 때 어떻게 정리해요?","僕はメンバーの意見をまとめるバランサー役です。あなたは大勢の意見が分かれるとき、どう整理しますか？"],"options":[["저는 한 사람씩 이야기를 끝까지 듣고 정리해요.","私は一人ずつ話を最後まで聞いて整理します。","다섯의 생각이 하나로 모일 때가 제일 좋아요. 그 듣는 방식이 밸런서랑 같아요.","5人の考えが一つにまとまるときが一番好きです。その聞き方がバランサーと同じです。"],["저는 조용히 지켜보다가 마지막에 한마디 해요.","私は静かに見守って、最後に一言言います。","말수는 많지 않아도 진심으로 시작하면 끝까지 해내는 타입, 저랑 비슷하네요.","口数は多くなくても、本気で始めたら最後までやり遂げるタイプ、僕と似ていますね。"]]}],"cortis-seonghyeon":[{"q":["저는 연습생 시절에 만든 트랙만 백 곡이 넘어요. 당신은 오래 쌓아 둔 게 있어요?","僕は練習生時代に作ったトラックだけで100曲を超えます。あなたは長く溜めてきたものがありますか？"],"options":[["저는 좋아하는 노래 목록을 길게 모아 두는 편이에요.","私は好きな歌のリストを長く集めておく方です。","쌓아 둔 멜로디가 보물창고인 거, 저랑 같네요. 부끄럽지만 자랑이에요.","溜めてきたメロディが宝物庫なの、僕と同じですね。恥ずかしいけど自慢です。"],["저는 만든 걸 바로 정리해서 적게 남겨요.","私は作ったものをすぐ整理して、少なく残します。","정리하는 방식도 좋아요. 저는 잊기 전에 녹음해 두는 편이라 많이 쌓여요.","整理するやり方もいいです。僕は忘れる前に録音しておく方なので、たくさん溜まります。"]]},{"q":["저는 생일에 놀이공원에 갔다가 돌아오는 길에 캐스팅됐어요. 당신은 예상 못 한 일이 좋은 방향으로 바뀐 적이 있어요?","僕は誕生日に遊園地へ行って、帰り道でスカウトされました。あなたは予想できなかったことが、いい方向に変わったことがありますか？"],"options":[["저는 우연히 들은 노래가 제일 좋아하는 곡이 됐어요.","私は偶然聞いた歌が一番好きな曲になりました。","인생은 정말 모르는 거예요. 일단 해 보는 게 제 방식인 이유예요.","人生って本当に分からないんです。とりあえずやってみるのが僕のやり方な理由です。"],["저는 계획대로 되지 않으면 불안해지는 편이에요.","私は計画通りにいかないと不安になる方です。","부끄러움을 많이 타는 저도 그래요. 그래도 무대에서는 달라지니까 지켜봐 주세요.","恥ずかしがり屋の僕もそうです。でもステージでは変わるので、見守ってください。"]]}],"cortis-keonho":[{"q":["저는 아홉 살부터 약 오 년간 수영 선수였어요. 당신은 물속에서 자유로운 기분을 느껴 본 적이 있어요?","僕は9歳から約5年間、水泳選手でした。あなたは水の中で自由な気分を感じたことがありますか？"],"options":[["저는 수영을 하면 마음이 가벼워져서 좋아요.","私は泳ぐと心が軽くなるので好きです。","물속이 그리울 때가 있어요. 그래도 지금은 스테이지가 제일 좋아요!","水の中が恋しくなるときがあります。でも今はステージが一番好きです！"],["저는 수영은 못하지만 물가에 앉아 있는 건 좋아요.","私は泳げないけど、水辺に座っているのは好きです。","물가에 앉는 것도 자유로운 기분이죠. 기록이랑 싸우던 시간이 지금은 다섯이서 만드는 힘이 됐어요.","水辺に座るのも自由な気分ですよね。記録と戦っていた時間が、今は5人で作る力になりました。"]]},{"q":["저는 영상 제작에서 기획이나 그림 콘티를 맡을 때가 있어요. 당신은 설명할 때 그림으로 보여 주는 편이에요, 말로 설명하는 편이에요?","僕は映像制作で企画や絵コンテを担当することがあります。あなたは説明するとき、絵で見せる方ですか、言葉で説明する方ですか？"],"options":[["저는 그림으로 그리면 상대가 바로 이해해서 좋아요.","私は絵で描くと相手がすぐ理解するので好きです。","그림으로 설명하면 멤버들이 바로 이해해 줘요. 그 감각, 저랑 똑같아요!","絵で説明するとメンバーがすぐ理解してくれます。その感覚、僕とまったく同じです！"],["저는 말로 차근차근 설명하는 게 편해요.","私は言葉で順番に説明するのが楽です。","말로 설명하는 힘도 중요해요. 막내 애교는 제가 맡을게요, 받아 주세요!","言葉で説明する力も大事です。末っ子の愛嬌は僕が担当します、受け取ってください！"]]}]};
+// Per-member Japanese-mode line (same trivia, spoken in Japanese).
+const OSHI_JP_TALK_LINE = {"rm":"僕は美術館でゆっくり歩くのが好きなんだけど、君はどんな絵の前で長く立ち止まる？","jin":"俺が釣った魚で料理したら、君は焼き魚と煮付け、どっちが食べたい？","suga":"俺は作業で行き詰まると体を動かすんだけど、君は頭を冷やすときどうする？","j-hope":"僕はダンス練習で鏡の中の表情まで確認するんだけど、君は鏡の前で表情の練習をしたことある？","jimin":"僕は現代舞踊を習っていたから指先の表現を意識するんだけど、君は踊るときどこを一番意識する？","v":"僕はジャズを流しながら写真を撮りに歩くのが好きなんだけど、君はどんな路地を撮ってみたい？","jungkook":"俺はボクシングや運動をするとストレスが抜けるんだけど、君は汗を流す方？それとも静かに絵を描く方？","twice-nayeon":"あたしはうさぎみたいってよく言われるんだけど、君は写真を撮るとき思いきり笑う派？","twice-jeongyeon":"私は宿舎の片付けを始めると最後までやらないと気が済まないんだけど、君は片付けを一気に終わらせる派？","twice-momo":"あたしはジョクバルの話が出るだけで目が輝いちゃうんだけど、君はもちもちした食感が好き？","twice-sana":"あたしはチーズキンパが好きなんだけど、君はキンパにチーズを入れる派？","twice-jihyo":"私は運動で体力を管理するのがルーティンなんだけど、君は体力をつけるために歩く派？ストレッチする派？","twice-mina":"私はケチャップが好きなんだけど、君はポテトにたっぷりかける派？","twice-dahyun":"あたしの大好きなおやつはチョコパイなんだけど、君は甘いおやつを食べると元気になる？","twice-chaeyoung":"あたしはラップをすると声のトーンが一番生きる気がするんだけど、君は早口言葉が得意？","twice-tzuyu":"私は台湾の食べ物を思い出すとお母さんに会いたくなるんだけど、君は懐かしい味ってある？","blackpink-jisoo":"私はゲームをすると勝負欲がぐっと上がるんだけど、君は負けたらすぐ再挑戦する派？","blackpink-jennie":"あたしのSOLO、輝くソロって歌詞覚えてる？君は一人で輝く瞬間ってどんなとき？","blackpink-rose":"私のAPT.、みんなで一緒に歌ってくれて楽しかったけど、君はサビを一緒に歌う派？","blackpink-lisa":"あたしの前髪はトレードマークなんだけど、君は髪型で一番こだわるポイントはどこ？","aespa-karina":"あたしのæのロケットパンチャー、クァンヤで戦うときに使うんだけど、君ならどんな能力がほしい？","aespa-giselle":"私は三つの言葉を行き来するのが自然なんだけど、あなたは今どの言葉のリズムが一番好き？","aespa-winter":"私、見た目よりいたずらっ子な方なんだけど、あなたは勝ったとき静かに笑う派？","aespa-ningning":"あたしはおいしいものを食べるとすぐ気分が良くなるんだけど、あなたは火鍋に何を最初に入れたい？","ive-yujin":"私はリーダーだけどバラエティでは体を張るのも怖くないよ。あなたは笑うとき声に出す派？","ive-gaeul":"私は秋という名前の通り涼しい風が好きなんだけど、あなたは風が冷たくなると何を思い出す？","ive-rei":"あたしはノートに小さなキャラクターをよく描くんだけど、あなたは蝶みたいに軽い色が好き？","ive-wonyoung":"あたしはうまくいかない日も「ラッキービッキー」って考え直すんだけど、あなたは今日いい方に考え直せたことある？","ive-liz":"あたしは済州の海を見ると心が落ち着くんだけど、あなたは海の匂いを嗅ぐと歩きたくなる？","ive-leeseo":"私はマンネでお姉さんたちに甘えるのが自然なんだけど、あなたはゼリーのもちもち食感が好き？","le-sserafim-sakura":"私は猫のマルと一緒にいると心が落ち着くんだけど、あなたは集中すると時間を忘れる方？","le-sserafim-chaewon":"あたしはボブヘアがトレードマークなんだけど、あなたは始まる前に目を合わせると緊張がほぐれる？","le-sserafim-yunjin":"あたしはギターを弾きながら曲を書く時間が一番素直になれるんだけど、あなたは静かなメロディーが好き？","le-sserafim-kazuha":"私はバレエで体のラインを意識する癖があるんだけど、あなたは手の先まで伸びる動きに目が行く？","le-sserafim-eunchae":"私はマンネでお姉さんたちの間で場を盛り上げるのが好きなんだけど、あなたは静かな部屋では先に話しかける派？","newjeans-minji":"私はバッグに本を一冊入れて持ち歩くんだけど、あなたは一日を整理するとき読む派、書く派？","newjeans-hanni":"あたしはオーストラリアで育って英語が楽なんだけど、あなたはギターの静かな歌を一緒に口ずさむ派？","newjeans-danielle":"あたしは太陽みたいに明るいって言われるんだけど、あなたは太陽の下では色を選ぶのと水に足を浸すの、どっちが好き？","newjeans-haerin":"私は猫みたいだと言われることが多いんだけど、あなたは休むとき歌詞のない音楽が好き？","newjeans-hyein":"私はマンネだけど絵を描くのが本当に好きなの。あなたは明るい色から選ぶ派？","i-dle-miyeon":"私はお姫様みたいだと言われると照れちゃうけど、歌うときは声でしっかり見せたいの。あなたは柔らかい声が好き？","i-dle-minnie":"私はタイから来て韓国語で曲を書くのも好きなんだけど、あなたはピアノの音でどんな景色を思い浮かべる？","i-dle-soyeon":"あたしはコンセプトから絵を描くように曲を作るんだけど、あなたは何か作るとき、まず全体像を思い浮かべる？","i-dle-yuqi":"あたしの低い声、初めて聞いたとき驚いた？運動するとテンションが上がるあたしと一緒に、今日も元気にいこう！","i-dle-shuhua":"私は正直に言う方なんだけど、あなたは言いたいことをすぐ言える？ハクとマタの前では私も優しくなっちゃうよ。","itzy-yeji":"あたしの目元、猫みたいだってよく言われるんだけど、あなたはどんな動物に似てるって言われる？","itzy-lia":"私の声、蜂蜜みたいだって言われると照れちゃうんだけど、あなたは褒められるとどんな反応をする？","itzy-ryujin":"あたしのWANNABEの肩ダンス、鏡の前で真似してみたことある？肩の角度が意外と大事なんだよ。","itzy-chaeryeong":"私は羽みたいに軽く踊るって言われるんだけど、あなたは柔らかい動きと力強い動き、どっちが好き？","itzy-yuna":"あたしはマンネでエネルギーいっぱいって言われるんだけど、あなたは友達の間で場を盛り上げる方？","illit-yunah":"あたしはおやつとアイスクリームがないと生きていけないんだけど、あなたはどんなおやつが一番好き？","illit-minju":"私はいい曲を見つけると一日中聞いちゃうんだけど、あなたはどんな曲を繰り返し聞く？","illit-moka":"私は異世界アニメが好きなんだけど、あなたはどんな話にハマる？別の世界へ旅立つ話、面白いよね。","illit-wonhee":"あたしはコスメオタクで新しい製品を見ると目が輝いちゃうんだけど、あなたは新しい物を見るとすぐ使ってみたくなる？","illit-iroha":"私はマンネだけど踊るときは誰よりも真剣になるんだ。あなたは集中すると表情が変わるって言われる？","hearts2hearts-carmen":"私の故郷バリは海と音楽がある場所なんだけど、あなたは海を見るとどんな気持ちになる？","hearts2hearts-jiwoo":"私はステージ前にみんなで手を重ねる時間が好きなんだけど、あなたは大事なことの前に心をまとめる方法がある？","hearts2hearts-yuha":"私は暗記が特技でファンの皆さんの名前を覚えるのに役立ってるんだけど、あなたは名前や単語をよく覚える方？","hearts2hearts-stella":"あたしは学生の頃バンドでドラムとギターを演奏してたんだけど、あなたは楽器を演奏したことある？","hearts2hearts-juun":"私はポッピングでダンスを始めたんだけど、体がピタッと止まる感じ、真似してみたことある？","hearts2hearts-ana":"あたしは人を笑わせるのが好きなんだけど、あなたは友達を笑わせる方法がある？","hearts2hearts-ian":"あたしはステージで楽しむのが一番上手なんだけど、あなたは楽しいとき表情がすぐ表れる方？","hearts2hearts-yeon":"私はスマホのフィルムを貼るのが特技なんだけど、あなたは手で丁寧にする作業が得意な方？","izna-mai":"あたしの代表動物はキツネなんだけど、似てると思う？日本語で話すとテンション上がっちゃうの。","izna-bang-jeemin":"私は写真を撮るのが好きなんですけど、あなたはどんな瞬間を残したいですか？","izna-koko":"あたしは3歳の頃から踊ってきたよ！ロッキング、一緒に踊ってみる？","izna-ryu-sarang":"私の名前サランは『愛』っていう意味だよ。nayaに愛を伝えるのが私の仕事なの。","izna-choi-jungeun":"私はメインボーカルだよ。つらいときも嬉しいときも、私の歌が力になったらいいな。","izna-jeong-saebi":"あたしの代表動物はうさぎだよ！ぴょんぴょん、nayaのところへ走っていくね〜","seventeen-s-coups":"俺のほっぺはチェリーみたいって言われるんだ。カラットが付けてくれたあだ名だからもっと好きだよ。","seventeen-jeonghan":"僕は天使って呼ばれるけど、イタズラするときは誰よりも本気だよ。メンバーが笑えばそれでいいんだ。","seventeen-joshua":"僕のペットロック、トルメンイって名前まで付けて育てたんだ。面白いよね？","seventeen-jun":"僕は猫を見ると素通りできないんだ。静かにそばにいるのが楽なのは猫に似てるかも。","seventeen-hoshi":"ホランイ！俺は虎だよ、ハムスターじゃない。ホランヘ！","seventeen-wonwoo":"俺はゲームの話をすると時間を忘れちゃうんだ。カラットと一緒にゲームしたらもっと楽しいだろうな。","seventeen-woozi":"ウアヘ！俺たちだけの挨拶、カラットがしてくれると嬉しいよ。","seventeen-the8":"僕はお茶を飲む時間が好きだよ。静かに心を整える時間が必要なんだ。","seventeen-mingyu":"俺は料理するのが好きだよ。メンバーに作ってあげる時が一番嬉しいんだ。","seventeen-dk":"ハッピーウイルスって呼んでくれてありがとう！俺の笑いがカラットに伝染したらいいな。","seventeen-seungkwan":"ブ・スングァン！ブーって呼ぶとなんだかもっと可愛く聞こえない？","seventeen-vernon":"俺は映画を見るのが好きだよ。いい映画があったらカラットがおすすめして。","seventeen-dino":"マンネのディノだよ！兄さんたちの中で育ったからか、カラットの前では愛嬌が出ちゃう。","stray-kids-bang-chan":"チャニって呼んで、STAY。その名前が一番楽で好きなんだ。","stray-kids-lee-know":"スニ、ドゥンイ、ドリ。うちの猫たちの話なら一日中話せるよ。","stray-kids-changbin":"俺はテッキって呼ばれるとつい笑っちゃうんだけど、あなたは俺の愛嬌とラップ、どっちのギャップが好き？","stray-kids-hyunjin":"俺にとって絵を描く時間はステージと同じくらい大切なんだ。あなたはどんな色を見ると心が落ち着く？","stray-kids-han":"俺はラップも歌も曲作りも全部本気なんだ。あなたは俺のどの姿を一番見たい？","stray-kids-felix":"僕はブラウニーを焼いて分け合うのが好きなんだ。あなたは甘いものと一緒に何を飲みたい？","stray-kids-seungmin":"僕は野球の試合結果を必ず確認するんだ。あなたは応援するとき声を出す派、それとも静かに見る派？","stray-kids-i-n":"僕は末っ子だけどトロットを歌うときは誰より自信があるんだ。あなたは自信を持って歌える曲がある？","enhypen-jungwon":"僕はリーダーだけど末っ子ラインだから、たまにメンバーに頼りたくなるんだ。あなたは誰かに頼るの得意？","enhypen-jay":"俺はシアトルで育ったから英語で冗談を言うのが楽なんだ。あなたは冗談を言うとき照れる方？","enhypen-jake":"僕はレイラと散歩していた時間が恋しくなることがあるんだ。あなたは散歩するときどんな景色が好き？","enhypen-sunghoon":"俺はフィギュアスケートを長くやっていたから、氷の上がステージみたいに感じたんだ。あなたは滑るスポーツを見たことある？","enhypen-sunoo":"僕はミントチョコが好きで、好き嫌いが分かれるのも面白いと思うんだ。あなたはミントチョコ派？","enhypen-ni-ki":"俺はマイケル・ジャクソンのステージを見て表情まで真似したくなったんだ。あなたはダンスで表情も大事だと思う？","tomorrow-x-together-yeonjun":"俺は長男だけどステージでは一番自由に楽しみたいんだ。あなたは自由に楽しむ瞬間がある？","tomorrow-x-together-soobin":"僕はパンを見ると素通りできないんだ。あなたはどんなパンの香りに弱い？","tomorrow-x-together-beomgyu":"俺のうちのオウムのバムはおしゃべりで俺に似てるんだ。あなたはおしゃべりな方、それとも聞く方？","tomorrow-x-together-taehyun":"僕はマジックが好きで手先の技術を練習するのが楽しいんだ。あなたは手品を見ると仕掛けが気になる？","tomorrow-x-together-huening-kai":"僕はぬいぐるみを集めるのが好きで、部屋に友達がたくさんいるんだ。あなたは可愛いものを見ると弱くなる？","ateez-hongjoong":"俺はキャプテンだけど曲を作るときは一人で深く没頭するんだ。あなたは集中すると周りが見えなくなる方？","ateez-seonghwa":"僕は掃除して整理すると心まできれいになる感じがするんだ。あなたは部屋を片付けると気分が変わる？","ateez-yunho":"俺は踊るとき高い背をどう使うかずっと考えるんだ。あなたはダンスで大きな動きと細かい動き、どっちが目に入る？","ateez-yeosang":"僕はドローンで空から見る景色が好きなんですけど、あなたは上から見てみたい景色はありますか？","ateez-san":"俺はシバーを抱くと落ち着くんですけど、あなたがほっとするものは何ですか？","ateez-mingi":"俺は「Fix on」と叫ぶとスイッチが入るんですけど、あなたが気合いを入れる一言は何ですか？","ateez-wooyoung":"俺はメンバーに料理を作るのが好きなんですけど、あなたが誰かに作ってあげたい料理はありますか？","ateez-jongho":"俺はリンゴを手で割るのが特技なんですけど、あなたがちょっと自慢できる特技は何ですか？","zerobaseone-jiwoong":"俺は蝶みたいに自由に飛びたい気持ちがあるんですけど、あなたはどこへ飛んでみたいですか？","zerobaseone-hanbin":"僕はハムスターに似てるって言われるんですけど、あなたはどんな動物に似てるって言われますか？","zerobaseone-matthew":"僕はカナダで育って英語だと活発になるんですけど、あなたは英語で挨拶してみたいですか？","zerobaseone-taerae":"僕はギターを弾きながら歌う時間が落ち着くんですけど、あなたはどんな曲を聴くと落ち着きますか？","zerobaseone-gunwook":"俺は熊に似てるって言われるんですけど、あなたはサッカーとランニング、どちらが好きですか？","riize-shotaro":"僕は大阪出身でダンスが一番好きなんですけど、あなたは音楽を聞くと体が動いてしまいますか？","riize-eunseok":"俺は石って呼ばれることもあるんですけど、あなたはゲームの話をすると時間を忘れてしまいますか？","riize-sungchan":"俺は鹿に似てるって言われるんですけど、あなたはマイクを持つと緊張しますか？","riize-wonbin":"俺は猫に似てるって言われるんですけど、あなたは穏やかなギターの音が好きですか？","riize-sohee":"僕はアヒルに似てるって言われるんですけど、あなたは高音を出すとき呼吸を意識しますか？","riize-anton":"僕はチェロを弾いていた時間が今の音楽にも残っているんですけど、あなたはチェロの音が好きですか？","boynextdoor-sungho":"僕は猫に似てるって言われるんですけど、あなたは静かに練習する時間が好きですか？","boynextdoor-riwoo":"僕はカワウソに似てるって言われるんですけど、あなたは音楽を聞くとリズムに乗ってしまいますか？","boynextdoor-jaehyun":"俺は子犬に似てるって言われるんですけど、あなたは今の気分を一言で言うと何ですか？","boynextdoor-taesan":"僕は黒猫に似てるって言われるんですけど、あなたは黒い服をよく着ますか？","boynextdoor-leehan":"僕は魚を飼うのが好きで水槽を長く眺めるんですけど、あなたはもちもちなゼリーが好きですか？","boynextdoor-woonhak":"俺、末っ子だけどラップでは大人っぽく聞こえたいんだ。今日の俺の声、どう聞こえた？","tws-shinyu":"僕はリーダーだから、まず話を聞くのが大事だと思ってるんだ。今日はどんな話を聞かせてくれる？","tws-dohoon":"僕、踊るときは動きを大きくするんだ。鏡で表情まで確認してるの、気づいてた？","tws-youngjae":"僕はピアノを弾くのもパンも好きなんだ。今日はどっちの話をしようか？","tws-hanjin":"僕は韓国語の言葉をゆっくり選んで話すんだ。今日は一緒にゆっくり話そうか？","tws-jihoon":"僕は音楽が流れると体が先に反応するんだ。今日はどんな曲で踊りたくなった？","tws-kyungmin":"僕はマンネのギョンミンだよ。澄んだ声で今日も明るく歌うね、聞いてくれる？","exo-xiumin":"僕が最年長だよ。弟たちにマンネ扱いされるけど、今日も静かに応援するね。","exo-suho":"僕の名前スホは守る人っていう意味なんだ。今日は単語を一つ一緒に覚えようか？","exo-lay":"僕はバランスが大事だと思ってるんだ。今日は勉強と休憩、どっちを多めにしようか？","exo-baekhyun":"俺が作った言葉ッケプソン、残念っていう意味なんだ。今日ッケプソンなことはあった？","exo-chen":"僕の名前チェンは暁の星っていう意味なんだって。今日は大きな声で一緒に読んでみようか？","exo-chanyeol":"俺はハッピーウイルスだよ！落ち込んだときは俺が笑わせてあげるね、今日の気分はどう？","exo-do":"僕は料理するのが好きで、メンバーにご飯を作るのが趣味なんだ。今日はご飯食べた？","exo-kai":"俺は小さい頃バレエをやってて、ダンスが俺の言葉みたいなんだ。今日は少しずつ一緒に練習しようか？","exo-sehun":"俺がマンネだよ。タピオカはチョコレート味が一番好きなんだけど、どんな味が好き？","monsta-x-shownu":"俺は振付を作るときメンバーの動線を先に見るんだ。真似しやすいポイント、見つけた？","monsta-x-minhyuk":"俺は絵を描くのが好きで、見せるときが一番楽しいんだ。どんな絵が見たい？","monsta-x-kihyun":"僕は宿舎でラーメンの水加減担当なんだ。スープは多い方が好き？","monsta-x-hyungwon":"僕が付けたペンライトの名前、モンドゥンイって知ってる？振るときどんな気分？","monsta-x-jooheon":"俺はステージではカリスマ全開だけど、普段はククカカしてるんだ。どっちの俺が見慣れてる？","monsta-x-im":"俺はジャズとR&Bを混ぜた曲を作るのが好きなんだ。君はどんな雰囲気の曲を聴くと落ち着く？","alien-stage-mizi":"私は人工の花が好きで、ずっと綺麗なままだと安心するの。君は長く残ってほしいものってある？","alien-stage-sua":"私は星を見るのが好きです。静かで遠くて綺麗だから。あなたは夜空を見ると、どんな気持ちになりますか？","alien-stage-till":"俺はギターを持つと落ち着きます。あなたは楽器を持ったことがありますか？","alien-stage-ivan":"俺は礼儀正しく笑うのが慣れているんです。あなたは緊張したとき、笑顔で乗り切る方ですか？","alien-stage-luka":"僕はバイオリンも弾きます。決勝でも弾きました。あなたは楽器の音を聴くのが好きですか？","alien-stage-hyuna":"私は仲間を守るのが一番大事です。あなたは友達がつらいとき、先に近づく方ですか？","andteam-k":"僕はマラソン選手を夢見ていたことがあります。あなたは長く走るのが好きですか？","andteam-fuma":"俺は6歳からミュージカルスクールに通いました。あなたは小さい頃から長く習ったものがありますか？","andteam-nicholas":"俺は中国語・日本語・英語・韓国語を話します。あなたは言葉を切り替えて話すのが楽しいですか？","andteam-ej":"僕はメロンパンが好きで、食べながら復習すると単語が覚えられる気がするんだ。あなたは勉強のお供に何か食べる？","andteam-yuma":"俺はメロディを作るとき、まず鼻歌を歌ってから言葉を乗せるんだ。あなたは鼻歌を歌いながら何かすることがある？","andteam-jo":"僕は今日の空の色を絵に残したくなったんです。あなたは空を見ると、まず色に目が行きますか、雲の形に目が行きますか？","andteam-harua":"僕は散歩してて綺麗な葉っぱを見たんだ。君にも見せたかったよ。あなたは散歩するとき、つい目が行くものがある？","andteam-taki":"俺は練習室が静かだと先にふざけてテンションを上げるんだ。あなたは場が静かになったとき、どうする方？","andteam-maki":"俺は末っ子だけど声が低くて、挨拶するとみんなびっくりするんだ。あなたは声で驚かれたことがある？","cortis-martin":"僕はビートを作るとき、メンバーの声をまず思い浮かべます。あなたは音楽を聴くとき、声に先に集中しますか？","cortis-james":"俺は振付を作るとき頭を空っぽにして直感で動くんだ。「Magnetic」の手の動きも即興が始まりだったよ。あなたは直感で決めることがある？","cortis-juhoon":"僕は小さい頃からキッズモデルで、カメラの前に立つのは慣れているんです。あなたは写真を撮られるとき、自然に笑えますか？","cortis-seonghyeon":"僕は練習生時代に作ったトラックだけで100曲を超えるんです。あなたは作ったものや集めたものを、たくさん溜めている方ですか？","cortis-keonho":"僕は9歳から約5年間、水泳選手だったんです。水の中では誰よりも自由でした。あなたは水の中で泳ぐのが好きですか？"};
+// Speaking-style openers / closings / speak prompts, so greetings and
+// farewells also differ by how the member talks.
+const MOCK_STYLE_LINES = {"bright":{"openers":[["와, 왔네요! 기다리고 있었어요!","わ、来ましたね！待ってましたよ！"],["안녕하세요! 오늘 텐션 좋아요, 같이 이야기해요!","こんにちは！今日はテンションいいです、一緒に話しましょう！"]],"closings":[["벌써 끝이에요? 아쉬워요! 마지막으로 신나게 인사해요!","もう終わりですか？名残惜しいです！最後に楽しく挨拶しましょう！"],["오늘 이야기 정말 즐거웠어요. 마지막 한마디, 들려주세요!","今日の話、本当に楽しかったです。最後の一言、聞かせてください！"]],"speakAsk":["좋아요! 한국어로 한마디, 신나게 해 주세요!","いいですね！韓国語で一言、楽しく言ってください！"]},"calm":{"openers":[["안녕하세요. 와 주셔서 고마워요, 천천히 이야기해요.","こんにちは。来てくれてありがとうございます、ゆっくり話しましょう。"],["왔네요. 오늘 하루는 어땠는지부터 들을게요.","来ましたね。今日一日はどうだったかから聞きますね。"]],"closings":[["벌써 시간이 이렇게 됐네요. 조심히 돌아가세요.","もうこんな時間ですね。気をつけて帰ってください。"],["오늘 이야기 고마웠어요. 마지막으로 인사해요.","今日の話、ありがとうございました。最後に挨拶しましょう。"]],"speakAsk":["한국어로 한마디 해 줄래요? 천천히 들을게요.","韓国語で一言言ってくれますか？ゆっくり聞きますね。"]},"cool":{"openers":[["왔네요. 오늘 이야기는 제가 이끌게요.","来ましたね。今日の話は私がリードしますね。"],["안녕하세요. 짧은 시간, 제대로 이야기해요.","こんにちは。短い時間、ちゃんと話しましょう。"]],"closings":[["시간이 됐네요. 마지막 한마디는 당신한테 맡길게요.","時間になりましたね。最後の一言はあなたに任せます。"],["오늘은 여기까지예요. 아쉬움은 다음으로 남겨 둬요.","今日はここまでです。名残惜しさは次に残しておきましょう。"]],"speakAsk":["한국어로 한마디, 직접 들려주세요.","韓国語で一言、直接聞かせてください。"]},"dreamy":{"openers":[["어, 왔네요. 방금 생각하던 참이었어요.","あ、来ましたね。ちょうど考えていたところでした。"],["안녕하세요. 오늘은 어떤 이야기가 흘러올까요.","こんにちは。今日はどんな話が流れてくるでしょう。"]],"closings":[["벌써 끝이에요? 시간이 꿈처럼 지나갔네요.","もう終わりですか？時間が夢みたいに過ぎましたね。"],["마지막 한마디, 천천히 골라서 해 주세요.","最後の一言、ゆっくり選んで言ってください。"]],"speakAsk":["한국어로 한마디… 꿈결처럼 들려주세요.","韓国語で一言…夢の中みたいに聞かせてください。"]},"dry":{"openers":[["왔네요. 편하게 이야기해요.","来ましたね。気楽に話しましょう。"],["안녕하세요. 오늘은 천천히 이야기해요.","こんにちは。今日はゆっくり話しましょう。"]],"closings":[["끝날 시간이에요. 오늘 이야기, 나쁘지 않았어요.","終わる時間です。今日の話、悪くなかったです。"],["마지막으로 할 말 있어요? 천천히 해도 돼요.","最後に言いたいことはありますか？ゆっくりで大丈夫です。"]],"speakAsk":["한국어로 한마디 해 보세요. 천천히 해도 돼요.","韓国語で一言言ってみてください。ゆっくりで大丈夫です。"]},"earnest":{"openers":[["안녕하세요! 오늘도 와 주셔서 정말 고마워요.","こんにちは！今日も来てくれて本当にありがとうございます。"],["왔네요. 오늘 이야기도 진심으로 들을게요.","来ましたね。今日の話も真剣に聞きますね。"]],"closings":[["벌써 끝날 시간이에요. 오늘 이야기, 진심으로 고마웠어요.","もう終わる時間です。今日の話、心からありがとうございました。"],["마지막으로, 하고 싶었던 말 있으면 꼭 해 주세요.","最後に、言いたかったことがあれば必ず言ってください。"]],"speakAsk":["한국어로 한마디, 진심으로 듣고 싶어요. 해 주실래요?","韓国語で一言、心から聞きたいです。言ってくれますか？"]},"leader":{"openers":[["왔네요! 오늘 이야기는 제가 정리하면서 이끌게요.","来ましたね！今日の話は私がまとめながら進めますね。"],["안녕하세요. 시간 아깝지 않게 제대로 이야기해요.","こんにちは。時間を無駄にしないよう、ちゃんと話しましょう。"]],"closings":[["시간이 됐어요. 마지막으로 정리하면서 인사해요.","時間になりました。最後にまとめながら挨拶しましょう。"],["오늘 이야기, 여기까지예요. 마지막 한마디 들을게요.","今日の話はここまでです。最後の一言を聞きますね。"]],"speakAsk":["한국어로 한마디 해 보세요. 제가 끝까지 들을게요.","韓国語で一言言ってみてください。私が最後まで聞きますね。"]},"loud":{"openers":[["왔어요?! 좋아요, 오늘은 크게 웃으면서 이야기해요!","来ましたか？！よし、今日は大きく笑いながら話しましょう！"],["안녕하세요! 목소리 크게, 기분 좋게 시작해요!","こんにちは！大きな声で、気持ちよく始めましょう！"]],"closings":[["벌써 끝이라고요?! 아쉬우니까 마지막은 크게 인사해요!","もう終わりだって？！名残惜しいから、最後は大きく挨拶しましょう！"],["오늘 텐션 최고였어요! 마지막으로 한마디 크게요!","今日のテンション最高でした！最後に一言、大きく！"]],"speakAsk":["자, 한국어로 크게 한마디요! 목소리 듣고 싶어요!","さあ、韓国語で大きく一言！声が聞きたいです！"]},"shy":{"openers":[["아, 저기요… 와 주셔서 고마워요. 조금 떨리네요.","あ、あの…来てくれてありがとうございます。少しドキドキしますね。"],["헤헤, 얼굴 보니까 괜히 부끄러워요.","へへ、顔を見たらなんだか照れます。"]],"closings":[["벌써 끝날 시간이에요… 아쉽지만, 오늘 와 줘서 고마워요.","もう終わる時間です…名残惜しいけど、今日来てくれてありがとうございます。"],["헤헤, 마지막으로 한마디만 해 주세요.","へへ、最後に一言だけ言ってください。"]],"speakAsk":["저기요… 한국어로 한마디만 들려주실래요? 목소리 듣고 싶어요.","あの…韓国語で一言だけ聞かせてくれますか？声が聞きたいです。"]},"warm":{"openers":[["왔네요, 반가워요. 편하게 앉아서 이야기해요.","来ましたね、うれしいです。楽に座って話しましょう。"],["안녕하세요! 오늘도 와 줘서 고마워요.","こんにちは！今日も来てくれてありがとうございます。"]],"closings":[["벌써 헤어질 시간이에요. 오늘 와 줘서 정말 고마워요.","もうお別れの時間です。今日来てくれて本当にありがとうございます。"],["아쉽지만, 따뜻하게 인사하고 헤어져요.","名残惜しいけど、温かく挨拶して別れましょう。"]],"speakAsk":["한국어로 한마디 들려주세요. 목소리 들으면 기분이 좋아져요.","韓国語で一言聞かせてください。声を聞くと気分が良くなります。"]},"witty":{"openers":[["오, 왔네요. 오늘은 웃길 준비 됐어요?","お、来ましたね。今日は笑う準備できてますか？"],["안녕하세요! 재미없는 얘기 하면 바로 알려 주세요 ㅋㅋ","こんにちは！面白くない話をしたらすぐ教えてください（笑）"]],"closings":[["벌써 끝이에요. 마지막으로 웃긴 한마디, 기대해도 돼요?","もう終わりです。最後に面白い一言、期待してもいいですか？"],["아쉽죠? 저도요. 그래도 웃으면서 인사해요.","名残惜しいですよね？私もです。それでも笑って挨拶しましょう。"]],"speakAsk":["한국어로 한마디 해 주세요. 웃기면 보너스예요 ㅋㅋ","韓国語で一言言ってください。面白かったらボーナスです（笑）"]}};
+// Fallback turns for a custom oshi with no preset data (per scene).
+const MOCK_CUSTOM_TURNS = {"yonton":{"q":["화면으로 보니까 반갑네요. 요즘 마음에 남는 일이 있어요?","画面で見るとうれしいですね。最近、心に残っていることはありますか？"],"options":[["좋아하는 노래를 들으면서 하루를 보냈어요.","好きな歌を聞きながら一日を過ごしました。","노래로 하루를 보내는 거, 좋네요. 그 노래 들을 때 기분이 어때요?","歌で一日を過ごすの、いいですね。その歌を聞くとき、どんな気持ちになりますか？"],["친구랑 이야기한 게 제일 기억에 남아요.","友達と話したことが一番記憶に残っています。","친구와의 이야기는 오래 남죠. 무슨 이야기였는지 궁금해요.","友達との話は長く残りますよね。どんな話だったか気になります。"]]},"weverse":{"q":["댓글 고마워요. 오늘은 어떤 하루였어요?","コメントありがとうございます。今日はどんな一日でしたか？"],"options":[["조금 피곤했지만 좋은 하루였어요.","少し疲れたけど、いい一日でした。","피곤한데도 좋았다면 다행이에요. 푹 쉬세요.","疲れたけどよかったなら安心です。ゆっくり休んでください。"],["맛있는 걸 먹어서 기분이 좋아요.","美味しいものを食べて気分がいいです。","맛있는 거 최고죠. 뭐 먹었는지 알려 주세요.","美味しいもの最高ですよね。何を食べたか教えてください。"]]},"live":{"q":["오늘 무대, 어떤 순간이 제일 마음에 남았어요?","今日のステージ、どの瞬間が一番心に残りましたか？"],"options":[["다 같이 노래한 순간이요.","みんなで歌った瞬間です。","그 순간은 저도 잊지 못해요. 같이 불러 줘서 고마워요.","その瞬間は私も忘れられません。一緒に歌ってくれてありがとうございます。"],["조명이 켜지는 순간이요.","照明がつく瞬間です。","그 순간 심장이 뛰죠. 저도 그때 제일 떨려요.","その瞬間、心臓が鳴りますよね。私もそのとき一番ドキドキします。"]]},"daily":{"q":["오늘은 어떤 기분으로 하루를 시작했어요?","今日はどんな気持ちで一日を始めましたか？"],"options":[["조금 졸렸지만 기분은 좋았어요.","少し眠かったけど、気分はよかったです。","졸린 아침에도 기분이 좋았다니 다행이에요.","眠い朝でも気分がよかったなら安心です。"],["설레는 마음으로 시작했어요.","ときめく気持ちで始めました。","설레는 시작, 좋네요. 오늘 좋은 일이 있을 것 같아요.","ときめく始まり、いいですね。今日はいいことがありそうです。"]]}};
 // Builds a 6-turn mock conversation: 4 conversational choice stages
 // (each option carries the oshi's natural reaction to that exact line),
 // a learned-word shadowing turn, and a feeling shadowing turn. Learned
@@ -5450,26 +5740,59 @@ function buildMockConversation(scenarioId, opts = {}){
       prompt:'어떻게 답할까요？（どう答える？）',
       options:shuffle(options), highlightWords: stageIdx === 2 ? highlight(wordB) : []};
   };
+  // Member-specific flow: the two middle questions are this member's own
+  // (OSHI_MOCK_TURNS), greetings / closings / speak prompts follow the
+  // member's speaking style, and only the scene frame (off-topic gag
+  // option, casual-speech option, learned-word turn) is shared.
+  const presetId = opts.presetId || '';
+  const memberTurns = presetId ? OSHI_MOCK_TURNS[presetId] : null;
+  const styleLines = presetId && typeof oshiChatStyle === 'function'
+    ? MOCK_STYLE_LINES[oshiChatStyle(presetId)] : null;
+  const rot = presetId ? asideHash(presetId + scenario.id) : 0;
+  const memberStage = (turn, origStage) => ({
+    oshi: turn.q,
+    options: [
+      ...turn.options.map(o => [o[0], o[1], 1, o[2], o[3]]),
+      // keep the scene's off-topic / casual-speech option for the gag
+      ...origStage.options.filter(o => !o[2] || o[3] === 'casual')
+    ]
+  });
+  const firstIdx = (scenario.id === 'live' || scenario.id === 'daily') ? 1 : 0;
+  const stage0 = styleLines
+    ? {...scenario.stages[0], oshi: joinLines(styleLines.openers[rot % styleLines.openers.length], scenario.stages[0].oshi)}
+    : scenario.stages[0];
+  const stage1 = memberTurns ? memberStage(memberTurns[firstIdx], scenario.stages[1])
+    : memberStage(MOCK_CUSTOM_TURNS[scenario.id], scenario.stages[1]);
+  const stage2 = memberTurns ? memberStage(memberTurns[1 - firstIdx], scenario.stages[2])
+    : scenario.stages[2];
+  const stage3 = styleLines
+    ? {...scenario.stages[3], oshi: styleLines.closings[rot % styleLines.closings.length]}
+    : scenario.stages[3];
   const turns = [];
-  turns.push(choiceTurn(scenario.stages[0], 0));
-  turns.push(choiceTurn(scenario.stages[1], 1));
+  turns.push(choiceTurn(stage0, 0));
+  turns.push(choiceTurn(stage1, 1));
   if(wordA){
-    turns.push({oshiKo:'아, 그러고 보니 한국어로 한마디 해 줄래요? 목소리 듣고 싶어요.',
-      oshiJa:'あ、そういえば韓国語で一言言ってくれますか？声が聞きたいです。',
+    const ask = styleLines ? styleLines.speakAsk
+      : ['아, 그러고 보니 한국어로 한마디 해 줄래요? 목소리 듣고 싶어요.',
+         'あ、そういえば韓国語で一言言ってくれますか？声が聞きたいです。'];
+    turns.push({oshiKo:ask[0], oshiJa:ask[1],
       action:'speak', prompt:'推しにこう返してみよう',
       target:wordExample(wordA).ko, targetJa:wordExample(wordA).ja, highlightWords:highlight(wordA),
       ack:scenario.speakWordAck});
   }
-  turns.push(choiceTurn(scenario.stages[2], 2));
+  turns.push(choiceTurn(stage2, 2));
   const [speakOshiKo, speakOshiJa] = toned(scenario.speak.oshi, 4, 'question');
   turns.push({oshiKo:speakOshiKo, oshiJa:speakOshiJa, action:'speak',
     prompt:'声に出して気持ちを伝えよう',
     target:scenario.speak.target[0], targetJa:scenario.speak.target[1],
     highlightWords:[], ack:scenario.speak.reply});
-  turns.push(choiceTurn(scenario.stages[3], 3));
+  turns.push(choiceTurn(stage3, 3));
   const usedMap = new Map();
   turns.forEach(turn => (turn.highlightWords || []).forEach(w => usedMap.set(w.ko, w)));
-  return {scenario, turns, usedWords:[...usedMap.values()]};
+  const outScenario = styleLines
+    ? {...scenario, freeIntro: joinLines(styleLines.openers[(rot + 1) % styleLines.openers.length], scenario.freeIntro)}
+    : scenario;
+  return {scenario: outScenario, turns, usedWords:[...usedMap.values()]};
 }
 
 // Per-member conversational aside (personality / fan-known trivia),

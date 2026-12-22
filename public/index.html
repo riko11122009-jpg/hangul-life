@@ -18,7 +18,7 @@
 // query does not reliably bust that, which once shipped a new index
 // (with a 推しニュース tab) together with a stale app.js that had no
 // news view, so tapping the tab fell back to home.
-window.__HL_VERSION = "20261222-39";
+window.__HL_VERSION = "20261222-42";
 window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   ? "" : "https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public";
 </script>
@@ -58,6 +58,9 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
       <option value="zh">中文</option>
     </select>
   </label>
+  <button type="button" class="settings-gear" id="settingsGearBtn" aria-label="設定" title="設定" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+  </button>
   <div class="top-stats" aria-label="学習状況">
     <span><b id="xpTop">0</b> XP</span>
     <span><b id="streakTop">0</b> 日連続</span>
