@@ -5302,13 +5302,14 @@ function resolveOshiVisual(oshi){
     color: preset ? preset.color : '#ff7eb6'
   };
 }
-// ---- Study-with-music player (test play only: ?preview=music) ----
+// ---- Study-with-music player (shown to everyone) ----
 // A small official-MV player fixed at the top-right of the screen so a
 // song can keep playing (full length, official YouTube embed) while
 // studying. It lives outside #app, so switching tabs or flipping
-// Korean/Japanese mode never removes it. Normal access never sees
-// it: the launcher is only mounted behind the special link, and the
-// song catalog (oshi-music-data.js) loads only when it is opened,
+// Korean/Japanese mode never removes it. The launcher is shown on
+// normal access for everyone (the old ?preview=music link simply
+// opens the same page), while the song catalog
+// (oshi-music-data.js) still loads only when it is opened,
 // keeping the home screen light. Playback starts only when the user
 // taps play; ads may appear depending on the video / viewer (the
 // site cannot remove them). Once playback starts the card folds
@@ -5318,27 +5319,23 @@ function resolveOshiVisual(oshi){
 // shrunk away to fake audio-only playback: YouTube requires the
 // player to stay visible, so folding only removes our own chrome
 // (selects, notes) around it.
-const HL_PREVIEW_MUSIC = (() => {
-  try{ return new URLSearchParams(window.location.search).get('preview') === 'music'; }
-  catch{ return false; }
-})();
 const MUSIC_UI = {
-  ja: {open:'推しの曲', title:'推しの曲を流しながら勉強', badge:'テストプレイ',
+  ja: {open:'推しの曲', title:'推しの曲を流しながら勉強', badge:'公式MV',
     lead:'公式MVをフルで流せます。曲を選んで再生ボタンを押してください。',
     group:'グループ', song:'曲', ad:'※公式プレーヤーのため、広告が入ることがあります。',
     close:'閉じる', minimize:'小さくする', expand:'大きくする', play:'▶ 再生', pause:'❚❚ 一時停止',
     loading:'曲リストを読み込み中…', loadFail:'曲リストを読み込めませんでした。', retry:'もう一度読み込む'},
-  en: {open:'Bias songs', title:'Study with your bias’s songs', badge:'Test play',
+  en: {open:'Bias songs', title:'Study with your bias’s songs', badge:'Official MV',
     lead:'Play full official MVs. Pick a song, then tap play.',
     group:'Group', song:'Song', ad:'* Official player: ads may appear.',
     close:'Close', minimize:'Minimize', expand:'Expand', play:'▶ Play', pause:'❚❚ Pause',
     loading:'Loading the song list…', loadFail:'Could not load the song list.', retry:'Load again'},
-  zh: {open:'推的歌曲', title:'边听推的歌曲边学习', badge:'测试体验',
+  zh: {open:'推的歌曲', title:'边听推的歌曲边学习', badge:'官方MV',
     lead:'可以完整播放官方MV。选好歌曲后点击播放。',
     group:'组合', song:'歌曲', ad:'※使用官方播放器，可能会出现广告。',
     close:'关闭', minimize:'缩小', expand:'放大', play:'▶ 播放', pause:'❚❚ 暂停',
     loading:'正在加载歌曲列表…', loadFail:'歌曲列表加载失败。', retry:'重新加载'},
-  ko: {open:'최애의 곡', title:'최애의 곡을 틀어 놓고 공부', badge:'테스트 플레이',
+  ko: {open:'최애의 곡', title:'최애의 곡을 틀어 놓고 공부', badge:'공식 MV',
     lead:'공식 MV를 풀 버전으로 틀 수 있어요. 곡을 고른 뒤 재생을 눌러 주세요.',
     group:'그룹', song:'곡', ad:'※공식 플레이어라 광고가 나올 수 있어요.',
     close:'닫기', minimize:'작게', expand:'크게', play:'▶ 재생', pause:'❚❚ 일시정지',
@@ -5382,13 +5379,16 @@ function musicDefaultGroupId(){
 }
 function musicSaveSelection(){
   try{
-    localStorage.setItem('hangul-life-music-preview',
+    localStorage.setItem('hangul-life-music',
       JSON.stringify({groupId:musicState.groupId, songIdx:musicState.songIdx}));
   }catch{}
 }
 function musicRestoreSelection(){
   try{
-    const saved = JSON.parse(localStorage.getItem('hangul-life-music-preview') || 'null');
+    // Fall back to the test-play key so an earlier selection survives.
+    const saved = JSON.parse(
+      localStorage.getItem('hangul-life-music') ||
+      localStorage.getItem('hangul-life-music-preview') || 'null');
     if(saved && OSHI_GROUPS.some(g => g.id === saved.groupId)){
       musicState.groupId = saved.groupId;
       musicState.songIdx = Math.max(0, Number(saved.songIdx) || 0);
@@ -5481,7 +5481,6 @@ function musicFillSelects(){
     `<option value="${i}"${i === musicState.songIdx ? ' selected' : ''}>${esc(s[0])}</option>`).join('');
 }
 function musicRefreshLabels(){
-  if(!HL_PREVIEW_MUSIC) return;
   const ui = musicUi();
   const set = (sel, text) => { const el = $(sel); if(el) el.textContent = text; };
   set('#musicLauncherLabel', ui.open);
@@ -5569,9 +5568,9 @@ function musicClose(){
   musicState.started = false;
   musicApplyLayout();
 }
-function initMusicPreview(){
-  if(!HL_PREVIEW_MUSIC || $('#musicDock')) return;
-  document.body.classList.add('hl-music-preview');
+function initMusicPlayer(){
+  if($('#musicDock')) return;
+  document.body.classList.add('hl-music');
   musicRestoreSelection();
   const dock = document.createElement('div');
   dock.id = 'musicDock';
@@ -5629,7 +5628,7 @@ function initMusicPreview(){
     }catch{}
   });
   window.addEventListener('message', e => {
-    if(!HL_PREVIEW_MUSIC || !String(e.origin || '').includes('youtube')) return;
+    if(!String(e.origin || '').includes('youtube')) return;
     try{
       const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
       const state = data?.info?.playerState;
@@ -9788,7 +9787,7 @@ function viewBoardSetup(isEdit){
 renderTop();
 try{
   nav(HL_JAPANESE_PREVIEW_LINK ? 'japanese' : 'home');
-  initMusicPreview(); // no-op unless ?preview=music (test play)
+  initMusicPlayer(); // shown to everyone; catalog loads on open
   initAuth();
   setTimeout(() => {
     try{

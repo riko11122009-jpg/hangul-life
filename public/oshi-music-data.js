@@ -1,5 +1,5 @@
-// Official-MV catalog for the study-with-music player (test play,
-// ?preview=music only). Split out of app.js so the home screen does
+// Official-MV catalog for the study-with-music player (shown to
+// everyone). Split out of app.js so the home screen does
 // not download it: app.js loads this file (same origin, versioned
 // URL) only when the music player is first opened. The identifier is
 // declared as a `var` placeholder in app.js; this file assigns it.
