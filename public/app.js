@@ -5851,7 +5851,7 @@ function companionSheetInfo(){
   if(visual.preset){
     const group = OSHI_GROUPS.find(g => g.id === visual.preset.groupId);
     const row = group ? group.members.findIndex(m => m[0] === visual.preset.id) : 0;
-    return {sheet:`/oshi/sheet-${visual.preset.groupId}.png`, row:Math.max(0, row),
+    return {sheet:visual.preset.groupId === 'alien-stage' ? '/oshi/sheet-alien-stage-v2.png' : `/oshi/sheet-${visual.preset.groupId}.png`, row:Math.max(0, row),
       rows:group ? group.members.length : 1, mini:visual.mini, image:visual.image,
       color:visual.color, name:visual.preset.name};
   }
