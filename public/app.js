@@ -530,6 +530,8 @@ function viewHome(){
     </div>
   </section>
 
+  ${ttsVoiceCardHtml()}
+
   ${!state.boardPromoSeen && !state.boardSetupDone ? `<section class="board-intro" id="boardIntro">
     <img src="/oshi/mini-mascot.png" alt="" class="board-intro-mascot">
     <div class="board-intro-text"><strong>新機能：掲示板ができました</strong><span>同じ推しの人と、韓国語・日本語でおしゃべりできます。自動翻訳付きです。</span></div>
@@ -558,8 +560,6 @@ function viewHome(){
   ${rankingHomeCardHtml()}
 
   ${notifyCardHtml()}
-
-  ${ttsVoiceCardHtml()}
 
   <h2>今日の学習</h2>
   <div class="grid">
