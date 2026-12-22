@@ -3562,7 +3562,13 @@ function viewHome(){
   setTimeout(() => fetch('/api/board?limit=2&preview=1').then(r => r.json()).then(data => {
     const el = $('#boardBannerPreview');
     if(!el || currentView !== 'home') return;
-    const posts = (data.posts || []).slice(0, 2);
+    let posts = (data.posts || []).filter(post => post.name !== 'ハングルうさぎ').slice(0, 2);
+    if(!posts.length){
+      try{
+        const cached = JSON.parse(localStorage.getItem('hangul-life-board-cache-v1:') || 'null');
+        posts = (cached?.posts || []).slice(0, 2).map(post => ({name:post.name, groupName:post.groupName, text:post.text}));
+      }catch{}
+    }
     el.innerHTML = posts.length ? posts.map(post => `
       <button type="button" class="board-preview-post" data-nav="board">
         <span class="board-preview-head"><strong>${esc(post.name || '名無し')}</strong>${post.groupName ? `<span class="board-badge">${esc(post.groupName)}推し</span>` : ''}</span>
@@ -5483,6 +5489,7 @@ function musicClose(){
 }
 function initMusicPreview(){
   if(!HL_PREVIEW_MUSIC || $('#musicDock')) return;
+  document.body.classList.add('hl-music-preview');
   musicRestoreSelection();
   const dock = document.createElement('div');
   dock.id = 'musicDock';
@@ -9444,13 +9451,26 @@ function viewBoard(){
     }));
   };
 
+  const boardCacheKey = groupParam => 'hangul-life-board-cache-v1:' + groupParam;
+  const readBoardCache = groupParam => {
+    try{
+      const cached = JSON.parse(localStorage.getItem(boardCacheKey(groupParam)) || 'null');
+      return Array.isArray(cached?.posts) ? cached.posts : [];
+    }catch{ return []; }
+  };
   const load = async () => {
     const groupParam = filter === 'all' ? '' : filter === 'mine' ? myGroup.groupId : filter;
     try{
       const r = await fetch(`/api/board?group=${encodeURIComponent(groupParam)}&clientId=${encodeURIComponent(boardClientId())}`);
       const data = await r.json();
       if(!r.ok) throw new Error('読み込めませんでした');
-      posts = data.posts || [];
+      posts = (data.posts || []).filter(p => !/^seed\d+$/.test(p.id || '') && p.authorId !== 'mascot');
+      if(!posts.length){
+        // Server storage is temporarily unavailable: keep everyone's
+        // posts visible from this device's last good copy instead of
+        // showing an empty board.
+        posts = readBoardCache(groupParam);
+      }
       // Photo icons arrive de-duplicated in data.icons (by authorId)
       // instead of repeated on every post/reply; restore them here.
       try{
@@ -9466,10 +9486,26 @@ function viewBoard(){
         const mark = list => list.forEach(p => { if(likedIds.has(p.id)) p.liked = true; mark(p.replies || []); });
         mark(posts);
       }catch{}
+      if(posts.length){
+        try{
+          const slim = posts.slice(0, 100).map(p => ({...p,
+            icon: String(p.icon || '').startsWith('data:') ? '' : p.icon,
+            replies: (p.replies || []).map(r => ({...r, icon: String(r.icon || '').startsWith('data:') ? '' : r.icon}))}));
+          localStorage.setItem(boardCacheKey(groupParam), JSON.stringify({at: Date.now(), posts: slim}));
+        }catch{}
+      }
       const status = $('#boardStatus');
       if(status) status.textContent = `${posts.length}件の投稿`;
       renderList();
     }catch{
+      const cached = readBoardCache(groupParam);
+      if(cached.length){
+        posts = cached;
+        const status = $('#boardStatus');
+        if(status) status.textContent = `${posts.length}件の投稿`;
+        renderList();
+        return;
+      }
       const status = $('#boardStatus');
       if(status) status.textContent = '読み込みに失敗しました。更新を押してみてください。';
     }
