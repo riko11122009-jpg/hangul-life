@@ -1283,8 +1283,8 @@ function ttsCachePut(q, entry){
     ttsCacheBytes -= oldest.buf.length;
   }
 }
-async function ttsFetchGoogle(q){
-  const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=' + encodeURIComponent(q);
+async function ttsFetchGoogle(q, lang = 'ko'){
+  const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + (lang === 'ja' ? 'ja' : 'ko') + '&q=' + encodeURIComponent(q);
   const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
   const type = r.headers.get('content-type') || '';
   if(!r.ok || !type.includes('audio')) throw new Error('tts_upstream_' + r.status);
@@ -1325,7 +1325,7 @@ async function ttsFetchEdge(q, voice){
     try{ tts.close(); }catch{ /* already closed */ }
   }
 }
-async function ttsFetch(q, voiceId){
+async function ttsFetch(q, voiceId, lang = 'ko'){
   await ttsAcquire();
   try{
     let buf;
@@ -1335,13 +1335,13 @@ async function ttsFetch(q, voiceId){
       catch(e){
         // Always audible: fall back to the default Google voice.
         console.error('[tts] edge failed, google fallback:', voiceId, e?.message || e);
-        buf = await ttsFetchGoogle(q);
+        buf = await ttsFetchGoogle(q, lang);
       }
     } else {
-      buf = await ttsFetchGoogle(q);
+      buf = await ttsFetchGoogle(q, lang);
     }
     const entry = { buf, etag: '"' + createHash('sha1').update(buf).digest('hex') + '"' };
-    ttsCachePut(voiceId + '|' + q, entry);
+    ttsCachePut(lang + '|' + voiceId + '|' + q, entry);
     return entry;
   } finally {
     ttsRelease();
@@ -1350,15 +1350,16 @@ async function ttsFetch(q, voiceId){
 async function handleTts(req, res, url){
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 200);
   if(!q){ res.writeHead(400, {'Content-Type':'text/plain; charset=utf-8'}); return res.end('missing q'); }
-  const voiceId = TTS_VOICES[url.searchParams.get('voice')] ? url.searchParams.get('voice') : 'default';
-  const key = voiceId + '|' + q;
+  const lang = url.searchParams.get('lang') === 'ja' ? 'ja' : 'ko';
+  const voiceId = lang === 'ja' ? 'default' : (TTS_VOICES[url.searchParams.get('voice')] ? url.searchParams.get('voice') : 'default');
+  const key = lang + '|' + voiceId + '|' + q;
   let entry = ttsCache.get(key);
   if(entry){
     ttsCache.delete(key); ttsCache.set(key, entry); // refresh LRU position
   } else {
     // Identical sentences requested at the same time share one fetch.
     if(!ttsInFlight.has(key)){
-      ttsInFlight.set(key, ttsFetch(q, voiceId).finally(() => ttsInFlight.delete(key)));
+      ttsInFlight.set(key, ttsFetch(q, voiceId, lang).finally(() => ttsInFlight.delete(key)));
     }
     try{ entry = await ttsInFlight.get(key); }
     catch(e){
