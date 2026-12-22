@@ -5,7 +5,7 @@ import { gzipSync, gzip as gzipAsync, brotliCompressSync, brotliCompress as brot
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 const gzipP = (buf, level = 6) => new Promise((resolve, reject) =>
   gzipAsync(buf, {level}, (e, out) => e ? reject(e) : resolve(out)));
@@ -154,7 +154,7 @@ function parseWavTo16kMono(buf) {
 // Large JSON (board/ranking) is compressed off the event loop:
 // synchronous gzip of a few hundred KB blocked every other request
 // on the shared free-tier CPU. Brotli is preferred when accepted.
-async function sendJson(res, status, obj, req = null) {
+async function sendJson(res, status, obj, req = null, extraHeaders = null) {
   let body = Buffer.from(JSON.stringify(obj));
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
@@ -170,6 +170,7 @@ async function sendJson(res, status, obj, req = null) {
     if (compressed) { body = compressed; headers['Content-Encoding'] = 'gzip'; headers['Vary'] = 'Accept-Encoding'; }
   }
   headers['Content-Length'] = body.length;
+  if (extraHeaders) Object.assign(headers, extraHeaders);
   res.writeHead(status, headers);
   res.end(body);
 }
@@ -571,6 +572,260 @@ const boardReady = (async () => {
     setTimeout(retry, 30_000).unref?.();
   }
 })();
+
+
+// ---- Accounts (ID + password) ----
+// Optional login so learning data (oshi, level/XP, settings, board
+// profile) follows the user across browsers. Passwords are stored
+// only as scrypt hashes with a per-user salt; sessions are random
+// tokens whose SHA-256 hash is stored server-side, delivered in an
+// HttpOnly SameSite=Lax cookie with an expiry. Data lives in the
+// existing Cloudflare D1 database in its own tables (board tables are
+// untouched). Without D1 env vars (local dev / smoke) accounts fall
+// back to memory so the flow can be tested; production has D1 set.
+// Login is never required: without an account the site works exactly
+// as before with localStorage only.
+const AUTH_SESSION_COOKIE = 'hl_session';
+const AUTH_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const AUTH_MAX_DATA_BYTES = 600 * 1024;
+const authMemUsers = new Map(); // id(lower) -> user row
+const authMemSessions = new Map(); // tokenHash -> {userId, expiresAt}
+const authRate = new Map(); // ip|id -> [failure timestamps]
+let authTablesReady = null;
+
+const scryptP = (password, salt) => new Promise((resolve, reject) =>
+  scrypt(password, salt, 64, {N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024},
+    (e, key) => e ? reject(e) : resolve(key)));
+
+async function authEnsureTables(){
+  if(!boardPersistEnabled) return;
+  if(!authTablesReady){
+    authTablesReady = (async () => {
+      await d1Query('CREATE TABLE IF NOT EXISTS auth_users (user_id TEXT PRIMARY KEY, display_id TEXT NOT NULL, pw_salt TEXT NOT NULL, pw_hash TEXT NOT NULL, data TEXT NOT NULL DEFAULT \'{}\', data_updated_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)');
+      await d1Query('CREATE TABLE IF NOT EXISTS auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)');
+      await d1Query('CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions (user_id)');
+    })().catch(e => { authTablesReady = null; throw e; });
+  }
+  return authTablesReady;
+}
+async function authGetUser(idLower){
+  if(!boardPersistEnabled) return authMemUsers.get(idLower) || null;
+  await authEnsureTables();
+  const rows = await d1Query(
+    'SELECT user_id AS userId, display_id AS displayId, pw_salt AS pwSalt, pw_hash AS pwHash, data, data_updated_at AS dataUpdatedAt FROM auth_users WHERE user_id = ?',
+    [idLower]);
+  return rows[0] || null;
+}
+async function authCreateUser(user){
+  if(!boardPersistEnabled){
+    if(authMemUsers.has(user.userId)) throw new Error('id_taken');
+    authMemUsers.set(user.userId, user);
+    return;
+  }
+  await authEnsureTables();
+  try{
+    await d1Query(
+      'INSERT INTO auth_users (user_id, display_id, pw_salt, pw_hash, data, data_updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [user.userId, user.displayId, user.pwSalt, user.pwHash, user.data, user.dataUpdatedAt, Date.now()]);
+  }catch(e){
+    if(/unique|constraint/i.test(e.message)) throw new Error('id_taken');
+    throw e;
+  }
+}
+async function authSaveUserData(idLower, dataJson){
+  const now = Date.now();
+  if(!boardPersistEnabled){
+    const user = authMemUsers.get(idLower);
+    if(!user) throw new Error('no_user');
+    user.data = dataJson; user.dataUpdatedAt = now;
+    return now;
+  }
+  await authEnsureTables();
+  await d1Query('UPDATE auth_users SET data = ?, data_updated_at = ? WHERE user_id = ?',
+    [dataJson, now, idLower]);
+  return now;
+}
+const authTokenHash = token => createHash('sha256').update(token).digest('hex');
+async function authCreateSession(idLower){
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = authTokenHash(token);
+  const expiresAt = Date.now() + AUTH_SESSION_TTL_MS;
+  if(!boardPersistEnabled){
+    authMemSessions.set(tokenHash, {userId: idLower, expiresAt});
+  }else{
+    await authEnsureTables();
+    await d1Query('DELETE FROM auth_sessions WHERE expires_at < ?', [Date.now()]).catch(() => {});
+    await d1Query('INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+      [tokenHash, idLower, expiresAt, Date.now()]);
+  }
+  return token;
+}
+function authCookieToken(req){
+  const raw = req.headers.cookie || '';
+  for(const part of raw.split(';')){
+    const [name, ...rest] = part.trim().split('=');
+    if(name === AUTH_SESSION_COOKIE) return rest.join('=');
+  }
+  return '';
+}
+async function authSessionUser(req){
+  const token = authCookieToken(req);
+  if(!token || token.length > 200) return null;
+  const tokenHash = authTokenHash(token);
+  let session = null;
+  if(!boardPersistEnabled){
+    session = authMemSessions.get(tokenHash) || null;
+  }else{
+    await authEnsureTables();
+    const rows = await d1Query(
+      'SELECT user_id AS userId, expires_at AS expiresAt FROM auth_sessions WHERE token_hash = ?',
+      [tokenHash]);
+    session = rows[0] || null;
+  }
+  if(!session) return null;
+  if(session.expiresAt < Date.now()){
+    await authDeleteSession(token).catch(() => {});
+    return null;
+  }
+  return authGetUser(session.userId);
+}
+async function authDeleteSession(token){
+  if(!token) return;
+  const tokenHash = authTokenHash(token);
+  if(!boardPersistEnabled){ authMemSessions.delete(tokenHash); return; }
+  await authEnsureTables();
+  await d1Query('DELETE FROM auth_sessions WHERE token_hash = ?', [tokenHash]);
+}
+function authSessionCookie(req, token){
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const secure = proto === 'https' ? '; Secure' : '';
+  const maxAge = token ? Math.floor(AUTH_SESSION_TTL_MS / 1000) : 0;
+  return `${AUTH_SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+// Simple brute-force brake: failures per IP+ID in a 10-minute window.
+function authRateCheck(key){
+  const now = Date.now();
+  const arr = (authRate.get(key) || []).filter(t => now - t < 10 * 60_000);
+  authRate.set(key, arr);
+  if(authRate.size > 5000) authRate.clear();
+  return arr.length >= 10;
+}
+function authRateFail(key){
+  const arr = authRate.get(key) || [];
+  arr.push(Date.now());
+  authRate.set(key, arr);
+}
+function authCleanData(data){
+  if(!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const json = JSON.stringify(data);
+  if(json.length > AUTH_MAX_DATA_BYTES) return null;
+  return json;
+}
+function authPublicUser(user){
+  let data = {};
+  try{ data = JSON.parse(user.data || '{}'); }catch{ data = {}; }
+  return {user: {id: user.displayId}, data, dataUpdatedAt: user.dataUpdatedAt || 0};
+}
+async function handleAuth(req, res, url){
+  // CSRF brake for cookie-authenticated writes: a cross-site form
+  // cannot set these headers, and SameSite=Lax already withholds the
+  // cookie on cross-site POSTs in modern browsers.
+  if(req.method !== 'GET'){
+    const origin = req.headers.origin || '';
+    if(origin){
+      try{
+        if(new URL(origin).host !== req.headers.host){
+          return sendJson(res, 403, {error:'forbidden', message:'この操作はできませんでした。'});
+        }
+      }catch{ return sendJson(res, 403, {error:'forbidden', message:'この操作はできませんでした。'}); }
+    }
+  }
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || '';
+
+  if(req.method === 'GET' && url.pathname === '/api/auth/me'){
+    const user = await authSessionUser(req).catch(() => null);
+    if(!user) return sendJson(res, 200, {user: null});
+    return sendJson(res, 200, authPublicUser(user));
+  }
+  if(req.method === 'POST' && url.pathname === '/api/auth/logout'){
+    await authDeleteSession(authCookieToken(req)).catch(() => {});
+    return sendJson(res, 200, {ok: true}, req, {'Set-Cookie': authSessionCookie(req, '')});
+  }
+  if((req.method === 'PUT' || req.method === 'POST') && url.pathname === '/api/auth/data'){
+    const user = await authSessionUser(req).catch(() => null);
+    if(!user) return sendJson(res, 401, {error:'not_logged_in', message:'ログインしていません。'});
+    let body; try{ body = await readJsonBody(req, 1024 * 1024); }
+    catch{ return sendJson(res, 400, {error:'bad_body', message:'保存できませんでした。'}); }
+    const json = authCleanData(body.data);
+    if(json === null) return sendJson(res, 400, {error:'bad_data', message:'保存できませんでした。'});
+    const updatedAt = await authSaveUserData(user.userId, json);
+    return sendJson(res, 200, {ok: true, dataUpdatedAt: updatedAt});
+  }
+  if(req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')){
+    let body; try{ body = await readJsonBody(req, 1024 * 1024); }
+    catch{ return sendJson(res, 400, {error:'bad_body', message:'受け取れませんでした。'}); }
+    const displayId = String(body.id || '').trim();
+    const idLower = displayId.toLowerCase();
+    const password = String(body.password || '');
+    if(!/^[A-Za-z0-9_-]{3,20}$/.test(displayId)){
+      return sendJson(res, 400, {error:'bad_id', message:'IDは半角英数字・-・_で3〜20文字にしてください。'});
+    }
+    if(password.length < 6 || password.length > 100){
+      return sendJson(res, 400, {error:'bad_password', message:'パスワードは6文字以上にしてください。'});
+    }
+    const rateKey = ip + '|' + idLower;
+    if(authRateCheck(rateKey)){
+      return sendJson(res, 429, {error:'rate', message:'試行が多すぎます。10分ほど待ってからもう一度試してください。'});
+    }
+    if(url.pathname === '/api/auth/register'){
+      // Brake account-creation spam per IP (each attempt counts).
+      const regKey = ip + '|register';
+      if((authRate.get(regKey) || []).filter(t => Date.now() - t < 10 * 60_000).length >= 20){
+        return sendJson(res, 429, {error:'rate', message:'試行が多すぎます。10分ほど待ってからもう一度試してください。'});
+      }
+      authRateFail(regKey);
+      const json = authCleanData(body.data ?? {});
+      if(json === null) return sendJson(res, 400, {error:'bad_data', message:'保存できませんでした。'});
+      const existing = await authGetUser(idLower).catch(() => null);
+      if(existing){
+        authRateFail(rateKey);
+        return sendJson(res, 409, {error:'id_taken', message:'そのIDはもう使われています。別のIDにしてください。'});
+      }
+      const salt = randomBytes(16).toString('hex');
+      const hash = (await scryptP(password, salt)).toString('hex');
+      const user = {userId: idLower, displayId, pwSalt: salt, pwHash: hash,
+        data: json, dataUpdatedAt: Date.now()};
+      try{ await authCreateUser(user); }
+      catch(e){
+        if(e.message === 'id_taken'){
+          authRateFail(rateKey);
+          return sendJson(res, 409, {error:'id_taken', message:'そのIDはもう使われています。別のIDにしてください。'});
+        }
+        throw e;
+      }
+      const token = await authCreateSession(idLower);
+      return sendJson(res, 201, authPublicUser(user), req,
+        {'Set-Cookie': authSessionCookie(req, token)});
+    }
+    // login
+    const user = await authGetUser(idLower).catch(() => null);
+    // Hash even for unknown IDs so timing does not reveal which IDs exist.
+    const salt = user ? user.pwSalt : 'hangul-life-dummy-salt';
+    const candidate = await scryptP(password, salt);
+    const expected = user ? Buffer.from(user.pwHash, 'hex') : Buffer.alloc(64);
+    const ok = Boolean(user) && expected.length === candidate.length &&
+      timingSafeEqual(candidate, expected);
+    if(!ok){
+      authRateFail(rateKey);
+      return sendJson(res, 401, {error:'bad_credentials', message:'IDかパスワードが違います。'});
+    }
+    authRate.delete(rateKey);
+    const token = await authCreateSession(idLower);
+    return sendJson(res, 200, authPublicUser(user), req,
+      {'Set-Cookie': authSessionCookie(req, token)});
+  }
+  return sendJson(res, 405, {error:'method_not_allowed'});
+}
 
 // ---- Site visitor stats (anonymous unique users) ----
 // The client keeps a random anonymous ID in localStorage. It pings once
@@ -1542,6 +1797,9 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/push/send-due') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
       return await handlePushSendDue(req, res);
+    }
+    if (url.pathname.startsWith('/api/auth/')) {
+      return await handleAuth(req, res, url);
     }
     if (url.pathname === '/api/board' || url.pathname.startsWith('/api/board/')) {
       return await handleBoard(req, res, url);
