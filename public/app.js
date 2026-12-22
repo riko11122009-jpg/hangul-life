@@ -5310,8 +5310,14 @@ function resolveOshiVisual(oshi){
 // it: the launcher is only mounted behind the special link, and the
 // song catalog (oshi-music-data.js) loads only when it is opened,
 // keeping the home screen light. Playback starts only when the user
-// taps play inside the official player; ads may appear depending on
-// the video / viewer (the site cannot remove them).
+// taps play; ads may appear depending on the video / viewer (the
+// site cannot remove them). Once playback starts the card folds
+// down to the song title, the (still visible) official player and
+// the play/pause button, so it takes as little room as possible
+// while studying. The official embed is never hidden, covered or
+// shrunk away to fake audio-only playback: YouTube requires the
+// player to stay visible, so folding only removes our own chrome
+// (selects, notes) around it.
 const HL_PREVIEW_MUSIC = (() => {
   try{ return new URLSearchParams(window.location.search).get('preview') === 'music'; }
   catch{ return false; }
@@ -5345,7 +5351,7 @@ function musicUi(){
   }catch{}
   return MUSIC_UI[lang] || MUSIC_UI.ja;
 }
-const musicState = {open:false, minimized:false, groupId:'', songIdx:0, picked:false, playing:false, started:false, videoId:''};
+const musicState = {open:false, minimized:false, manualExpanded:false, groupId:'', songIdx:0, picked:false, playing:false, started:false, videoId:''};
 let musicDataPromise = null;
 function loadOshiMusicData(){
   if(typeof OSHI_MUSIC !== 'undefined' && OSHI_MUSIC) return Promise.resolve(true);
@@ -5396,6 +5402,22 @@ function musicRestoreSelection(){
 function musicSongs(){
   return (typeof OSHI_MUSIC !== 'undefined' && OSHI_MUSIC && OSHI_MUSIC[musicState.groupId]) || [];
 }
+function musicCurrentSong(){
+  const songs = musicSongs();
+  return songs[Math.min(musicState.songIdx, songs.length - 1)] || null;
+}
+function musicNowPlayingText(){
+  const song = musicCurrentSong();
+  if(!song) return '';
+  const group = OSHI_GROUPS.find(g => g.id === musicState.groupId);
+  return `${group ? group.name + ' – ' : ''}${song[0]}`;
+}
+// Fold to song title + official player + play/pause while playing.
+function musicFoldForPlayback(){
+  musicState.minimized = true;
+  musicState.manualExpanded = false;
+  musicApplyLayout();
+}
 function musicSetFrame(autoplay){
   const frame = $('#musicFrame');
   if(!frame) return;
@@ -5412,7 +5434,9 @@ function musicSetFrame(autoplay){
   musicState.playing = !!autoplay;
   musicState.started = !!autoplay;
   frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(song[1])}?rel=0&playsinline=1&enablejsapi=1${autoplay ? '&autoplay=1' : ''}`;
-  musicRefreshLabels();
+  // Starting (or switching to) a playing song folds the card down.
+  if(autoplay) musicFoldForPlayback();
+  else musicRefreshLabels();
 }
 function musicCommand(func){
   const frame = $('#musicFrame');
@@ -5434,11 +5458,14 @@ function musicTogglePlay(){
   if(musicState.playing){
     musicCommand('pauseVideo');
     musicState.playing = false;
+    // Stay folded while paused: song title + play button only.
+    // Expanding again is one tap on the ＋ button.
+    musicApplyLayout();
   }else{
     musicCommand('playVideo');
     musicState.playing = true;
+    musicFoldForPlayback();
   }
-  musicRefreshLabels();
 }
 function musicFillSelects(){
   const groupSel = $('#musicGroup');
@@ -5458,7 +5485,16 @@ function musicRefreshLabels(){
   const ui = musicUi();
   const set = (sel, text) => { const el = $(sel); if(el) el.textContent = text; };
   set('#musicLauncherLabel', ui.open);
-  set('#musicTitle', ui.title);
+  // Folded (or playing): the head shows the song title instead of
+  // the generic heading, so the folded card reads as
+  // "song title + play/pause" at a glance.
+  const nowPlaying = musicNowPlayingText();
+  const titleEl = $('#musicTitle');
+  if(titleEl){
+    const folded = musicState.minimized || musicState.playing || musicState.started;
+    titleEl.textContent = folded && nowPlaying ? `♪ ${nowPlaying}` : ui.title;
+    titleEl.title = nowPlaying || ui.title;
+  }
   set('#musicBadge', ui.badge);
   set('#musicLead', ui.lead);
   set('#musicGroupLabel', ui.group);
@@ -5487,11 +5523,19 @@ function musicApplyLayout(){
   player.hidden = !musicState.open;
   launcher.hidden = musicState.open;
   player.classList.toggle('is-minimized', musicState.minimized);
+  player.classList.toggle('is-folded', musicState.minimized);
+  player.classList.toggle('is-playing', musicState.playing);
+  // Folded: our own chrome around the official player goes away
+  // (hidden in the DOM too, not just CSS), leaving the song title,
+  // the visible official player and the play/pause button.
+  player.querySelectorAll('.music-lead, .music-selects, .music-ad-note')
+    .forEach(el => { el.hidden = musicState.minimized; });
   musicRefreshLabels();
 }
 async function musicOpen(){
   musicState.open = true;
   musicState.minimized = false;
+  musicState.manualExpanded = false;
   if(!musicState.picked) musicState.groupId = musicDefaultGroupId();
   musicApplyLayout();
   const status = $('#musicStatus');
@@ -5518,6 +5562,7 @@ async function musicOpen(){
 function musicClose(){
   musicState.open = false;
   musicState.minimized = false;
+  musicState.manualExpanded = false;
   const frame = $('#musicFrame');
   if(frame) frame.removeAttribute('src'); // stop playback
   musicState.playing = false;
@@ -5569,6 +5614,9 @@ function initMusicPreview(){
   $('#musicClose').addEventListener('click', musicClose);
   $('#musicMinimize').addEventListener('click', () => {
     musicState.minimized = !musicState.minimized;
+    // Manually expanding (e.g. to change the song mid-playback)
+    // must not be undone by the next player-state message.
+    musicState.manualExpanded = !musicState.minimized;
     musicApplyLayout();
   });
   $('#musicRetry').addEventListener('click', musicOpen);
@@ -5585,8 +5633,14 @@ function initMusicPreview(){
     try{
       const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
       const state = data?.info?.playerState;
-      if(state === 1){ musicState.playing = true; musicState.started = true; musicRefreshLabels(); }
-      else if(state === 2 || state === 0){ musicState.playing = false; musicRefreshLabels(); }
+      if(state === 1){
+        musicState.playing = true; musicState.started = true;
+        // Play tapped inside the official player folds too, unless
+        // the user just expanded the card by hand.
+        if(musicState.manualExpanded) musicRefreshLabels();
+        else musicFoldForPlayback();
+      }
+      else if(state === 2 || state === 0){ musicState.playing = false; musicApplyLayout(); }
     }catch{}
   });
   $('#musicGroup').addEventListener('change', e => {

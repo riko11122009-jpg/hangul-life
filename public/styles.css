@@ -749,11 +749,23 @@ body.hl-music-preview .tabs{margin-right:100px}
 .music-play-btn{display:block;width:100%;min-height:48px;margin-top:7px;border:0;border-radius:10px;background:linear-gradient(135deg,var(--pink),var(--red));color:#fff;font-weight:900;font-size:15px;line-height:1.2;padding:12px 10px;box-shadow:0 8px 18px rgba(232,58,79,.28);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .music-play-btn:active{transform:scale(.98)}
 .music-ad-note{margin:4px 0 0;color:var(--muted);font-size:9px;line-height:1.35}
+/* Folded while playing (auto-folds on play): only the song title,
+   the official player and the play/pause button remain. Our own
+   chrome (selects, lead, ad note) is removed, but the official
+   embed itself stays fully visible and uncovered — never hidden,
+   faded or shrunk away to fake audio-only playback. */
 .music-player.is-minimized{width:148px}
 .music-player.is-minimized .music-lead,.music-player.is-minimized .music-selects,
 .music-player.is-minimized .music-ad-note,.music-player.is-minimized .music-status,
 .music-player.is-minimized .music-retry-row{display:none}
+.music-player [hidden]{display:none}
 .music-player.is-minimized .music-body{padding:4px}
+.music-player.is-minimized .music-head{padding:3px 4px}
+.music-player.is-minimized .music-head-text strong{font-size:11px}
+.music-player.is-minimized .music-icon-btn{width:28px;height:28px;flex-basis:28px}
+.music-player.is-minimized .music-frame-wrap{display:block;min-height:0;opacity:1;visibility:visible}
+.music-player.is-minimized .music-frame-wrap iframe{display:block;opacity:1;visibility:visible}
+.music-player.is-minimized .music-play-btn{min-height:42px;margin-top:5px;padding:9px 8px;font-size:14px}
 @media(max-width:640px){
   body.hl-music-preview .searchbar{margin-right:92px}
   body.hl-music-preview .tabs{margin-right:92px}
