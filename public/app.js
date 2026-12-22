@@ -37,8 +37,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', ttsVoice:['default','jungkook','v'].includes(s.ttsVoice)?s.ttsVoice:'default', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, asrModel:'auto', ttsVoice:'default', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -158,7 +158,6 @@ function prepareForMicrophone(){
   clearTimeout(silentLoopStopTimer);
   try{ silentLoopEl?.pause(); }catch{}
   speakToken++;
-  stopTtsWebAudio();
   try{ ttsAudioEl?.pause(); }catch{}
   if('speechSynthesis' in window) speechSynthesis.cancel();
   setAudioSessionType('play-and-record');
@@ -178,7 +177,7 @@ document.addEventListener('pointerdown', unlockAudioForPlayback, {capture: true,
 // element, which the silent switch never mutes. Long text is split
 // into <=180-char chunks played back to back. Any failure falls
 // back to speechSynthesis.
-function ttsChunks(text, maxLen=maxLen){
+function ttsChunks(text, maxLen=180){
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if(!clean) return [];
   const parts = clean.match(/[^.!?。！？…]+[.!?。！？…]*/g) || [clean];
@@ -201,283 +200,6 @@ function ttsChunks(text, maxLen=maxLen){
   return chunks;
 }
 
-// ---- Male voice patterns (on-device only, no server processing) ----
-// Researched character (atmosphere only, NOT a clone of either person):
-//  - Jungkook-like: light lyric tenor. Bright, clear and ringing,
-//    youthful, smooth/mellow with an intentional airy/breathy texture,
-//    relaxed and rhythmically light delivery.
-//  - V-like: lyric baritone. Deep, thick and warm low-mid chest tone,
-//    husky/velvety softness, unhurried jazz-like phrasing.
-// A plain pitch shift of one voice still sounds like the same person
-// (the earlier female/male patterns were rejected for exactly that),
-// so each pattern is built from independent parts:
-//  1. target speaking F0 (measured from the TTS audio on-device, so
-//     the result lands in a tenor / baritone range regardless of the
-//     base voice) via WSOLA time-stretch + resampling,
-//  2. an independent formant (vocal-tract) shift via cepstral
-//     spectral-envelope warping, so the apparent body size differs,
-//  3. breath/air layer, saturation (husk), room and stereo width,
-//  4. different EQ / dynamics and a slightly different speaking pace.
-// Everything runs on the device; the server only serves the same
-// /api/tts audio as before (server-side pitch processing once made
-// the free-tier server crawl and must not come back).
-const TTS_VOICE_PRESETS = {
-  jungkook: {
-    targetF0: 158, formant: 0.92, speed: 1.03,
-    breath: 0.55, saturation: 0.10, room: 0.03, width: 2,
-    eq: [['highpass', 80, 0, 0.7], ['lowshelf', 220, -3, 0.7],
-         ['peaking', 900, 1.5, 0.8], ['peaking', 2800, 3.5, 0.9],
-         ['highshelf', 6500, 4.5, 0.7]],
-    comp: {threshold: -18, ratio: 3, attack: 0.003, release: 0.18}
-  },
-  v: {
-    targetF0: 112, formant: 0.66, speed: 0.94,
-    breath: 0.30, saturation: 0.32, room: 0.10, width: 6,
-    eq: [['highpass', 55, 0, 0.7], ['lowshelf', 180, 5, 0.7],
-         ['peaking', 320, 3, 0.7], ['peaking', 900, -1.5, 0.8],
-         ['highshelf', 4500, -4.5, 0.7], ['lowpass', 5600, 0, 0.5]],
-    comp: {threshold: -20, ratio: 4, attack: 0.012, release: 0.28}
-  }
-};
-// ---- Voice DSP (pure functions, no DOM) ----
-const dspYield = () => new Promise(r => setTimeout(r, 0));
-function fftInPlace(re, im, inverse){
-  const n = re.length;
-  for(let i = 1, j = 0; i < n; i++){
-    let bit = n >> 1;
-    for(; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if(i < j){
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
-    }
-  }
-  for(let len = 2; len <= n; len <<= 1){
-    const ang = (inverse ? 2 : -2) * Math.PI / len;
-    const wr = Math.cos(ang), wi = Math.sin(ang);
-    for(let i = 0; i < n; i += len){
-      let cwr = 1, cwi = 0;
-      for(let k = 0; k < len / 2; k++){
-        const ur = re[i + k], ui = im[i + k];
-        const vr = re[i + k + len / 2] * cwr - im[i + k + len / 2] * cwi;
-        const vi = re[i + k + len / 2] * cwi + im[i + k + len / 2] * cwr;
-        re[i + k] = ur + vr; im[i + k] = ui + vi;
-        re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
-        const nwr = cwr * wr - cwi * wi;
-        cwi = cwr * wi + cwi * wr; cwr = nwr;
-      }
-    }
-  }
-  if(inverse) for(let i = 0; i < n; i++){ re[i] /= n; im[i] /= n; }
-}
-function resampleLinear(samples, fromRate, toRate){
-  if(fromRate === toRate) return Float32Array.from(samples);
-  const outLen = Math.max(1, Math.round(samples.length * toRate / fromRate));
-  const out = new Float32Array(outLen);
-  const ratio = fromRate / toRate;
-  for(let i = 0; i < outLen; i++){
-    const pos = i * ratio;
-    const i0 = Math.min(samples.length - 1, Math.floor(pos));
-    const i1 = Math.min(samples.length - 1, i0 + 1);
-    const frac = pos - i0;
-    out[i] = samples[i0] * (1 - frac) + samples[i1] * frac;
-  }
-  return out;
-}
-function estimateF0(samples, sampleRate){
-  const frame = 1024, hop = 512;
-  const minLag = Math.floor(sampleRate / 400), maxLag = Math.ceil(sampleRate / 75);
-  const found = [];
-  for(let start = 0; start + frame <= samples.length; start += hop){
-    let rms = 0;
-    for(let i = 0; i < frame; i++) rms += samples[start + i] * samples[start + i];
-    rms = Math.sqrt(rms / frame);
-    if(rms < 0.02) continue;
-    const corr = new Float32Array(maxLag + 2);
-    let best = 0, bestLag = 0;
-    for(let lag = minLag; lag <= maxLag; lag++){
-      let sum = 0, a = 0, b = 0;
-      const len = frame - lag;
-      for(let i = 0; i < len; i++){
-        const x = samples[start + i], y = samples[start + i + lag];
-        sum += x * y; a += x * x; b += y * y;
-      }
-      corr[lag] = sum / (Math.sqrt(a * b) + 1e-9);
-      if(corr[lag] > best){ best = corr[lag]; bestLag = lag; }
-    }
-    if(best < 0.55 || !bestLag) continue;
-    // Prefer the shortest lag that is nearly as strong, to avoid
-    // picking a subharmonic (half the real F0).
-    let lag = bestLag;
-    for(let l = minLag + 1; l < bestLag; l++){
-      if(corr[l] >= best * 0.9 && corr[l] >= corr[l - 1] && corr[l] >= corr[l + 1]){ lag = l; break; }
-    }
-    const c0 = corr[lag - 1] || corr[lag], c1 = corr[lag], c2 = corr[lag + 1] || corr[lag];
-    const denom = c0 - 2 * c1 + c2;
-    const shift = denom ? 0.5 * (c0 - c2) / denom : 0;
-    found.push(sampleRate / (lag + shift));
-  }
-  if(!found.length) return 0;
-  found.sort((x, y) => x - y);
-  return found[Math.floor(found.length / 2)];
-}
-// Shift formants (vocal-tract resonances) without moving pitch:
-// estimate the spectral envelope by cepstral liftering, warp it
-// along the frequency axis, and apply the ratio to each frame.
-async function formantShift(samples, sampleRate, factor){
-  if(!factor || Math.abs(factor - 1) < 0.02) return Float32Array.from(samples);
-  const W = 1024, hop = 256, half = W / 2;
-  const win = new Float32Array(W);
-  for(let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
-  const out = new Float32Array(samples.length + W);
-  const norm = new Float32Array(samples.length + W);
-  const re = new Float32Array(W), im = new Float32Array(W);
-  const cre = new Float32Array(W), cim = new Float32Array(W);
-  const mag = new Float32Array(half + 1), phase = new Float32Array(half + 1);
-  const env = new Float32Array(half + 1), ratio = new Float32Array(half + 1);
-  const lifterCut = Math.max(8, Math.round(sampleRate * 0.0012)); // ~1.2ms
-  let frameNo = 0;
-  for(let start = -half; start < samples.length; start += hop, frameNo++){
-    if(frameNo % 48 === 47) await dspYield();
-    for(let i = 0; i < W; i++){
-      const idx = start + i;
-      re[i] = (idx >= 0 && idx < samples.length ? samples[idx] : 0) * win[i];
-      im[i] = 0;
-    }
-    fftInPlace(re, im, false);
-    for(let k = 0; k <= half; k++){
-      mag[k] = Math.hypot(re[k], im[k]);
-      phase[k] = Math.atan2(im[k], re[k]);
-      cre[k] = Math.log(mag[k] + 1e-8); cim[k] = 0;
-    }
-    for(let k = half + 1; k < W; k++){ cre[k] = cre[W - k]; cim[k] = 0; }
-    fftInPlace(cre, cim, true); // cepstrum (real part)
-    for(let i = 0; i < W; i++){
-      const q = Math.min(i, W - i);
-      const keep = q < lifterCut ? 0.5 + 0.5 * Math.cos(Math.PI * q / lifterCut) : 0;
-      cre[i] *= keep; cim[i] = 0;
-    }
-    fftInPlace(cre, cim, false); // log spectral envelope (real part)
-    for(let k = 0; k <= half; k++) env[k] = Math.exp(cre[k]);
-    for(let k = 0; k <= half; k++){
-      const srcPos = Math.min(half, k / factor);
-      const i0 = Math.floor(srcPos), i1 = Math.min(half, i0 + 1);
-      const warped = env[i0] * (1 - (srcPos - i0)) + env[i1] * (srcPos - i0);
-      ratio[k] = Math.min(4, Math.max(0.25, warped / (env[k] + 1e-8)));
-    }
-    // Smooth the ratio so frame filtering does not turn musical.
-    let prev = ratio[0];
-    for(let k = 1; k <= half; k++){ const cur = ratio[k]; ratio[k] = prev * 0.35 + cur * 0.65; prev = cur; }
-    for(let k = 0; k <= half; k++){
-      const m = mag[k] * ratio[k];
-      re[k] = m * Math.cos(phase[k]); im[k] = m * Math.sin(phase[k]);
-    }
-    for(let k = half + 1; k < W; k++){ re[k] = re[W - k]; im[k] = -im[W - k]; }
-    fftInPlace(re, im, true);
-    for(let i = 0; i < W; i++){
-      const idx = start + i;
-      if(idx < 0 || idx >= out.length) continue;
-      out[idx] += re[i] * win[i];
-      norm[idx] += win[i] * win[i];
-    }
-  }
-  const result = new Float32Array(samples.length);
-  for(let i = 0; i < samples.length; i++) result[i] = norm[i] > 1e-4 ? out[i] / norm[i] : 0;
-  return result;
-}
-// WSOLA time-stretch: duration x stretch, pitch unchanged. Combined
-// with playbackRate = pitchFactor this moves pitch (and formants)
-// while keeping the speaking pace where the caller wants it.
-async function wsolaStretch(samples, sampleRate, stretch){
-  if(!stretch || Math.abs(stretch - 1) < 0.01) return Float32Array.from(samples);
-  const W = 1024, hop = 256, overlap = W - hop, tol = 256;
-  const win = new Float32Array(W);
-  for(let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
-  const outLen = Math.max(W, Math.round(samples.length * stretch));
-  const out = new Float32Array(outLen + W);
-  const norm = new Float32Array(outLen + W);
-  const addFrame = (srcPos, dstPos) => {
-    for(let i = 0; i < W; i++){
-      const s = srcPos + i, d = dstPos + i;
-      if(d < 0 || d >= out.length) continue;
-      out[d] += (s >= 0 && s < samples.length ? samples[s] : 0) * win[i];
-      norm[d] += win[i];
-    }
-  };
-  addFrame(0, 0);
-  let frameNo = 0;
-  for(let dst = hop; dst < outLen; dst += hop, frameNo++){
-    if(frameNo % 64 === 63) await dspYield();
-    const nominal = Math.round(dst / stretch);
-    // Search the offset whose overlap best continues the waveform
-    // already synthesized (period alignment keeps it from phasiness).
-    let bestDelta = 0, bestScore = -Infinity;
-    for(let delta = -tol; delta <= tol; delta += 2){
-      const src = nominal + delta;
-      if(src < 0 || src + overlap >= samples.length) continue;
-      let sum = 0, a = 0, b = 0;
-      for(let i = 0; i < overlap; i += 3){
-        const x = norm[dst + i] > 1e-4 ? out[dst + i] / norm[dst + i] : 0;
-        const y = samples[src + i];
-        sum += x * y; a += x * x; b += y * y;
-      }
-      const score = sum / (Math.sqrt(a * b) + 1e-9);
-      if(score > bestScore){ bestScore = score; bestDelta = delta; }
-    }
-    addFrame(nominal + bestDelta, dst);
-  }
-  const result = new Float32Array(outLen);
-  for(let i = 0; i < outLen; i++) result[i] = norm[i] > 1e-4 ? out[i] / norm[i] : 0;
-  return result;
-}
-// Breath/air layer, husk (soft saturation), a little room and stereo
-// width. These texture differences are what make the two patterns
-// read as two different people rather than one shifted voice.
-function addVoiceTexture(samples, sampleRate, preset){
-  const n = samples.length;
-  const mono = new Float32Array(n);
-  const lpCoef = 1 - Math.exp(-2 * Math.PI * 3500 / sampleRate);
-  let lp = 0, env = 0;
-  for(let i = 0; i < n; i++){
-    const x = samples[i];
-    lp += lpCoef * (x - lp);
-    const hp = x - lp;
-    env += (Math.abs(x) > env ? 0.02 : 0.0008) * (Math.abs(x) - env);
-    const air = hp * Math.min(1, env * 4) * preset.breath * 0.35;
-    const sat = Math.tanh(2.2 * x) * 0.72;
-    mono[i] = (1 - preset.saturation) * (x + air) + preset.saturation * sat;
-  }
-  // Small Schroeder-style room (parallel feedback combs).
-  const wet = new Float32Array(n);
-  const combDelays = [1557, 1617, 1491, 1422].map(d => Math.max(1, Math.round(d * sampleRate / 44100)));
-  for(const delay of combDelays){
-    const buf = new Float32Array(delay);
-    let idx = 0;
-    for(let i = 0; i < n; i++){
-      const y = mono[i] + buf[idx] * 0.35;
-      buf[idx] = y;
-      wet[i] += y / combDelays.length;
-      idx = (idx + 1) % delay;
-    }
-  }
-  const left = new Float32Array(n), right = new Float32Array(n);
-  let peak = 0;
-  for(let i = 0; i < n; i++){
-    left[i] = mono[i] + wet[i] * preset.room;
-    const delayed = i - preset.width >= 0 ? mono[i - preset.width] : 0;
-    const delayedWet = i - preset.width >= 0 ? wet[i - preset.width] : 0;
-    right[i] = delayed + delayedWet * preset.room;
-    peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
-  }
-  if(peak > 0.05 && Math.abs(peak - 0.9) > 0.02){
-    // Makeup gain (capped) so the male patterns are not quieter
-    // than the default voice after all the processing.
-    const g = Math.min(2, 0.9 / peak);
-    for(let i = 0; i < n; i++){ left[i] *= g; right[i] *= g; }
-  }
-  return [left, right];
-}
-// ---- end Voice DSP ----
 
 function speakFallbackSynth(text, rate, token){
   if(!('speechSynthesis' in window)){
@@ -513,41 +235,20 @@ function ensureTtsElement(){
   ttsAudioEl.volume = 1;
   return ttsAudioEl;
 }
-let ttsWebSource = null;
-const ttsProcessedCache = new Map();
-const ttsRawCache = new Map();
-function stopTtsWebAudio(){
-  if(ttsWebSource){
-    try{ ttsWebSource.onended = null; ttsWebSource.stop(); }catch{}
-    try{ ttsWebSource.disconnect(); }catch{}
-    ttsWebSource = null;
-  }
-}
 function speak(text, rate=0.92){
   // Everything up to playback runs synchronously inside the tap
   // handler: iOS blocks media playback whose user-gesture chain was
-  // broken by an await / setTimeout.
+  // broken by an await / setTimeout. Playback goes through the
+  // <audio> element + /api/tts proxy, which the iOS Ring/Silent
+  // switch (マナーモード) never mutes, with audioSession='playback'
+  // and the silent loop as extra cover.
   setAudioSessionType('playback');
   unlockAudioForPlayback();
   const token = ++speakToken;
   if('speechSynthesis' in window) speechSynthesis.cancel();
-  stopTtsWebAudio();
-  const voiceKey = state.ttsVoice;
-  if(TTS_VOICE_PRESETS[voiceKey] && (window.AudioContext || window.webkitAudioContext)){
-    // Male patterns play through WebAudio. The silent-switch対策 is
-    // the same as the default path: audioSession='playback' (set
-    // above, inside the gesture) plus the looping silent <audio>
-    // element, which the Ring/Silent switch never mutes and which
-    // lifts the page session while WebAudio plays.
-    startSilentLoop();
-    const chunks = ttsChunks(text, 70);
-    if(!chunks.length){ stopSilentLoopSoon(); return; }
-    try{ ttsAudioEl?.pause(); }catch{}
-    speakWithVoicePreset(text, rate, token, voiceKey, chunks);
-    return;
-  }
   const chunks = ttsChunks(text);
   if(!chunks.length) return;
+  startSilentLoop();
   speakViaAudioElement(text, rate, token, chunks);
 }
 function speakViaAudioElement(text, rate, token, chunks){
@@ -583,151 +284,6 @@ function speakViaAudioElement(text, rate, token, chunks){
   };
   playNext();
 }
-async function fetchTtsRaw(ctx, chunk){
-  const cached = ttsRawCache.get(chunk);
-  if(cached) return cached;
-  const res = await fetch(`/api/tts?q=${encodeURIComponent(chunk)}`);
-  if(!res.ok) throw new Error('tts fetch ' + res.status);
-  const buf = await ctx.decodeAudioData(await res.arrayBuffer());
-  const mono = new Float32Array(buf.length);
-  for(let ch = 0; ch < buf.numberOfChannels; ch++){
-    const data = buf.getChannelData(ch);
-    for(let i = 0; i < buf.length; i++) mono[i] += data[i] / buf.numberOfChannels;
-  }
-  const samples = resampleLinear(mono, buf.sampleRate, 24000);
-  const raw = {samples, f0: estimateF0(samples, 24000)};
-  ttsRawCache.set(chunk, raw);
-  if(ttsRawCache.size > 24) ttsRawCache.delete(ttsRawCache.keys().next().value);
-  return raw;
-}
-async function prepareVoiceChunk(ctx, chunk, rate, voiceKey){
-  const preset = TTS_VOICE_PRESETS[voiceKey];
-  const cacheKey = `${voiceKey}|${rate.toFixed(2)}|${chunk}`;
-  const cached = ttsProcessedCache.get(cacheKey);
-  if(cached) return cached;
-  const raw = await fetchTtsRaw(ctx, chunk);
-  // Land on a tenor / baritone speaking pitch whatever the base
-  // voice is; fall back to fixed factors if F0 could not be read.
-  const pitch = raw.f0
-    ? Math.min(0.95, Math.max(0.5, preset.targetF0 / raw.f0))
-    : (voiceKey === 'v' ? 0.6 : 0.78);
-  // Formants move independently of pitch: the brighter pattern
-  // keeps a smaller apparent vocal tract, the deeper pattern a
-  // much larger one. The resampling below multiplies formants by
-  // `pitch`, so pre-warp by formant/pitch.
-  const preFormant = Math.min(1.35, Math.max(0.8, preset.formant / pitch));
-  let samples = await formantShift(raw.samples, 24000, preFormant);
-  // Slow playback (rate < 0.92) stretches duration via a larger
-  // WSOLA stretch while playbackRate stays at the voice pitch, so
-  // ゆっくり再生 keeps the same person, just slower.
-  const stretch = Math.min(1.8, Math.max(0.45, pitch / ((rate / 0.92) * preset.speed)));
-  samples = await wsolaStretch(samples, 24000, stretch);
-  const [left, right] = addVoiceTexture(samples, 24000, preset);
-  const buffer = ctx.createBuffer(2, left.length, 24000);
-  buffer.copyToChannel(left, 0);
-  buffer.copyToChannel(right, 1);
-  const prepared = {buffer, playbackRate: pitch};
-  ttsProcessedCache.set(cacheKey, prepared);
-  if(ttsProcessedCache.size > 24) ttsProcessedCache.delete(ttsProcessedCache.keys().next().value);
-  return prepared;
-}
-function playVoiceChunk(ctx, prepared, voiceKey, token){
-  return new Promise((resolve, reject) => {
-    if(token !== speakToken){ resolve(false); return; }
-    const preset = TTS_VOICE_PRESETS[voiceKey];
-    const src = ctx.createBufferSource();
-    src.buffer = prepared.buffer;
-    src.playbackRate.value = prepared.playbackRate;
-    let node = src;
-    for(const [type, freq, gain, q] of preset.eq){
-      const filter = ctx.createBiquadFilter();
-      filter.type = type; filter.frequency.value = freq;
-      filter.gain.value = gain; filter.Q.value = q;
-      node.connect(filter); node = filter;
-    }
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = preset.comp.threshold;
-    comp.ratio.value = preset.comp.ratio;
-    comp.attack.value = preset.comp.attack;
-    comp.release.value = preset.comp.release;
-    const out = ctx.createGain();
-    out.gain.value = 0.95;
-    node.connect(comp); comp.connect(out); out.connect(ctx.destination);
-    ttsWebSource = src;
-    src.onended = () => {
-      if(ttsWebSource === src) ttsWebSource = null;
-      resolve(true);
-    };
-    try{ src.start(); }catch(err){ reject(err); }
-  });
-}
-async function speakWithVoicePreset(text, rate, token, voiceKey, chunks){
-  let started = false;
-  try{
-    const ctx = sharedAudioCtx;
-    if(!ctx) throw new Error('no AudioContext');
-    if(ctx.state !== 'running') await ctx.resume();
-    if(token !== speakToken) return;
-    if(ctx.state !== 'running') throw new Error('AudioContext suspended');
-    let nextPromise = prepareVoiceChunk(ctx, chunks[0], rate, voiceKey);
-    for(let i = 0; i < chunks.length; i++){
-      const prepared = await nextPromise;
-      if(token !== speakToken) return;
-      // Process the next chunk while this one plays.
-      nextPromise = i + 1 < chunks.length
-        ? prepareVoiceChunk(ctx, chunks[i + 1], rate, voiceKey)
-        : null;
-      if(nextPromise) nextPromise.catch(() => {});
-      started = true;
-      const finished = await playVoiceChunk(ctx, prepared, voiceKey, token);
-      if(token !== speakToken || !finished) return;
-    }
-    if(token === speakToken) stopSilentLoopSoon();
-  }catch(err){
-    if(token !== speakToken) return;
-    // Any on-device processing failure falls back to the default
-    // <audio> path so the learner still hears the sentence.
-    if(!started) speakViaAudioElement(text, rate, token, ttsChunks(text));
-    else stopSilentLoopSoon();
-  }
-}
-const TTS_VOICE_SAMPLE = '안녕하세요. 오늘도 같이 한국어 공부해요.';
-function voiceSettingsHtml(){
-  const mode = state.ttsVoice || 'default';
-  return `
-  <section class="card voice-card">
-    <h3>読み上げの声</h3>
-    <div class="row" style="align-items:end">
-      <label class="field" style="flex:1;margin:0">声のパターン
-        <select class="tts-voice-select">
-          <option value="default" ${mode === 'default' ? 'selected' : ''}>デフォルト（今の声）</option>
-          <option value="jungkook" ${mode === 'jungkook' ? 'selected' : ''}>グク風（爽やかで明るい若い男性寄り）</option>
-          <option value="v" ${mode === 'v' ? 'selected' : ''}>テテ風（低めで甘く柔らかい男性寄り）</option>
-        </select></label>
-      <button class="btn secondary tts-voice-preview" type="button">試し聞き</button>
-    </div>
-    <p class="muted small" style="margin:10px 0 0">本人の声そのものではありません。声の高さ・質感・話す速さの雰囲気を寄せた読み上げです。</p>
-  </section>`;
-}
-function bindVoiceSettings(){
-  document.querySelectorAll('.tts-voice-select').forEach(sel => {
-    if(sel.dataset.voiceBound) return;
-    sel.dataset.voiceBound = '1';
-    sel.addEventListener('change', () => {
-      state.ttsVoice = sel.value;
-      save();
-      document.querySelectorAll('.tts-voice-select').forEach(x => { x.value = state.ttsVoice; });
-      toast('読み上げの声を変更しました');
-      speak(TTS_VOICE_SAMPLE, 0.92);
-    });
-  });
-  document.querySelectorAll('.tts-voice-preview').forEach(btn => {
-    if(btn.dataset.voiceBound) return;
-    btn.dataset.voiceBound = '1';
-    btn.addEventListener('click', () => speak(TTS_VOICE_SAMPLE, 0.92));
-  });
-}
-
 if('speechSynthesis' in window){ speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices()); }
 
 let currentView = 'home';
@@ -979,7 +535,6 @@ function viewHome(){
 
   ${notifyCardHtml()}
 
-  ${voiceSettingsHtml()}
 
 
   <h2>今日の学習</h2>
@@ -1036,7 +591,6 @@ function viewHome(){
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   }), 2500);
   bindNotifyCard();
-  bindVoiceSettings();
   loadHomeNews();
   loadHomeRanking();
   $('#missionDone')?.addEventListener('click', () => {
@@ -1646,7 +1200,6 @@ function viewSpeak(){
   $('#app').innerHTML = `
   <div class="eyebrow">Pronunciation</div><h1>発音チェック</h1>
   <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音して端末内のAIが聞き取る方法で、スマホでもPCでも採点できます。</p>
-  ${voiceSettingsHtml()}
   <div class="chips" id="speakLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <label class="field">練習文<select id="practiceSelect"></select></label>
@@ -1701,7 +1254,6 @@ function viewSpeak(){
     const p = D.practice[+$('#practiceSelect').value || 0];
     return p && p.level === '上級' ? (normal ? 1.12 : .8) : (normal ? .95 : .68);
   };
-  bindVoiceSettings();
   $('#playSlow').addEventListener('click',()=>{rate=practiceRate(false);speak($('#practiceKo').textContent,rate);});
   $('#playNormal').addEventListener('click',()=>{rate=practiceRate(true);speak($('#practiceKo').textContent,rate);});
   $('#startRecog')?.addEventListener('click',()=>{
