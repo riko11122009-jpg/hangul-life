@@ -839,5 +839,30 @@ OSHI_MUSIC = {
     ["TNT", 'kRpaqR5sbf0'],
     ["ACAI", 'nCElUD0jvgo'],
     ["Blue Lips", 'hOIY3OhvD94']
+  ],
+  // fantagio / ASTRO official
+  'astro': [
+    ["Cat's Eye", 'TFPnK016xo0'],
+    ["Hide & Seek", 'KEgSjGQEZnM'],
+    ["Breathless", 'aBNyHAasnSM'],
+    ["Again", 'a7lHbbLw5SE'],
+    ["Confession", 'tuAm9KH2dkY'],
+    ["Baby", 'IwqEXtsvaDg'],
+    ["Crazy Sexy Cool", 'xeUx0AN2kCA'],
+    ["Always You", 'T1ozr79pcjo'],
+    ["All Night", 'ZEE1UC90I0o'],
+    ["花咲ケミライ (Hanasakemirai)", 'IhKUYJB-5M0'],
+    ["Blue Flame", 'wS7anrSXKrY'],
+    ["ONE & ONLY", '6QmpqYSuIzM'],
+    ["Knock", 'Zz7YZtpz2Ek'],
+    ["ONE", 'XxlsLmHwCSk'],
+    ["After Midnight", 'qOt4NPfvLPQ'],
+    ["ALIVE", 'gYYfRKcOpfk'],
+    ["1番好きな人にサヨナラを言おう", '4l1I9B5jGdI'],
+    ["Candy Sugar Pop", '5huBq36OLDs'],
+    ["U&Iverse", '-4nJquD5l7w'],
+    ["Circles", 'r9NARyvF2qY'],
+    ["Twilight", 'S7ehuBG-OP4'],
+    ["Moon", 'UUFJlUy5aA4']
   ]
 };

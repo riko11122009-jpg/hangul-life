@@ -35,7 +35,7 @@ const sample = (a,n) => shuffle(a).slice(0,n);
 
 // ---- Lazy oshi-conversation data ----
 // The per-member chat data (mock turns / keyword reactions / flavor
-// asides / scenarios for all 167 members, ~700KB) lives in
+// asides / scenarios for all 171 members, ~700KB) lives in
 // oshi-chat-data.js and is NOT part of the home download: it loads
 // (same origin, versioned URL -- never jsDelivr @main for code) only
 // when the oshi talk screen or a special conversation is opened.
@@ -3574,6 +3574,7 @@ function viewHome(){
   </section>
 
   ${notifyInAppHtml()}
+  ${lyricsTestPanelHtml()}
   <section class="home-section" aria-label="今日の学習">
     <div class="home-section-head"><h2>今日の学習</h2></div>
     ${previewLevelTalkCardHtml('home')}
@@ -3686,6 +3687,7 @@ function viewHome(){
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   }), 2500);
   bindNotifyCard();
+  bindLyricsTestPanel();
   bindLevelTalkPreview();
   loadHomeNews();
   loadHomeRanking();
@@ -5381,6 +5383,12 @@ const OSHI_GROUPS = [
       ["cortis-seonghyeon", "SEONGHYEON", "성현", "/oshi/cortis-seonghyeon.jpg", "/oshi/mini-cortis-seonghyeon.png"],
       ["cortis-keonho", "KEONHO", "건호", "/oshi/cortis-keonho.jpg", "/oshi/mini-cortis-keonho.png"]
   ]},
+  {id:"astro", name:"ASTRO", alias:"아스트로 アストロ AROHA アロハ 엠제이 진진 차은우 윤산하 MJ ジンジン チャウヌ ユンサナ", color:"#8a6fd6", members:[
+      ["astro-mj", "MJ", "엠제이", "/oshi/astro-mj.jpg", "/oshi/mini-astro-mj.png"],
+      ["astro-jinjin", "JINJIN", "진진", "/oshi/astro-jinjin.jpg", "/oshi/mini-astro-jinjin.png"],
+      ["astro-cha-eunwoo", "CHA EUNWOO", "차은우", "/oshi/astro-cha-eunwoo.jpg", "/oshi/mini-astro-cha-eunwoo.png"],
+      ["astro-yoon-sanha", "YOON SANHA", "윤산하", "/oshi/astro-yoon-sanha.jpg", "/oshi/mini-astro-yoon-sanha.png"]
+  ]},
 ];
 const OSHI_PRESETS = OSHI_GROUPS.flatMap(g => g.members.map(m => ({
   id:m[0], name:m[1], nameKo:m[2], group:g.name, groupId:g.id,
@@ -5965,7 +5973,8 @@ const OSHI_TONE_GROUPS = {
   "monsta-x":{"bang": 1, "laugh": " ㅋㅋㅋ", "openers": [["후! 몬스타엑스! ", "フゥ！MONSTA X！"], ["몬베베, ", "モンベベ、"]]},
   "alien-stage":{"bang":1,"laugh":" ㅎㅎ","openers":[["자! ","さあ！"],["헤헤, ","へへ、"]]},
   "andteam":{"openers": [["One Two, We link! ", "One Two、We link！"], ["루네, ", "LUNÉ、"]], "laugh": " ㅎㅎ", "bang": 1},
-  "cortis":{"openers": [["GO! ", "GO！"], ["코어, ", "COER、"]], "laugh": " ㅋㅋㅋ", "bang": 1}
+  "cortis":{"openers": [["GO! ", "GO！"], ["코어, ", "COER、"]], "laugh": " ㅋㅋㅋ", "bang": 1},
+  "astro":{"openers": [["Wanna be your star! ", "Wanna be your star！"], ["아로하, ", "AROHA、"]], "laugh": " ㅎㅎ", "bang": 1}
 };
 // Individual style overrides for members with a well-known speaking image.
 const OSHI_TONE_MEMBERS = {
@@ -6075,7 +6084,11 @@ const OSHI_TONE_MEMBERS = {
   "cortis-james":{"openers": [["오! ", "おっ！"]], "laugh": " ㅋㅋㅋ", "bang": 1},
   "cortis-juhoon":{"openers": [["음, ", "うん、"]], "laugh": " ㅎㅎ", "bang": 0},
   "cortis-seonghyeon":{"openers": [["음~ ", "うーん〜 "]], "laugh": " ㅎㅎ", "bang": 0},
-  "cortis-keonho":{"openers": [["와아~ ", "わあ〜 "]], "laugh": " ㅎㅎ", "bang": 1}
+  "cortis-keonho":{"openers": [["와아~ ", "わあ〜 "]], "laugh": " ㅎㅎ", "bang": 1},
+  "astro-mj":{"openers": [["하하, ", "はは、"]], "laugh": " ㅋㅋㅋ", "bang": 1},
+  "astro-jinjin":{"openers": [["음, 천천히 ", "うん、ゆっくり"]], "laugh": " ㅎㅎ", "bang": 0},
+  "astro-cha-eunwoo":{"openers": [["음, ", "うん、"]], "laugh": " ㅎㅎ", "bang": 0},
+  "astro-yoon-sanha":{"openers": [["와아~ ", "わあ〜 "]], "laugh": " ㅎㅎ", "bang": 1}
 };
 
 // Japanese first-person pronoun by member, so translations sound like
@@ -6125,7 +6138,7 @@ const OSHI_PRONOUNS = {
   'tws-shinyu':'僕', 'tws-dohoon':'僕', 'tws-youngjae':'僕',
   'tws-hanjin':'僕', 'tws-jihoon':'僕', 'tws-kyungmin':'僕'
 ,
-  "izna-mai":"あたし", "izna-bang-jeemin":"私", "izna-koko":"あたし", "izna-ryu-sarang":"私", "izna-choi-jungeun":"私", "izna-jeong-saebi":"あたし", "exo-baekhyun":"俺", "exo-chanyeol":"俺", "exo-chen":"僕", "exo-do":"僕", "exo-kai":"俺", "exo-lay":"僕", "exo-sehun":"俺", "exo-suho":"僕", "exo-xiumin":"僕", "monsta-x-hyungwon":"僕", "monsta-x-im":"俺", "monsta-x-jooheon":"俺", "monsta-x-kihyun":"僕", "monsta-x-minhyuk":"俺", "monsta-x-shownu":"俺", "alien-stage-mizi":"私", "alien-stage-sua":"私", "alien-stage-till":"俺", "alien-stage-ivan":"俺", "alien-stage-luka":"僕", "alien-stage-hyuna":"私", "andteam-k":"僕", "andteam-fuma":"俺", "andteam-nicholas":"俺", "andteam-ej":"僕", "andteam-yuma":"俺", "andteam-jo":"僕", "andteam-harua":"僕", "andteam-taki":"俺", "andteam-maki":"俺", "cortis-martin":"僕", "cortis-james":"俺", "cortis-juhoon":"僕", "cortis-seonghyeon":"僕", "cortis-keonho":"僕"
+  "izna-mai":"あたし", "izna-bang-jeemin":"私", "izna-koko":"あたし", "izna-ryu-sarang":"私", "izna-choi-jungeun":"私", "izna-jeong-saebi":"あたし", "exo-baekhyun":"俺", "exo-chanyeol":"俺", "exo-chen":"僕", "exo-do":"僕", "exo-kai":"俺", "exo-lay":"僕", "exo-sehun":"俺", "exo-suho":"僕", "exo-xiumin":"僕", "monsta-x-hyungwon":"僕", "monsta-x-im":"俺", "monsta-x-jooheon":"俺", "monsta-x-kihyun":"僕", "monsta-x-minhyuk":"俺", "monsta-x-shownu":"俺", "alien-stage-mizi":"私", "alien-stage-sua":"私", "alien-stage-till":"俺", "alien-stage-ivan":"俺", "alien-stage-luka":"僕", "alien-stage-hyuna":"私", "andteam-k":"僕", "andteam-fuma":"俺", "andteam-nicholas":"俺", "andteam-ej":"僕", "andteam-yuma":"俺", "andteam-jo":"僕", "andteam-harua":"僕", "andteam-taki":"俺", "andteam-maki":"俺", "cortis-martin":"僕", "cortis-james":"俺", "cortis-juhoon":"僕", "cortis-seonghyeon":"僕", "cortis-keonho":"僕", "astro-mj":"俺", "astro-jinjin":"僕", "astro-cha-eunwoo":"僕", "astro-yoon-sanha":"僕"
 };
 
 const OSHI_FEMALE_GROUPS = new Set(['twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit','hearts2hearts','izna']);
@@ -6334,7 +6347,7 @@ function buildMockConversation(scenarioId, opts = {}){
   // scene (yonton waited/name, closing sad/next-time), otherwise the
   // scene's option-specific reply. The AI reply is the primary path
   // (see mockChoiceAiReply); this keeps offline / quota-exhausted
-  // chats from sounding like the same warm idol for all 167 members.
+  // chats from sounding like the same warm idol for all 171 members.
   const sceneFallbackReply = (stageIdx, optionIdx, sceneReply) => {
     if(stageIdx === 0 && scenario.id === 'yonton'){
       const beat = frameSentence(frame('greetReply'),
@@ -6432,7 +6445,7 @@ function buildMockConversation(scenarioId, opts = {}){
   }
   // Closing choice in the member's own closing voice plus only the
   // short scene cue the options answer (the full scene line was the
-  // same generic goodbye for all 167 members). Free talk then opens
+  // same generic goodbye for all 171 members). Free talk then opens
   // with the scene bridge in the member's free-talk voice.
   const closeCues = {
     yonton:['아쉽죠?','名残惜しいですよね？'],
@@ -6638,7 +6651,7 @@ function mockOkReply(presetId, opt, stageIdx, scenario){
 // treated as a wrong answer, and the explanation note under the
 // answer teaches 반말 vs 존댓말. The reaction itself is written per
 // member (OSHI_CASUAL_REACTIONS in the lazy chat data: meal / thanks /
-// where for all 167 members). Riko's feedback (2026-12-22): the old
+// where for all 171 members). Riko's feedback (2026-12-22): the old
 // senior / maknae / everyone-else three-pattern head made Till sound
 // like a warm generic idol, same as Jungkook. Now a blunt member
 // answers bluntly, a bright member loudly, and so on. The generic
@@ -6964,7 +6977,7 @@ const OSHI_CHAT_STYLE = {
   'izna-mai':'warm','izna-bang-jeemin':'shy','izna-koko':'bright','izna-ryu-sarang':'earnest','izna-choi-jungeun':'warm','izna-jeong-saebi':'bright',
   'exo-xiumin':'calm','exo-suho':'leader','exo-lay':'dreamy','exo-baekhyun':'witty','exo-chen':'bright','exo-chanyeol':'loud','exo-do':'dry','exo-kai':'shy','exo-sehun':'dry',
   'monsta-x-hyungwon':'dreamy','monsta-x-im':'cool','monsta-x-jooheon':'loud','monsta-x-kihyun':'earnest','monsta-x-minhyuk':'bright','monsta-x-shownu':'leader', 'alien-stage-mizi':'bright', 'alien-stage-sua':'calm', 'alien-stage-till':'dry', 'alien-stage-ivan':'cool', 'alien-stage-luka':'cool', 'alien-stage-hyuna':'leader',
-  "andteam-k":"earnest", "andteam-fuma":"leader", "andteam-nicholas":"cool", "andteam-ej":"leader", "andteam-yuma":"bright", "andteam-jo":"calm", "andteam-harua":"warm", "andteam-taki":"bright", "andteam-maki":"earnest", "cortis-martin":"leader", "cortis-james":"bright", "cortis-juhoon":"calm", "cortis-seonghyeon":"shy", "cortis-keonho":"bright"
+  "andteam-k":"earnest", "andteam-fuma":"leader", "andteam-nicholas":"cool", "andteam-ej":"leader", "andteam-yuma":"bright", "andteam-jo":"calm", "andteam-harua":"warm", "andteam-taki":"bright", "andteam-maki":"earnest", "cortis-martin":"leader", "cortis-james":"bright", "cortis-juhoon":"calm", "cortis-seonghyeon":"shy", "cortis-keonho":"bright", "astro-mj":"loud", "astro-jinjin":"leader", "astro-cha-eunwoo":"calm", "astro-yoon-sanha":"bright"
 };
 function oshiChatStyle(presetId){
   if(OSHI_CHAT_STYLE[presetId]) return OSHI_CHAT_STYLE[presetId];
@@ -8168,22 +8181,44 @@ const HL_PREVIEW_LYRICS = (() => {
   catch{ return false; }
 })();
 const HL_PREVIEW_LYRICS_SHOWN_KEY = 'hangul-life-preview-lyrics-shown';
+const HL_PREVIEW_LYRICS_LEARNED_KEY = 'hangul-life-preview-lyrics-learned';
 const LYRICS_UI = {
   ja: {badge:'テストプレイ', title:'この曲のこの歌詞がわかるようになったよ！',
     learned:label => `覚えた「${label}」が入っているよ`,
     noOshi:'推しを登録すると、推しの曲の歌詞で表示されるよ。',
     register:'推しを登録する', loading:'推しの曲の歌詞を探し中…',
-    note:'※歌詞は公式曲から1文だけ表示しています。'},
+    note:'※歌詞は公式曲から1文だけ表示しています。',
+    testTitle:'歌詞カード テストプレイ',
+    testLead:'押すとランダムな単語と文法を覚えたことになって、レッスン最後の歌詞カードをその場で確認できるよ。',
+    testButton:'ランダムな単語＋文法を覚えたことにする',
+    testAgain:'もう一度ランダムに覚える',
+    testWord:'単語', testGrammar:'文法',
+    testNote:'※テストプレイ専用。本番XP・ランキング・学習記録には影響しません。',
+    testFail:'歌詞データを読み込めませんでした。もう一度押してみてね。'},
   en: {badge:'Test play', title:'Now you can understand this lyric from this song!',
     learned:label => `It contains “${label}”, which you just learned`,
     noOshi:'Register a bias and this will show lyrics from their songs.',
     register:'Register your bias', loading:'Looking for a lyric from your bias’s songs…',
-    note:'* Only one line from the official song is shown.'},
+    note:'* Only one line from the official song is shown.',
+    testTitle:'Lyric card test play',
+    testLead:'Tap to mark a random word and grammar point as learned and preview the lesson-end lyric card right away.',
+    testButton:'Mark a random word + grammar as learned',
+    testAgain:'Learn another random pair',
+    testWord:'Word', testGrammar:'Grammar',
+    testNote:'* Test play only. This does not affect your real XP, ranking, or study records.',
+    testFail:'Could not load the lyric data. Please tap again.'},
   zh: {badge:'测试版', title:'这首歌的这句歌词你已经能看懂了！',
     learned:label => `里面有你刚学会的「${label}」`,
     noOshi:'登记推之后，这里会显示推的歌曲歌词。',
     register:'去登记推', loading:'正在查找推的歌曲歌词…',
-    note:'※只显示官方歌曲中的一句歌词。'}
+    note:'※只显示官方歌曲中的一句歌词。',
+    testTitle:'歌词卡测试版',
+    testLead:'点击后会把随机单词和语法记为已学会，并立即预览课程结束时的歌词卡。',
+    testButton:'把随机单词＋语法记为已学会',
+    testAgain:'再随机学一组',
+    testWord:'单词', testGrammar:'语法',
+    testNote:'※仅限测试版，不会影响正式XP、排行榜或学习记录。',
+    testFail:'歌词数据加载失败，请再点一次。'}
 };
 function lyricsUi(){
   const lang = window.__HL_LANG || window.HL_LANG || 'ja';
@@ -8284,6 +8319,116 @@ function lyricsCardHtml(pick, group){
     <p class="muted small" style="margin:4px 0 0">${esc(ui.note)}</p>
   </section>`;
 }
+
+// ---- Test-play random-learn button (preview link only) ----
+// Marks a random word + grammar point as "learned" for the lyric
+// card preview only. The ids live in their own localStorage key:
+// real study records (state.learned / state.seenItems), XP and the
+// ranking are never touched, so pressing it cannot change the
+// production account. The pair is drawn from the registered oshi
+// group's lyric catalog when possible so the lesson-end card is
+// guaranteed to appear; groups whose catalog has no grammar key
+// (or no registered oshi) fall back to a random curriculum item.
+function lyricsPreviewLearnedIds(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(HL_PREVIEW_LYRICS_LEARNED_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : [];
+  }catch{ return []; }
+}
+function lyricsPreviewMarkLearned(ids){
+  try{
+    const merged = [...new Set([...ids, ...lyricsPreviewLearnedIds()])].slice(0, 200);
+    localStorage.setItem(HL_PREVIEW_LYRICS_LEARNED_KEY, JSON.stringify(merged));
+  }catch{}
+}
+function lyricsRandomOf(list){
+  return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+}
+function lyricsItemLabel(id){
+  const label = id.replace(/^[wgn]:/, '');
+  if(lyricsLang() !== 'ja') return label;
+  if(id.startsWith('w:')){
+    const w = D.words.find(x => x.ko === label);
+    return w ? `${label}（${w.ja}）` : label;
+  }
+  if(id.startsWith('g:')){
+    const g = D.grammar.find(x => x.pattern === label);
+    return g ? `${label}（${g.meaning}）` : label;
+  }
+  return label;
+}
+function lyricsTestPanelHtml(){
+  if(!HL_PREVIEW_LYRICS) return '';
+  const ui = lyricsUi();
+  return `<section class="card lyrics-test-card" data-no-i18n>
+    <div class="lyrics-head"><span class="lyrics-badge">${esc(ui.badge)}</span>
+    <strong>${esc(ui.testTitle)}</strong></div>
+    <p class="muted small" style="margin:8px 0">${esc(ui.testLead)}</p>
+    <button type="button" class="btn pink big-btn" id="lyricsTestLearnBtn">${esc(ui.testButton)}</button>
+    <p class="muted small" style="margin:8px 0 0">${esc(ui.testNote)}</p>
+    <div id="lyricsTestMount"></div>
+  </section>`;
+}
+function bindLyricsTestPanel(){
+  if(!HL_PREVIEW_LYRICS) return;
+  const btn = $('#lyricsTestLearnBtn');
+  if(!btn || btn.dataset.bound) return;
+  btn.dataset.bound = '1';
+  btn.addEventListener('click', async () => {
+    const ui = lyricsUi();
+    const mount = $('#lyricsTestMount');
+    if(!mount) return;
+    btn.disabled = true;
+    mount.innerHTML = `<p class="muted small" style="margin:10px 0 0">${esc(ui.loading)}</p>`;
+    const ok = await loadOshiLyricsData();
+    if(!mount.isConnected) return;
+    btn.disabled = false;
+    if(!ok){
+      mount.innerHTML = `<p class="muted small" style="margin:10px 0 0">${esc(ui.testFail)}</p>`;
+      return;
+    }
+    const groupId = lyricsGroupId();
+    const entries = groupId ? (OSHI_LYRICS[groupId] || []) : [];
+    const catalogIds = prefix => [...new Set(entries.flatMap(e =>
+      (e.keys || []).map(k => k.id).filter(id => id.startsWith(prefix))))];
+    const wordIds = catalogIds('w:').filter(id =>
+      D.words.some(w => `w:${w.ko}` === id));
+    const grammarIds = catalogIds('g:').filter(id =>
+      D.grammar.some(g => `g:${g.pattern}` === id));
+    const wordId = lyricsRandomOf(wordIds.length ? wordIds
+      : D.words.map(w => `w:${w.ko}`));
+    const grammarId = lyricsRandomOf(grammarIds.length ? grammarIds
+      : D.grammar.map(g => `g:${g.pattern}`));
+    const learnedIds = [wordId, grammarId].filter(Boolean);
+    lyricsPreviewMarkLearned(learnedIds);
+    btn.textContent = ui.testAgain;
+    const learnedHtml = `<p style="margin:12px 0 0">
+      <span class="chip active">${esc(ui.testWord)}：${esc(lyricsItemLabel(wordId))}</span>
+      <span class="chip active">${esc(ui.testGrammar)}：${esc(lyricsItemLabel(grammarId))}</span></p>`;
+    if(!groupId){
+      mount.innerHTML = `${learnedHtml}
+        <section class="card lyrics-card" data-no-i18n>
+          <div class="lyrics-head"><span class="lyrics-badge">${esc(ui.badge)}</span></div>
+          <p style="margin:8px 0">${esc(ui.noOshi)}</p>
+          <button type="button" class="btn pink" data-nav="oshi">${esc(ui.register)}</button>
+        </section>`;
+      return;
+    }
+    // Shuffle which of the pair the card highlights, so both the
+    // random word and the random grammar get shown over presses.
+    const priority = Math.random() < 0.5 ? learnedIds : [...learnedIds].reverse();
+    const pick = pickOshiLyric(groupId, priority, lyricsPreviewLearnedIds());
+    if(!pick){
+      mount.innerHTML = learnedHtml;
+      return;
+    }
+    const group = OSHI_GROUPS.find(g => g.id === groupId);
+    mount.innerHTML = learnedHtml + lyricsCardHtml(pick, group);
+    lyricsMarkShown(groupId, pick.entry);
+    if(mount.scrollIntoView) mount.scrollIntoView({behavior:'smooth', block:'nearest'});
+  });
+}
+
 // Mounted on the lesson-complete screen (preview link only).
 function mountLessonLyrics(newItems){
   if(!HL_PREVIEW_LYRICS) return;
@@ -8309,7 +8454,8 @@ function mountLessonLyrics(newItems){
       .sort((a, b) => (b[1] || 0) - (a[1] || 0)).map(([id]) => id);
     const learnedIds = [...new Set([
       ...seenIds,
-      ...Object.keys(state.learned || {}).map(ko => `w:${ko}`)
+      ...Object.keys(state.learned || {}).map(ko => `w:${ko}`),
+      ...lyricsPreviewLearnedIds()
     ])];
     const pick = pickOshiLyric(groupId, newIds, learnedIds);
     if(!pick){ mount.innerHTML = ''; return; }
@@ -8339,13 +8485,15 @@ function viewLesson(){
       </div>
       <p class="muted small">完了したレッスン：${state.lessonsDone || 0}回。これまでに見た言葉：${Object.keys(state.seenItems || {}).length}件（見た言葉は次回から復習問題になります）。発音採点は端末内のAIで行い、録音は端末の外に出ません。初回だけAIモデルのダウンロードがあります（Wi-Fi推奨）。</p>
       <button class="btn pink big-btn" id="lessonStart">レッスンを始める</button>
-    </section>`;
+    </section>
+    ${lyricsTestPanelHtml()}`;
     $$('#lessonLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
       level = ch.dataset.level;
       $$('#lessonLevels .chip').forEach(x=>x.classList.toggle('active', x===ch));
       const note = $('#lessonRampNote'); if(note) note.hidden = level !== '上級';
     }));
     bindSentenceLengthCard();
+    bindLyricsTestPanel();
     $('#lessonStart').addEventListener('click', start);
   };
   const start = () => {

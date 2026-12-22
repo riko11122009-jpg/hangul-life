@@ -302,4 +302,15 @@ OSHI_LYRICS = {
     {"song": "Lullaby", "line": "잠을 자라는 말은 안 내켜", "keys": [{"id": "w:잠", "hl": "잠"}], "ja": ["", "睡眠", "をとれという言葉は気が進まない"], "en": ["I don't feel like being told to ", "sleep", ""], "zh": ["我不想听让我", "睡觉", "的话"]},
     {"song": "Lullaby", "line": "친구들은 내 편", "keys": [{"id": "w:친구", "hl": "친구"}], "ja": ["", "友達", "は僕の味方"], "en": ["My ", "friends", " are on my side"], "zh": ["", "朋友们", "站在我这边"]},
   ],
+  'astro': [
+    {"en":["It was so ","hard",""],"ja":["とても","つらかった",""],"keys":[{"hl":"힘들었어","id":"w:힘들다"}],"line":"너무 힘들었어","song":"Always You","zh":["真的很","累",""]},
+    {"en":["","I missed you, you know",""],"ja":["","会いたかったじゃん",""],"keys":[{"hl":"보고 싶었잖아","id":"w:보고 싶다"},{"hl":"잖아","id":"g:-잖아요"}],"line":"보고 싶었잖아","song":"Always You","zh":["","很想你啊",""]},
+    {"en":["Call me when you have ","time",""],"ja":["","時間","があるとき電話して"],"keys":[{"hl":"시간","id":"w:시간"}],"line":"시간 날 때 전화해","song":"All Night","zh":["有","时间","的时候给我打电话"]},
+    {"en":["Call me ","before going to sleep",""],"ja":["","寝る前に","電話して"],"keys":[{"hl":"자기 전에","id":"g:-기 전에"}],"line":"자기 전에 전화해","song":"All Night","zh":["","睡觉前","给我打电话"]},
+    {"en":["An unfamiliar cold ","wind"," is blowing in"],"ja":["見知らぬ冷たい","風","が吹いてくるのに"],"keys":[{"hl":"바람","id":"w:바람"}],"line":"낯선 찬 바람 불어오는데","song":"Blue Flame","zh":["陌生的冷","风","吹来"]},
+    {"en":["Open the ","door"," I always dreamed of"],"ja":["いつも夢見ていた","ドアを","開けて"],"keys":[{"hl":"문을","id":"w:문"}],"line":"늘 꿈꾸던 문을 열어","song":"Knock","zh":["打开一直梦想的","门",""]},
+    {"en":["This moment when my ","heart is pounding",""],"ja":["","胸が高鳴る","この瞬間"],"keys":[{"hl":"가슴이 뛰는","id":"n:가슴이 뛰다"}],"line":"가슴이 뛰는 이 순간","song":"Knock","zh":["","心跳加速","的这一刻"]},
+    {"en":["Forget it all ","tonight",""],"ja":["","今夜","は全部忘れて"],"keys":[{"hl":"오늘","id":"w:오늘"},{"hl":"밤","id":"w:밤"}],"line":"오늘 밤엔 다 잊고","song":"After Midnight","zh":["","今晚","忘掉一切"]},
+    {"en":["Tell me ","anywhere",""],"ja":["","どこでも","私に言ってみて"],"keys":[{"hl":"어디든","id":"w:어디"},{"hl":"말해봐","id":"g:-아/어 봐요"}],"line":"어디든 내게 말해봐","song":"Candy Sugar Pop","zh":["","无论哪里","都告诉我"]},
+  ],
 };
