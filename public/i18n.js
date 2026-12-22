@@ -63,6 +63,17 @@
   };
   const label = s => (LABELS[s] ? LABELS[s][idx] : translateText(s));
   const PATTERNS = [
+    [/^あなたのレベル Lv\.(\d+)$/, m => idx === 0 ? `Your level: Lv.${m[1]}` : `你的等级 Lv.${m[1]}`],
+    [/^推し会話 (\d+)往復$/, m => idx === 0 ? `Bias chat: ${m[1]} turns` : `和推聊天 ${m[1]} 轮`],
+    [/^XP ([\d,]+)／ 次のレベルまであと ([\d,]+) XP$/, m => idx === 0 ? `XP ${m[1]} / ${m[2]} XP to the next level` : `XP ${m[1]}／距离下一等级还差 ${m[2]} XP`],
+    [/^レベルが上がると推しとの会話が長くなります（今は(\d+)往復・(.+)）。Lv\.(\d+)になると推しが会いに来てくれます。会話の長さは、話し始めた時点のレベルで決まります。$/,
+      m => idx === 0 ? `As your level rises, chats with your bias get longer (now ${m[1]} turns, ${m[2] === '自由トーク無制限' ? 'unlimited free talk' : m[2].replace('自由トーク ', 'free talk up to ').replace('往復まで', ' turns')}). At Lv.${m[3]} your bias will come to visit you. Chat length is set by your level when you start.`
+        : `等级提升后，和推的聊天会变长（现在 ${m[1]} 轮，${m[2] === '自由トーク無制限' ? '自由聊天不限次数' : m[2].replace('自由トーク ', '自由聊天最多 ').replace('往復まで', ' 轮')}）。达到 Lv.${m[3]} 时，推会来见你。聊天长度由开始时的等级决定。`],
+    [/^Lv\.(\d+) ・ この会話は(\d+)往復(.+)（レベルが上がると長くなります）$/,
+      m => idx === 0 ? `Lv.${m[1]} · This chat is ${m[2]} turns${m[3].includes('無制限') ? ' + unlimited free talk' : ''} (it gets longer as your level rises)`
+        : `Lv.${m[1]} · 本次聊天 ${m[2]} 轮${m[3].includes('無制限') ? '＋自由聊天不限次数' : ''}（等级提升后会变长）`],
+    [/^自由トークはあと(\d+)往復できます。レベルが上がるともっと長く話せます。$/,
+      m => idx === 0 ? `Free talk: ${m[1]} more turns. Level up to talk longer.` : `自由聊天还可以聊 ${m[1]} 轮。提升等级可以聊更久。`],
     [/^「(.+)」の話だね。それ、あなたにとってはどんな意味？もう少し話して。$/,
       m => idx === 0 ? `Talking about "${m[1]}", huh. What does that mean to you? Tell me a bit more.`
         : `是「${m[1]}」的话题呢。那对你来说意味着什么？再多说一点。`],

@@ -37,8 +37,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, ttsVoice:['default','male1','male2','female1','female2'].includes(s.ttsVoice)?s.ttsVoice:'default', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, ttsVoice:'default', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, ttsVoice:['default','male1','male2','female1','female2'].includes(s.ttsVoice)?s.ttsVoice:'default', sentenceLength:s.sentenceLength==='long'?'long':'short', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, ttsVoice:'default', sentenceLength:'short', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -50,7 +50,11 @@ function touchStreak(){
   state.lastDay = t;
 }
 function addXp(n, msg){
+  const beforeLevel = boardLevel(state.xp || 0);
   touchStreak(); state.xp += n; save();
+  if(typeof maybeShowLevelTalkVisit === 'function'){
+    maybeShowLevelTalkVisit(beforeLevel, boardLevel(state.xp || 0));
+  }
   // Reflect the gain in the XP ranking right away (debounced and
   // throttled inside scheduleRankingSync so a burst of gains in one
   // lesson becomes one profile write, not one per question).
@@ -63,12 +67,11 @@ function toast(msg){
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove('show'), 2400);
 }
 
-// ---- Preview-only: oshi talk length linked to learner level ----
-// Enabled ONLY with ?preview=leveltalk so Riko can test-play the idea
-// on the real site screens without changing anything for normal
-// visitors: no card, no conversation-length limit and no extra
-// localStorage writes unless the preview parameter is present.
-// Test XP is kept in a separate preview-only bonus so test-playing
+// ---- Oshi talk length linked to learner level (for everyone) ----
+// Level display, longer conversations as the level rises, and the
+// milestone "oshi comes to visit" special conversation are live for
+// all visitors and run on real XP. Only the test-XP buttons stay
+// behind ?preview=leveltalk, kept in a separate bonus so test-playing
 // never inflates the real XP / ranking.
 const HL_PREVIEW_LEVELTALK = (() => {
   try{ return new URLSearchParams(window.location.search).get('preview') === 'leveltalk'; }
@@ -102,28 +105,28 @@ function previewLevelTalkInfo(){
   };
 }
 function previewLevelTalkCardHtml(context){
-  if(!HL_PREVIEW_LEVELTALK) return '';
   const info = previewLevelTalkInfo();
   const freeText = info.freeLimit === Infinity ? '自由トーク無制限' : `自由トーク ${info.freeLimit}往復まで`;
-  return `<section class="card leveltalk-preview-card" data-context="${esc(context || '')}" data-no-i18n>
-    <div class="eyebrow">Preview ・ テストプレイ中</div>
+  return `<section class="card leveltalk-preview-card" data-context="${esc(context || '')}">
+    <div class="eyebrow">${HL_PREVIEW_LEVELTALK ? 'Preview ・ テストプレイ中' : 'Level ・ レベル'}</div>
     <div class="leveltalk-preview-head">
       <h2 style="margin:2px 0">あなたのレベル Lv.${info.level}</h2>
       <span class="leveltalk-preview-badge">推し会話 ${info.maxTurns}往復</span>
     </div>
-    <p class="muted small" style="margin:4px 0 0">XP ${info.xp.toLocaleString('ja-JP')}（本番XP ${info.realXp.toLocaleString('ja-JP')} ＋ テストXP ${info.bonus.toLocaleString('ja-JP')}）／ 次のレベルまであと ${info.remainingXp.toLocaleString('ja-JP')} XP</p>
+    <p class="muted small" style="margin:4px 0 0">XP ${info.xp.toLocaleString('ja-JP')}${HL_PREVIEW_LEVELTALK ? `（本番XP ${info.realXp.toLocaleString('ja-JP')} ＋ テストXP ${info.bonus.toLocaleString('ja-JP')}）` : ''}／ 次のレベルまであと ${info.remainingXp.toLocaleString('ja-JP')} XP</p>
     <div class="progress" style="margin:12px 0 8px"><i style="width:${info.progress}%"></i></div>
     <p class="muted small" style="margin:0">レベルが上がると推しとの会話が長くなります（今は${info.maxTurns}往復・${freeText}）。Lv.${info.nextMilestone}になると推しが会いに来てくれます。会話の長さは、話し始めた時点のレベルで決まります。</p>
-    <div class="row" style="margin-top:12px">
+    ${HL_PREVIEW_LEVELTALK ? `<div class="row" style="margin-top:12px">
       <button type="button" class="btn pink" data-preview-leveltalk-xp="100">テストXP +100</button>
       <button type="button" class="btn pink" data-preview-leveltalk-xp="500">テストXP +500</button>
       <button type="button" class="btn secondary" data-preview-leveltalk-reset>テストXPをリセット</button>
     </div>
-    <p class="muted small" style="margin:8px 0 0">※プレビュー用リンクでのみ表示されます。テストXPは本番XPやランキングには反映されません。</p>
+    <p class="muted small" style="margin:8px 0 0">※テストXPはプレビュー用リンクでのみ使えます。本番XPやランキングには反映されません。</p>` : ''}
   </section>`;
 }
+const HL_LEVELTALK_SEEN_KEY = 'hangul-life-leveltalk-seen-milestone';
 function showLevelTalkVisit(level){
-  if(!HL_PREVIEW_LEVELTALK) return;
+  try{ localStorage.setItem(HL_LEVELTALK_SEEN_KEY, String(Math.floor(level / 5) * 5)); }catch{}
   document.querySelector('.leveltalk-visit-overlay')?.remove();
   const visual = resolveOshiVisual(state.oshi);
   const name = state.oshi?.name || 'ハングルうさぎ';
@@ -153,7 +156,7 @@ function showLevelTalkVisit(level){
   overlay.addEventListener('click', e => { if(e.target === overlay) close(); });
   overlay.querySelector('[data-leveltalk-visit-close]')?.addEventListener('click', close);
   // The special conversation is reachable ONLY from this level-up
-  // visit overlay (preview only); it is never part of the normal
+  // visit overlay; it is never part of the normal
   // mock-conversation scenarios.
   overlay.querySelector('[data-leveltalk-visit-talk]')?.addEventListener('click', () => {
     close();
@@ -162,7 +165,6 @@ function showLevelTalkVisit(level){
   overlay.querySelector('[data-leveltalk-visit-talk]')?.focus();
 }
 function maybeShowLevelTalkVisit(beforeLevel, afterLevel){
-  if(!HL_PREVIEW_LEVELTALK) return;
   if(afterLevel >= 5 && Math.floor(afterLevel / 5) > Math.floor(beforeLevel / 5)){
     setTimeout(() => showLevelTalkVisit(afterLevel), 60);
   }
@@ -174,7 +176,7 @@ function refreshLevelTalkPreviewCards(){
   bindLevelTalkPreview();
 }
 function bindLevelTalkPreview(){
-  if(!HL_PREVIEW_LEVELTALK) return;
+  if(!HL_PREVIEW_LEVELTALK) return; // test-XP buttons exist only in preview
   $$('[data-preview-leveltalk-xp]').forEach(btn => btn.addEventListener('click', () => {
     const before = previewLevelTalkInfo();
     previewLevelTalkBonus += Number(btn.dataset.previewLeveltalkXp) || 0;
@@ -192,7 +194,7 @@ function bindLevelTalkPreview(){
   }));
 }
 function previewLevelTalkTurns(turns, maxTurns){
-  if(!HL_PREVIEW_LEVELTALK || turns.length <= maxTurns) return turns;
+  if(turns.length <= maxTurns) return turns;
   const picked = [];
   for(let i = 0; i < maxTurns; i++){
     const idx = Math.floor(i * (turns.length - 1) / Math.max(1, maxTurns - 1));
@@ -200,6 +202,225 @@ function previewLevelTalkTurns(turns, maxTurns){
   }
   return picked;
 }
+
+// ---- Preview-only: Japanese-learning mode test play ----
+// Enabled ONLY with ?preview=japanese. Normal visitors see no change
+// at all. The registered oshi (photo / mini character) stays exactly
+// as-is; only the language being learned switches to Japanese, and
+// the body text can be Korean / English / Chinese (saved per device).
+const HL_PREVIEW_JAPANESE = (() => {
+  try{ return new URLSearchParams(window.location.search).get('preview') === 'japanese'; }
+  catch{ return false; }
+})();
+const HL_PREVIEW_JAPANESE_LANG_KEY = 'hangul-life-preview-japanese-lang';
+let jpPreviewLang = 'ko';
+if(HL_PREVIEW_JAPANESE){
+  try{
+    const saved = localStorage.getItem(HL_PREVIEW_JAPANESE_LANG_KEY);
+    if(['ko','en','zh'].includes(saved)) jpPreviewLang = saved;
+  }catch{}
+}
+const JP_PREVIEW_UI = {
+  ko: {badge:'테스트 플레이 · 특별 링크에서만 보여요', title:'최애와 함께 일본어 공부',
+    lead:'최애 캐릭터는 그대로, 배우는 언어만 일본어로 바꿨어요. 설명 언어는 한국어·영어·중국어 중에서 고를 수 있어요.',
+    langLabel:'설명 언어', greetings:'인사', words:'단어', grammar:'문법', talk:'회화', speak:'발음 연습', quiz:'퀴즈', oshiTalk:'최애와 일본어로 대화',
+    listen:'듣기', slow:'천천히', correct:'정답! 잘했어요.', wrong:'아쉬워요. 정답은 이거예요: ', send:'보내기',
+    placeholder:'일본어로 입력해 보세요 (예: だいすき)',
+    quizQ:'「잘 먹겠습니다」를 일본어로 하면?', talkLead:'일본어로 대답해 보세요. 최애가 일본어로 반응해요.',
+    fanmade:'※ 팬메이드 연습용 대화예요. 본인의 실제 발언이 아니에요.',
+    register:'최애를 등록하면 사진과 미니 캐릭터가 그대로 나와요.', registerBtn:'최애 등록하러 가기',
+    kana:'히라가나부터: あ い う え お / か き く け こ — 소리 내어 읽어 보세요.'},
+  en: {badge:'Test play · only visible via the special link', title:'Learn Japanese with your bias',
+    lead:'Your bias stays exactly the same — only the language you learn switches to Japanese. Explanations can be in Korean, English, or Chinese.',
+    langLabel:'Explanation language', greetings:'Greetings', words:'Words', grammar:'Grammar', talk:'Conversation', speak:'Pronunciation', quiz:'Quiz', oshiTalk:'Chat in Japanese with your bias',
+    listen:'Listen', slow:'Slow', correct:'Correct! Well done.', wrong:'Not quite. The answer is: ', send:'Send',
+    placeholder:'Type in Japanese (e.g. だいすき)',
+    quizQ:'How do you say “thank you for the meal” (before eating) in Japanese?', talkLead:'Reply in Japanese and your bias will react in Japanese.',
+    fanmade:'* Fan-made practice conversation. Not the person’s actual words.',
+    register:'Register a bias and their photo and mini character will appear here as-is.', registerBtn:'Register your bias',
+    kana:'Start with hiragana: あ い う え お / か き く け こ — read them out loud.'},
+  zh: {badge:'测试游玩 · 仅通过特别链接可见', title:'和推一起学日语',
+    lead:'推的角色保持不变，只是学习的语言换成了日语。讲解语言可以在韩语·英语·中文中选择。',
+    langLabel:'讲解语言', greetings:'问候', words:'单词', grammar:'语法', talk:'会话', speak:'发音练习', quiz:'测验', oshiTalk:'用日语和推聊天',
+    listen:'听', slow:'慢速', correct:'答对了！做得好。', wrong:'差一点。正确答案是：', send:'发送',
+    placeholder:'用日语输入（例：だいすき）',
+    quizQ:'“我开动了”用日语怎么说？', talkLead:'用日语回答，推会用日语回应你。',
+    fanmade:'※ 粉丝自制练习对话，并非本人实际发言。',
+    register:'登记推之后，照片和迷你角色会原样显示在这里。', registerBtn:'去登记推',
+    kana:'先从平假名开始：あ い う え お / か き く け こ — 朗读出来吧。'}
+};
+// [Japanese, reading, meaning ko, meaning en, meaning zh]
+const JP_PREVIEW_GREETINGS = [
+  ['こんにちは','konnichiwa','안녕하세요 (낮 인사)','Hello (daytime)','你好（白天）'],
+  ['おはようございます','ohayou gozaimasu','안녕하세요 (아침, 정중)','Good morning (polite)','早上好（礼貌）'],
+  ['こんばんは','konbanwa','안녕하세요 (저녁)','Good evening','晚上好'],
+  ['ありがとうございます','arigatou gozaimasu','감사합니다','Thank you very much','非常感谢'],
+  ['すみません','sumimasen','죄송합니다 / 실례합니다','Excuse me / Sorry','不好意思 / 对不起'],
+  ['いただきます','itadakimasu','잘 먹겠습니다','Thank you for the meal (before eating)','我开动了'],
+  ['ごちそうさまでした','gochisousama deshita','잘 먹었습니다','Thank you for the meal (after eating)','我吃好了，谢谢款待'],
+  ['だいすき','daisuki','정말 좋아해','I really like / love you','非常喜欢']
+];
+const JP_PREVIEW_WORDS = [
+  ['推し','おし · oshi','최애','my bias / favorite','推（最喜欢的人）'],
+  ['歌','うた · uta','노래','song','歌'],
+  ['夢','ゆめ · yume','꿈','dream','梦'],
+  ['友達','ともだち · tomodachi','친구','friend','朋友'],
+  ['今日','きょう · kyou','오늘','today','今天'],
+  ['明日','あした · ashita','내일','tomorrow','明天'],
+  ['水','みず · mizu','물','water','水'],
+  ['ご飯','ごはん · gohan','밥','rice / meal','饭'],
+  ['学校','がっこう · gakkou','학교','school','学校'],
+  ['勉強','べんきょう · benkyou','공부','study','学习'],
+  ['嬉しい','うれしい · ureshii','기쁘다','happy / glad','高兴'],
+  ['頑張る','がんばる · ganbaru','열심히 하다 / 힘내다','to do one’s best','加油 / 努力']
+];
+const JP_PREVIEW_GRAMMAR = [
+  ['〜は〜です','わたしは がくせいです。','「~은/는 ~입니다」 자기소개 기본형','“A is B” — the basic self-introduction pattern','“A是B”——自我介绍的基本句型'],
+  ['〜が好きです','うたが すきです。','「~을/를 좋아해요」','“I like ~”','“我喜欢~”'],
+  ['〜へ行きます','がっこうへ いきます。','「~에 가요」 방향의 へ는 “에”로 읽어요','“I go to ~” (へ is read “e”)','“去~”（へ读作 e）'],
+  ['〜てください','ゆっくり はなしてください。','「~해 주세요」 부탁 표현','“Please do ~”','“请~”的请求表达']
+];
+const JP_PREVIEW_TALK = [
+  ['A','こんにちは！今日も日本語の勉強を頑張ろう。','안녕! 오늘도 일본어 공부 열심히 하자.','Hi! Let’s study Japanese hard today too.','你好！今天也努力学日语吧。'],
+  ['B','はい、よろしくお願いします。','네, 잘 부탁해요.','Yes, please take care of me / let’s do our best.','好的，请多关照。'],
+  ['A','好きな歌を教えて。','좋아하는 노래를 알려줘.','Tell me a song you like.','告诉我你喜欢的歌吧。'],
+  ['B','この歌が大好きです。','이 노래를 정말 좋아해요.','I love this song.','我非常喜欢这首歌。']
+];
+const JP_PREVIEW_SPEAK = [
+  ['ありがとうございます。','감사합니다.','Thank you very much.','非常感谢。'],
+  ['日本語を勉強しています。','일본어를 공부하고 있어요.','I am studying Japanese.','我正在学日语。'],
+  ['推しの歌が大好きです。','최애의 노래를 정말 좋아해요.','I love my bias’s songs.','我非常喜欢推的歌。'],
+  ['明日も一緒に頑張りましょう。','내일도 같이 힘내요.','Let’s do our best together tomorrow too.','明天也一起加油吧。']
+];
+function jpPreviewMeaning(item){ return item[{ko:2,en:3,zh:4}[jpPreviewLang]] || item[2]; }
+function jpPreviewListenBtn(text, slow){
+  const ui = JP_PREVIEW_UI[jpPreviewLang];
+  return `<button type="button" class="speak-btn" data-jp-speak="${esc(text)}" data-jp-rate="${slow ? '0.62' : '0.92'}">${slow ? esc(ui.slow) : esc(ui.listen)}</button>`;
+}
+function viewJapanesePreview(){
+  if(!HL_PREVIEW_JAPANESE){ viewHome(); return; }
+  const ui = JP_PREVIEW_UI[jpPreviewLang];
+  const visual = resolveOshiVisual(state.oshi);
+  const name = state.oshi?.name || '';
+  const card = item => `<article class="card soft jp-preview-card">
+      <div class="jp-preview-jp">${esc(item[0])}</div>
+      <div class="muted small">${esc(item[1])}</div>
+      <p style="margin:6px 0">${esc(jpPreviewMeaning(item))}</p>
+      <div class="row">${jpPreviewListenBtn(item[0])}</div></article>`;
+  $('#app').innerHTML = `<div data-no-i18n class="jp-preview">
+  <section class="hero jp-preview-hero">
+    <div class="big-hangul" aria-hidden="true">あ</div>
+    <div class="eyebrow">Japanese Life ・ Preview</div>
+    <h1>${esc(ui.title)}</h1>
+    <p class="lead">${esc(ui.lead)}</p>
+    <p><span class="leveltalk-preview-badge">${esc(ui.badge)}</span></p>
+    <div class="jp-preview-oshi">
+      ${visual.image ? `<img class="jp-preview-photo" src="${esc(visual.image)}" alt="">` : ''}
+      ${visual.mini && visual.mini !== visual.image ? `<img class="jp-preview-mini" src="${esc(visual.mini)}" alt="">` : ''}
+      ${name ? `<div><strong>${esc(name)}</strong>${state.oshi.group ? ` <span class="muted small">${esc(state.oshi.group)}</span>` : ''}</div>`
+        : `<div><p class="muted small" style="margin:0 0 8px">${esc(ui.register)}</p><button class="btn pink" data-nav="oshi">${esc(ui.registerBtn)}</button></div>`}
+    </div>
+    <h3 style="margin:16px 0 8px">${esc(ui.langLabel)}</h3>
+    <div class="chips jp-preview-langs">${[['ko','한국어'],['en','English'],['zh','中文']].map(([id,label]) =>
+      `<button type="button" class="chip ${jpPreviewLang === id ? 'active' : ''}" data-jp-lang="${id}">${label}</button>`).join('')}</div>
+    <p class="muted small" style="margin-top:12px">${esc(ui.kana)}</p>
+  </section>
+
+  <h2>${esc(ui.greetings)}</h2>
+  <div class="grid">${JP_PREVIEW_GREETINGS.map(card).join('')}</div>
+
+  <h2>${esc(ui.words)}</h2>
+  <div class="grid">${JP_PREVIEW_WORDS.map(card).join('')}</div>
+
+  <h2>${esc(ui.grammar)}</h2>
+  <div class="grid">${JP_PREVIEW_GRAMMAR.map(g => `<article class="card soft jp-preview-card">
+      <div class="jp-preview-jp">${esc(g[0])}</div>
+      <p style="margin:6px 0">${esc(g[1])}</p>
+      <p class="muted small" style="margin:0 0 8px">${esc(g[2 + {ko:0,en:1,zh:2}[jpPreviewLang]])}</p>
+      <div class="row">${jpPreviewListenBtn(g[1])}</div></article>`).join('')}</div>
+
+  <h2>${esc(ui.talk)}</h2>
+  <section class="card jp-preview-talk">
+    ${JP_PREVIEW_TALK.map(line => `<div class="jp-preview-line ${line[0] === 'B' ? 'is-me' : ''}">
+      <div><div class="jp-preview-jp" style="font-size:17px">${esc(line[1])}</div>
+      <div class="muted small">${esc(line[2 + {ko:0,en:1,zh:2}[jpPreviewLang]])}</div></div>
+      ${jpPreviewListenBtn(line[1])}</div>`).join('')}
+  </section>
+
+  <h2>${esc(ui.speak)}</h2>
+  <div class="grid">${JP_PREVIEW_SPEAK.map(s => `<article class="card soft jp-preview-card">
+      <div class="jp-preview-jp" style="font-size:18px">${esc(s[0])}</div>
+      <p class="muted small" style="margin:6px 0 8px">${esc(s[1 + {ko:0,en:1,zh:2}[jpPreviewLang]])}</p>
+      <div class="row">${jpPreviewListenBtn(s[0])}${jpPreviewListenBtn(s[0], true)}</div></article>`).join('')}</div>
+
+  <h2>${esc(ui.quiz)}</h2>
+  <section class="card">
+    <p style="margin-top:0"><strong>${esc(ui.quizQ)}</strong></p>
+    <div class="jp-preview-choices">
+      ${['いただきます','ごちそうさまでした','こんばんは'].map(c =>
+        `<button type="button" class="btn secondary jp-preview-choice" data-jp-quiz="${esc(c)}">${esc(c)}</button>`).join('')}
+    </div>
+    <p id="jpQuizFeedback" class="muted" style="margin:12px 0 0"></p>
+  </section>
+
+  <h2>${esc(ui.oshiTalk)}</h2>
+  <section class="card jp-preview-oshi-talk">
+    <p class="muted small" style="margin-top:0">${esc(ui.talkLead)}</p>
+    <div id="jpOshiChat" class="jp-preview-chat"></div>
+    <div class="jp-preview-choices" style="margin-top:12px">
+      ${['こんにちは！','だいすき！','ありがとう！','日本語を勉強しています'].map(c =>
+        `<button type="button" class="btn secondary jp-preview-choice" data-jp-talk="${esc(c)}">${esc(c)}</button>`).join('')}
+    </div>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="jpTalkInput" class="mock-free-input" maxlength="120" placeholder="${esc(ui.placeholder)}" style="flex:1">
+      <button type="button" class="btn pink" id="jpTalkSend">${esc(ui.send)}</button>
+    </div>
+    <p class="muted small" style="margin:10px 0 0">${esc(ui.fanmade)}</p>
+  </section>
+  </div>`;
+  $$('[data-jp-lang]').forEach(btn => btn.addEventListener('click', () => {
+    jpPreviewLang = btn.dataset.jpLang;
+    try{ localStorage.setItem(HL_PREVIEW_JAPANESE_LANG_KEY, jpPreviewLang); }catch{}
+    viewJapanesePreview();
+    mountCompanionsIn($('#app'));
+  }));
+  $$('[data-jp-speak]').forEach(btn => btn.addEventListener('click', () =>
+    speak(btn.dataset.jpSpeak, Number(btn.dataset.jpRate || 0.92), 'default', 'ja')));
+  $$('[data-jp-quiz]').forEach(btn => btn.addEventListener('click', () => {
+    const ok = btn.dataset.jpQuiz === 'いただきます';
+    $('#jpQuizFeedback').textContent = ok ? ui.correct : ui.wrong + 'いただきます';
+  }));
+  const chat = $('#jpOshiChat');
+  const bubble = (text, me) => {
+    const d = document.createElement('div');
+    d.className = 'jp-preview-bubble' + (me ? ' is-me' : '');
+    d.innerHTML = (me ? '' : `<strong>${esc(name || '推し')}</strong><br>`) + esc(text);
+    chat.appendChild(d);
+    d.scrollIntoView?.({block:'nearest', behavior:'smooth'});
+  };
+  const replyFor = text => {
+    const t = String(text || '');
+    if(/だいすき|大好き|すき/.test(t)) return 'えっ…ありがとう。照れるけど、すごく嬉しい。俺も応援してるよ。';
+    if(/ありがとう/.test(t)) return 'どういたしまして。また一緒に勉強しようね。';
+    if(/こんにちは|おはよう|こんばんは/.test(t)) return 'こんにちは！今日も日本語、頑張ろうね。';
+    if(/勉強/.test(t)) return 'すごいね。少しずつで大丈夫だよ。声に出して読んでみて。';
+    if(/歌|うた/.test(t)) return '歌が好きなんだね。好きな歌で覚えると、言葉が残るよ。';
+    return 'うん、聞いてるよ。その気持ち、日本語で言えたね。';
+  };
+  bubble('こんにちは！今日は一緒に日本語を勉強しよう。', false);
+  const sendTalk = text => {
+    const clean = String(text || '').trim();
+    if(!clean) return;
+    bubble(clean, true);
+    setTimeout(() => { bubble(replyFor(clean), false); }, 450);
+  };
+  $$('[data-jp-talk]').forEach(btn => btn.addEventListener('click', () => sendTalk(btn.dataset.jpTalk)));
+  $('#jpTalkSend')?.addEventListener('click', () => { sendTalk($('#jpTalkInput').value); $('#jpTalkInput').value = ''; });
+  $('#jpTalkInput')?.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ sendTalk(e.target.value); e.target.value = ''; }
+  });
+}
+
 // ---- Preview-only special conversation after a level-up visit ----
 // Reachable ONLY from the "oshi came to visit" overlay above, never
 // from the normal mock-conversation scenarios, and only with
@@ -435,7 +656,6 @@ function buildLevelTalkSpecialTurns(level){
   return {title: theme.title, turns};
 }
 function startLevelTalkSpecialConversation(level){
-  if(!HL_PREVIEW_LEVELTALK) return;
   const visual = resolveOshiVisual(state.oshi);
   const name = state.oshi?.name || 'ハングルうさぎ';
   const built = buildLevelTalkSpecialTurns(level);
@@ -704,7 +924,7 @@ function ttsChunks(text, maxLen=180){
 }
 
 
-function speakFallbackSynth(text, rate, token){
+function speakFallbackSynth(text, rate, token, lang='ko'){
   if(!('speechSynthesis' in window)){
     if(token === speakToken) toast('このブラウザでは音声読み上げが使えません');
     return;
@@ -712,8 +932,8 @@ function speakFallbackSynth(text, rate, token){
   startSilentLoop();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'ko-KR'; u.rate = rate;
-  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
+  u.lang = lang === 'ja' ? 'ja-JP' : 'ko-KR'; u.rate = rate;
+  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang === 'ja' ? 'ja' : 'ko'));
   if(voice) u.voice = voice;
   const done = () => { if(token === speakToken) stopSilentLoopSoon(); };
   u.onend = done;
@@ -738,7 +958,7 @@ function ensureTtsElement(){
   ttsAudioEl.volume = 1;
   return ttsAudioEl;
 }
-function speak(text, rate=0.92, voiceId){
+function speak(text, rate=0.92, voiceId, lang='ko'){
   // Everything up to playback runs synchronously inside the tap
   // handler: iOS blocks media playback whose user-gesture chain was
   // broken by an await / setTimeout. Playback goes through the
@@ -752,9 +972,9 @@ function speak(text, rate=0.92, voiceId){
   const chunks = ttsChunks(text);
   if(!chunks.length) return;
   startSilentLoop();
-  speakViaAudioElement(text, rate, token, chunks, voiceId || state.ttsVoice || 'default');
+  speakViaAudioElement(text, rate, token, chunks, voiceId || state.ttsVoice || 'default', lang);
 }
-function speakViaAudioElement(text, rate, token, chunks, voiceId){
+function speakViaAudioElement(text, rate, token, chunks, voiceId, lang='ko'){
   const el = ensureTtsElement();
   try{ el.pause(); }catch{}
   // Existing callers pass speechSynthesis rates (0.68 slow / 0.92
@@ -772,17 +992,17 @@ function speakViaAudioElement(text, rate, token, chunks, voiceId){
     const q = encodeURIComponent(chunks[idx++]);
     // Same-origin proxy: Google returns 404 to requests carrying this
     // site's Referer, so direct streaming never produced audio.
-    el.src = `/api/tts?q=${q}` + (voiceId && voiceId !== 'default' ? `&voice=${encodeURIComponent(voiceId)}` : '');
+    el.src = `/api/tts?q=${q}` + (lang === 'ja' ? '&lang=ja' : '') + (voiceId && voiceId !== 'default' && lang !== 'ja' ? `&voice=${encodeURIComponent(voiceId)}` : '');
     const p = el.play();
     if(p && p.catch) p.then(() => { started = true; }).catch(err => {
       if(token !== speakToken) return;
-      if(!started){ toast('音声を再生できませんでした（' + (err?.name || 'error') + '）'); speakFallbackSynth(text, rate, token); }
+      if(!started){ toast('音声を再生できませんでした（' + (err?.name || 'error') + '）'); speakFallbackSynth(text, rate, token, lang); }
     });
   };
   el.onended = playNext;
   el.onerror = () => {
     if(token !== speakToken) return;
-    if(!started){ toast('音声を取得できませんでした'); speakFallbackSynth(text, rate, token); }
+    if(!started){ toast('音声を取得できませんでした'); speakFallbackSynth(text, rate, token, lang); }
     else playNext();
   };
   playNext();
@@ -813,11 +1033,44 @@ function bindTtsVoiceCard(){
   }));
 }
 
+// ---- 文章の長さ (短い / 長い) ----
+// Advanced (TOPIK 5-6) sentences come in a short and a long version
+// with the SAME difficulty: same abstract vocabulary, same advanced
+// grammar, same themes -- only the sentence length changes. The
+// choice is saved and applies wherever sentences appear (pronunciation,
+// dictation, lessons, word/grammar examples, level test). Default: short.
+const sentenceLength = () => state.sentenceLength === 'long' ? 'long' : 'short';
+const pickSentence = (ko, ja, koShort, jaShort) =>
+  sentenceLength() === 'short' && koShort ? {ko: koShort, ja: jaShort || ja} : {ko, ja};
+const wordExample = w => pickSentence(w.ex, w.exJa, w.exShort, w.exJaShort);
+const grammarExample = (g, n) => n === 2
+  ? pickSentence(g.ex2, g.ex2Ja, g.ex2Short, g.ex2JaShort)
+  : pickSentence(g.ex1, g.ex1Ja, g.ex1Short, g.ex1JaShort);
+const practiceSentence = p => pickSentence(p.ko, p.ja, p.koShort, p.jaShort);
+function sentenceLengthCardHtml(){
+  const cur = sentenceLength();
+  return `<section class="card sentence-length-card">
+    <h3>文章の長さ</h3>
+    <p class="muted small">上級の文章を短く／長く選べます。難易度（TOPIKレベル・語彙・文法）は変わりません。</p>
+    <div class="chips sentence-length-select">${[['short','短い'],['long','長い']].map(([id,label]) =>
+      `<button class="chip ${cur === id ? 'active' : ''}" data-sentence-length="${id}">${label}</button>`).join('')}</div>
+  </section>`;
+}
+function bindSentenceLengthCard(onChange){
+  $$('[data-sentence-length]').forEach(btn => btn.addEventListener('click', () => {
+    if(state.sentenceLength === btn.dataset.sentenceLength) return;
+    state.sentenceLength = btn.dataset.sentenceLength;
+    save();
+    $$('[data-sentence-length]').forEach(b => b.classList.toggle('active', b.dataset.sentenceLength === state.sentenceLength));
+    if(onChange) onChange();
+  }));
+}
+
 let currentView = 'home';
 function nav(view){
   currentView = view;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,ranking:viewRanking,news:viewNews,test:viewTest,letter:viewLetter,search:viewSearch};
+  const views = {home:viewHome,lesson:viewLesson,oshi:viewOshi,hangul:viewHangul,speak:viewSpeak,words:viewWords,grammar:viewGrammar,talk:viewTalk,native:viewNative,listen:viewListen,write:viewWrite,typing:viewTyping,board:viewBoard,ranking:viewRanking,news:viewNews,test:viewTest,letter:viewLetter,search:viewSearch,japanese:viewJapanesePreview};
   (views[view] || viewHome)();
   mountCompanionsIn($('#app'));
   window.scrollTo({top:0,behavior:'smooth'});
@@ -1033,9 +1286,12 @@ function viewHome(){
     </div>
   </section>
 
+  ${HL_PREVIEW_JAPANESE ? `<section class="card jp-preview-banner" data-no-i18n><strong>Japanese Life ・ Preview</strong><p class="muted small">日本語勉強モードのテストプレイ中です。</p><button class="btn pink" data-nav="japanese">日本語モードを開く</button></section>` : ''}
   ${previewLevelTalkCardHtml('home')}
 
   ${ttsVoiceCardHtml()}
+
+  ${sentenceLengthCardHtml()}
 
   ${!state.boardPromoSeen && !state.boardSetupDone ? `<section class="board-intro" id="boardIntro">
     <img src="/oshi/mini-mascot.png" alt="" class="board-intro-mascot">
@@ -1121,6 +1377,7 @@ function viewHome(){
   }), 2500);
   bindNotifyCard();
   bindTtsVoiceCard();
+  bindSentenceLengthCard();
   bindLevelTalkPreview();
   loadHomeNews();
   loadHomeRanking();
@@ -1732,6 +1989,7 @@ function viewSpeak(){
   <div class="eyebrow">Pronunciation</div><h1>発音チェック</h1>
   <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音して端末内のAIが聞き取る方法で、スマホでもPCでも採点できます。</p>
   ${ttsVoiceCardHtml()}
+  ${sentenceLengthCardHtml()}
   <div class="chips" id="speakLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <label class="field">練習文<select id="practiceSelect"></select></label>
@@ -1756,12 +2014,12 @@ function viewSpeak(){
   let rate = .92;
   const fill = level => {
     const list = level==='すべて' ? D.practice : D.practice.filter(p=>p.level===level);
-    $('#practiceSelect').innerHTML = list.map(p=>`<option value="${D.practice.indexOf(p)}">[${esc(p.level)}] ${esc(p.ko)}</option>`).join('');
+    $('#practiceSelect').innerHTML = list.map(p=>`<option value="${D.practice.indexOf(p)}">[${esc(p.level)}] ${esc(practiceSentence(p).ko)}</option>`).join('');
     updatePractice();
   };
   const updatePractice = () => {
     const p = D.practice[+$('#practiceSelect').value || 0];
-    $('#practiceKo').textContent = p.ko; $('#practiceJa').textContent = p.ja;
+    const sent = practiceSentence(p); $('#practiceKo').textContent = sent.ko; $('#practiceJa').textContent = sent.ja;
     $('#speakResult').innerHTML = '';
   };
   const showScore = (heard, area, sourceLabel) => {
@@ -1782,6 +2040,13 @@ function viewSpeak(){
   }));
   fill('すべて');
   bindTtsVoiceCard();
+  bindSentenceLengthCard(() => {
+    const keep = $('#practiceSelect').value;
+    const lv = $('#speakLevels .chip.active')?.dataset.level || 'すべて';
+    fill(lv);
+    if([...$('#practiceSelect').options].some(o => o.value === keep)) $('#practiceSelect').value = keep;
+    updatePractice();
+  });
   // 上級文はTOPIK聞き取りに近い自然な速度で聞く
   const practiceRate = normal => {
     const p = D.practice[+$('#practiceSelect').value || 0];
@@ -3013,7 +3278,7 @@ function buildMockConversation(scenarioId, opts = {}){
     turns.push({oshiKo:'아, 그러고 보니 한국어로 한마디 해 줄래요? 목소리 듣고 싶어요.',
       oshiJa:'あ、そういえば韓国語で一言言ってくれますか？声が聞きたいです。',
       action:'speak', prompt:'推しにこう返してみよう',
-      target:wordA.ex, targetJa:wordA.exJa, highlightWords:highlight(wordA),
+      target:wordExample(wordA).ko, targetJa:wordExample(wordA).ja, highlightWords:highlight(wordA),
       ack:scenario.speakWordAck});
   }
   turns.push(choiceTurn(scenario.stages[2], 2));
@@ -3370,24 +3635,24 @@ function buildLesson(level, opts = {}){
     sub:kind==='word' ? item.cat : kind==='grammar' ? item.level : 'ネイティブ表現'});
   const wordQ = (w, reverse) => reverse
     ? {type:'word', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'単語クイズ', prompt:`「${w.ja}」は韓国語で？`, sub:w.cat, ko:w.ko, ja:w.ja,
-       options:choices(w.ko, [...nearWords(w).map(x=>x.ko), ...sameCat(w).map(x=>x.ko)], wordPool.map(x=>x.ko)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`}
+       options:choices(w.ko, [...nearWords(w).map(x=>x.ko), ...sameCat(w).map(x=>x.ko)], wordPool.map(x=>x.ko)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${wordExample(w).ko}（${wordExample(w).ja}）`}
     : {type:'word', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'単語クイズ', prompt:'この単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja, kana:w.kana,
-       options:choices(w.ja, [...nearWords(w).map(x=>x.ja), ...sameCat(w).map(x=>x.ja)], wordPool.map(x=>x.ja)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${w.ex}（${w.exJa}）`};
+       options:choices(w.ja, [...nearWords(w).map(x=>x.ja), ...sameCat(w).map(x=>x.ja)], wordPool.map(x=>x.ja)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${wordExample(w).ko}（${wordExample(w).ja}）`};
   const listenQ = w => ({type:'listen', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'聞いて選ぶ', prompt:'聞こえた単語の意味は？', sub:w.cat, ko:w.ko, ja:w.ja,
     options:choices(w.ja, [...nearWords(w).map(x=>x.ja), ...sameCat(w).map(x=>x.ja)], wordPool.map(x=>x.ja)), explain:`聞こえたのは ${w.ko}（${w.kana}）＝ ${w.ja} でした。`});
   const grammarQ = g => ({type:'grammar', scored:true, kind:'grammar', item:g, itemId:lessonItemId('grammar',g), label:'文法クイズ', prompt:'空欄に入るのは？', sub:g.level, ko:g.quiz, ja:g.meaning,
     options:shuffle(g.options.map((text,i)=>({text, ok:i===g.answer}))),
-    explain:`${g.pattern}（${g.meaning}）：${g.rule}。例：${g.ex1}（${g.ex1Ja}）`});
+    explain:`${g.pattern}（${g.meaning}）：${g.rule}。例：${grammarExample(g,1).ko}（${grammarExample(g,1).ja}）`});
   const nativeQ = n => ({type:'native', scored:true, kind:'native', item:n, itemId:lessonItemId('native',n), label:'ネイティブ表現クイズ', prompt:'この表現の意味は？', sub:'使う場面に注意', ko:n.expr, ja:n.meaning, kana:n.kana,
     options:choices(n.meaning, [...nearNative(n).map(x=>x.meaning), ...nativePool.map(x=>x.meaning)]),
     explain:`${n.expr}（${n.kana}）＝ ${n.meaning}。${n.nuance} 注意：${n.caution}`});
   const otherQ = x => x.kind==='grammar' ? grammarQ(x.item) : nativeQ(x.item);
   const writeQ = w => ({type:'write', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書きレッスン', prompt:'指でなぞって書いてください', sub:w.cat, ko:w.ko, ja:w.ja});
   const typeQ = w => ({type:'typing', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'キーボード打ち込み', prompt:'韓国語キーボードで打ち込んでください', sub:w.cat, ko:w.ko, ja:w.ja});
-  const dictQ = w => ({type:'dictation', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:w.cat, ko:w.ex, ja:w.exJa,
-    explain:`正解：${w.ex}（${w.exJa}）`});
-  const speakWordQ = w => ({type:'speak', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'発音', prompt:'声に出して読んでください', sub:w.cat, target:w.ex, ko:w.ex, ja:w.exJa});
-  const speakPracticeQ = p => ({type:'speak', scored:true, kind:'practice', item:p, itemId:`p:${p.ko}`, label:'発音', prompt:'声に出して読んでください', sub:p.level, target:p.ko, ko:p.ko, ja:p.ja});
+  const dictQ = w => { const ex = wordExample(w); return {type:'dictation', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:w.cat, ko:ex.ko, ja:ex.ja,
+    explain:`正解：${ex.ko}（${ex.ja}）`}; };
+  const speakWordQ = w => { const ex = wordExample(w); return {type:'speak', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'発音', prompt:'声に出して読んでください', sub:w.cat, target:ex.ko, ko:ex.ko, ja:ex.ja}; };
+  const speakPracticeQ = p => { const sent = practiceSentence(p); return {type:'speak', scored:true, kind:'practice', item:p, itemId:`p:${p.ko}`, label:'発音', prompt:'声に出して読んでください', sub:p.level, target:sent.ko, ko:sent.ko, ja:sent.ja}; };
   // 発音文は選んだレベルの文を優先し、下のレベルは復習として後ろに回す
   const practices = conf.practice
     ? conf.practice.flatMap(lv => shuffle(practicePool.filter(p=>p.level===lv)))
@@ -3964,14 +4229,14 @@ function startMockConversation(scenarioId, isJaShown){
   });
   const scenario = built.scenario;
   const usedWords = built.usedWords;
-  const previewInfo = HL_PREVIEW_LEVELTALK ? previewLevelTalkInfo() : null;
+  const previewInfo = previewLevelTalkInfo();
   const turns = previewInfo ? previewLevelTalkTurns(built.turns, previewInfo.maxTurns) : built.turns;
   const visual = resolveOshiVisual(state.oshi);
   let turnIdx = 0, xpEarned = 0;
   const gain = n => {
-    const beforeLevel = HL_PREVIEW_LEVELTALK ? previewLevelTalkInfo().level : 0;
+    const beforeLevel = previewLevelTalkInfo().level;
     xpEarned += n; addXp(n, '');
-    if(HL_PREVIEW_LEVELTALK) maybeShowLevelTalkVisit(beforeLevel, previewLevelTalkInfo().level);
+    maybeShowLevelTalkVisit(beforeLevel, previewLevelTalkInfo().level);
   };
   area.innerHTML = `<section class="mock-chat" style="margin-top:16px">
     <div class="mock-chat-head">
@@ -4171,6 +4436,7 @@ function viewLesson(){
       ${companionHtml(state.streak >= 2 ? 'streak' : 'start', state.lessonsDone || 0)}
       <h3>レベルを選ぶ</h3>
       <div class="chips" id="lessonLevels">${LESSON_LEVELS.map(l=>`<button class="chip ${l===level?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
+      ${sentenceLengthCardHtml()}
       <div class="grid2">
         <article class="card soft"><div class="stat">新出 3つ</div><p class="muted small">新しい単語・文法は紹介カードで意味を覚えてから、後半でクイズに出ます</p></article>
         <article class="card pink"><div class="stat">発音 3回</div><p class="muted small">録音してAI採点。60点以上で合格するまで次へ進めません。再挑戦は何回でもできます</p></article>
@@ -4182,6 +4448,7 @@ function viewLesson(){
       level = ch.dataset.level;
       $$('#lessonLevels .chip').forEach(x=>x.classList.toggle('active', x===ch));
     }));
+    bindSentenceLengthCard();
     $('#lessonStart').addEventListener('click', start);
   };
   const start = () => {
@@ -4211,22 +4478,24 @@ function viewLesson(){
     if(q.type === 'intro' || q.type === 'remind'){
       const it = q.item;
       if(q.kind === 'word'){
+        const ex = wordExample(it);
         body = `<div class="intro-box">
           <p class="ko lesson-target">${esc(it.ko)}</p><p class="kana">${esc(it.kana)}</p>
           <p class="intro-meaning">${esc(it.ja)}</p>
-          <div class="intro-example"><p class="ko">${esc(it.ex)}</p><p class="muted small">${esc(it.exJa)}</p></div>
+          <div class="intro-example"><p class="ko">${esc(ex.ko)}</p><p class="muted small">${esc(ex.ja)}</p></div>
           <div class="row"><button class="speak-btn" data-speak="${esc(it.ko)}">単語を聞く</button>
-          <button class="speak-btn" data-speak="${esc(it.ex)}" data-rate="0.8">例文を聞く</button></div>
+          <button class="speak-btn" data-speak="${esc(ex.ko)}" data-rate="0.8">例文を聞く</button></div>
         </div>`;
       }else if(q.kind === 'grammar'){
+        const ex1 = grammarExample(it, 1), ex2 = grammarExample(it, 2);
         body = `<div class="intro-box">
           <p class="ko lesson-target">${esc(it.pattern)}</p>
           <p class="intro-meaning">${esc(it.meaning)}</p>
           <p><strong>つなぎ方：</strong>${esc(it.rule)}</p>
-          <div class="intro-example"><p class="ko">${esc(it.ex1)}</p><p class="muted small">${esc(it.ex1Ja)}</p>
-          <p class="ko">${esc(it.ex2)}</p><p class="muted small">${esc(it.ex2Ja)}</p></div>
+          <div class="intro-example"><p class="ko">${esc(ex1.ko)}</p><p class="muted small">${esc(ex1.ja)}</p>
+          <p class="ko">${esc(ex2.ko)}</p><p class="muted small">${esc(ex2.ja)}</p></div>
           ${it.note ? `<p class="muted small">${esc(it.note)}</p>` : ''}
-          <div class="row"><button class="speak-btn" data-speak="${esc(it.ex1)}" data-rate="0.8">例文を聞く</button></div>
+          <div class="row"><button class="speak-btn" data-speak="${esc(ex1.ko)}" data-rate="0.8">例文を聞く</button></div>
         </div>`;
       }else{
         body = `<div class="intro-box">
@@ -4301,7 +4570,7 @@ function viewLesson(){
         speakBtn.addEventListener('click',()=>{
           speakBtn.disabled = true;
           const it = q.item;
-          const target = q.kind === 'word' ? it.ex : q.kind === 'grammar' ? it.ex1 : it.expr;
+          const target = q.kind === 'word' ? wordExample(it).ko : q.kind === 'grammar' ? grammarExample(it, 1).ko : it.expr;
           let rewarded = false;
           mountAiPronunciation($('#lessonIntroMount'), {
             target, passScore: 60, recordLabel: '録音してAI採点',
@@ -4431,6 +4700,7 @@ function viewWords(){
   $('#app').innerHTML=`
   <div class="eyebrow">Vocabulary</div><h1>単語 ${D.words.length}語</h1>
   <p class="lead">フラッシュカードで間隔反復、検索、4択クイズができます。カタカナ読みは目安です。</p>
+  ${sentenceLengthCardHtml()}
   <div class="chips" id="wordCats">${cats.map((c,i)=>`<button class="chip ${i===0?'active':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
   <label class="field">単語検索<input type="text" id="wordSearch" placeholder="韓国語・日本語・カタカナで検索"></label>
   <h2>フラッシュカード</h2><section class="card flash" id="flash"></section>
@@ -4439,11 +4709,11 @@ function viewWords(){
   let cat='すべて';
   const filtered=()=>{
     const q=$('#wordSearch').value.trim().toLowerCase();
-    return D.words.filter(w=>(cat==='すべて'||w.cat===cat)&&(!q||`${w.ko} ${w.kana} ${w.ja} ${w.ex}`.toLowerCase().includes(q)));
+    return D.words.filter(w=>(cat==='すべて'||w.cat===cat)&&(!q||`${w.ko} ${w.kana} ${w.ja} ${w.ex} ${w.exShort || ''}`.toLowerCase().includes(q)));
   };
   const renderList=()=>{
     const list=filtered();
-    $('#wordList').innerHTML=list.length?list.map(w=>`<article class="card"><div class="row" style="justify-content:space-between"><div><span class="ko">${esc(w.ko)}</span> <span class="kana">${esc(w.kana)}</span></div><button class="speak-btn" data-speak="${esc(w.ko)}">聞く</button></div><p><strong>${esc(w.ja)}</strong> <span class="muted small">${esc(w.cat)}</span></p><p class="ko" style="font-size:16px">${esc(w.ex)}</p><p class="muted small">${esc(w.exJa)}</p>${state.learned[w.ko]?'<span class="chip active">覚えた</span>':''}</article>`).join(''):'<div class="feedback">該当する単語がありません。</div>';
+    $('#wordList').innerHTML=list.length?list.map(w=>{const ex=wordExample(w);return `<article class="card"><div class="row" style="justify-content:space-between"><div><span class="ko">${esc(w.ko)}</span> <span class="kana">${esc(w.kana)}</span></div><button class="speak-btn" data-speak="${esc(w.ko)}">聞く</button></div><p><strong>${esc(w.ja)}</strong> <span class="muted small">${esc(w.cat)}</span></p><p class="ko" style="font-size:16px">${esc(ex.ko)}</p><p class="muted small">${esc(ex.ja)}</p>${state.learned[w.ko]?'<span class="chip active">覚えた</span>':''}</article>`;}).join(''):'<div class="feedback">該当する単語がありません。</div>';
   };
   let flashWord=null, flipped=false;
   const nextFlash=()=>{
@@ -4456,8 +4726,8 @@ function viewWords(){
     if(!flashWord){$('#flash').innerHTML='<p>単語がありません。</p>';return;}
     $('#flash').innerHTML=flipped?`
       <div><div class="ko">${esc(flashWord.ko)}</div><p class="kana">${esc(flashWord.kana)}</p><p style="font-size:22px"><strong>${esc(flashWord.ja)}</strong></p>
-      <p class="ko" style="font-size:17px">${esc(flashWord.ex)}</p><p class="muted">${esc(flashWord.exJa)}</p>
-      <div class="row" style="justify-content:center"><button class="speak-btn" data-speak="${esc(flashWord.ex)}">例文を聞く</button><button class="btn secondary" id="flashAgain">まだ</button><button class="btn pink" id="flashKnown">覚えた</button></div></div>`
+      <p class="ko" style="font-size:17px">${esc(wordExample(flashWord).ko)}</p><p class="muted">${esc(wordExample(flashWord).ja)}</p>
+      <div class="row" style="justify-content:center"><button class="speak-btn" data-speak="${esc(wordExample(flashWord).ko)}">例文を聞く</button><button class="btn secondary" id="flashAgain">まだ</button><button class="btn pink" id="flashKnown">覚えた</button></div></div>`
     :`<div><div class="ko">${esc(flashWord.ko)}</div><p class="muted">${esc(flashWord.cat)}</p><div class="row" style="justify-content:center"><button class="speak-btn" data-speak="${esc(flashWord.ko)}">発音を聞く</button><button class="btn" id="flashFlip">意味を見る</button></div></div>`;
     $('#flashFlip')?.addEventListener('click',()=>{flipped=true;renderFlash();});
     $('#flashAgain')?.addEventListener('click',()=>{
@@ -4490,6 +4760,7 @@ function viewWords(){
     $$('#wordCats .chip').forEach(x=>x.classList.remove('active'));ch.classList.add('active');cat=ch.dataset.cat;renderList();nextFlash();renderQuiz();
   }));
   $('#wordSearch').addEventListener('input',()=>{renderList();nextFlash();});
+  bindSentenceLengthCard(()=>{renderList();renderFlash();});
   renderList(); nextFlash(); renderQuiz();
 }
 
@@ -4498,18 +4769,19 @@ function viewGrammar(){
   $('#app').innerHTML=`
   <div class="eyebrow">Grammar</div><h1>文法 ${D.grammar.length}項目</h1>
   <p class="lead">パターン、接続ルール、例文、注意点をまとめて確認できます。穴埋めクイズで定着させましょう。</p>
+  ${sentenceLengthCardHtml()}
   <div class="chips" id="grammarLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <h2>穴埋めクイズ</h2><section class="card" id="grammarQuiz"></section>
   <h2>文法一覧</h2><div class="grid2" id="grammarList"></div>`;
   let level='すべて';
   const filtered=()=>level==='すべて'?D.grammar:D.grammar.filter(g=>g.level===level);
   const renderList=()=>{
-    $('#grammarList').innerHTML=filtered().map(g=>`<article class="card">
+    $('#grammarList').innerHTML=filtered().map(g=>{const ex1=grammarExample(g,1),ex2=grammarExample(g,2);return `<article class="card">
       <div class="eyebrow">${esc(g.level)}</div><h3 style="font-size:24px">${esc(g.pattern)}</h3>
       <p><strong>${esc(g.meaning)}</strong></p><p class="muted"><strong>接続：</strong>${esc(g.rule)}</p>
-      <p class="ko" style="font-size:17px">${esc(g.ex1)} <button class="speak-btn" data-speak="${esc(g.ex1)}">聞く</button></p><p class="muted small">${esc(g.ex1Ja)}</p>
-      <p class="ko" style="font-size:17px">${esc(g.ex2)} <button class="speak-btn" data-speak="${esc(g.ex2)}">聞く</button></p><p class="muted small">${esc(g.ex2Ja)}</p>
-      <div class="feedback"><strong>注意：</strong>${esc(g.note)}</div></article>`).join('');
+      <p class="ko" style="font-size:17px">${esc(ex1.ko)} <button class="speak-btn" data-speak="${esc(ex1.ko)}">聞く</button></p><p class="muted small">${esc(ex1.ja)}</p>
+      <p class="ko" style="font-size:17px">${esc(ex2.ko)} <button class="speak-btn" data-speak="${esc(ex2.ko)}">聞く</button></p><p class="muted small">${esc(ex2.ja)}</p>
+      <div class="feedback"><strong>注意：</strong>${esc(g.note)}</div></article>`;}).join('');
   };
   const renderQuiz=()=>{
     const g=sample(filtered(),1)[0];
@@ -4518,7 +4790,7 @@ function viewGrammar(){
     <div class="options">${options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div><div id="gqFeedback"></div>`;
     $$('#grammarQuiz .option').forEach(btn=>btn.addEventListener('click',()=>{
       const ok=btn.dataset.ok==='true'; btn.classList.add(ok?'correct':'wrong');
-      $('#gqFeedback').innerHTML=`<div class="feedback ${ok?'good':'bad'}">${ok?'正解です。':'おしいです。'} <strong>${esc(g.pattern)}</strong>：${esc(g.rule)}<br><span class="ko" style="font-size:16px">${esc(g.ex1)}</span><br><button class="btn secondary" id="gqNext">次の問題</button></div>`;
+      $('#gqFeedback').innerHTML=`<div class="feedback ${ok?'good':'bad'}">${ok?'正解です。':'おしいです。'} <strong>${esc(g.pattern)}</strong>：${esc(g.rule)}<br><span class="ko" style="font-size:16px">${esc(grammarExample(g,1).ko)}</span><br><button class="btn secondary" id="gqNext">次の問題</button></div>`;
       if(ok)addXp(5,'文法クイズ正解');
       $('#gqNext').addEventListener('click',renderQuiz);
     }));
@@ -4526,6 +4798,7 @@ function viewGrammar(){
   $$('#grammarLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
     $$('#grammarLevels .chip').forEach(x=>x.classList.remove('active'));ch.classList.add('active');level=ch.dataset.level;renderList();renderQuiz();
   }));
+  bindSentenceLengthCard(()=>renderList());
   renderList(); renderQuiz();
 }
 
@@ -4578,6 +4851,7 @@ function viewListen(){
   $('#app').innerHTML=`
   <div class="eyebrow">Dictation</div><h1>リスニング書き取り</h1>
   <p class="lead">レベルを選んで、TTSで文を聞いて韓国語で入力してください。句読点の違いは採点に影響しません。</p>
+  ${sentenceLengthCardHtml()}
   <div class="chips" id="dictLevels">${levels.map(l=>`<button class="chip ${l===level?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <div class="row"><button class="btn blue" id="dictSlow">ゆっくり聞く</button><button class="btn" id="dictNormal">普通に聞く</button><span class="chip active" id="dictLevel">${esc(current.level)}</span></div>
@@ -4586,15 +4860,17 @@ function viewListen(){
     <div id="dictResult"></div>
   </section>`;
   // 上級の書き取りはTOPIK聞き取りに近い自然な速度にする
-  $('#dictSlow').addEventListener('click',()=>speak(current.ko,current.level==='上級'?.8:.68));
-  $('#dictNormal').addEventListener('click',()=>speak(current.ko,current.level==='上級'?1.12:.95));
+  $('#dictSlow').addEventListener('click',()=>speak(practiceSentence(current).ko,current.level==='上級'?.8:.68));
+  $('#dictNormal').addEventListener('click',()=>speak(practiceSentence(current).ko,current.level==='上級'?1.12:.95));
+  bindSentenceLengthCard(()=>{$('#dictInput').value='';$('#dictResult').innerHTML='';});
   $('#dictCheck').addEventListener('click',()=>{
     const input=$('#dictInput').value;
-    const {score,marks}=scoreSpeech(current.ko,input);
+    const sent=practiceSentence(current);
+    const {score,marks}=scoreSpeech(sent.ko,input);
     $('#dictResult').innerHTML=`<div class="feedback ${score>=80?'good':''}"><div class="score">${score}<span class="small">点</span></div>
-    <p><strong>正解：</strong><span class="ko" style="font-size:18px">${esc(current.ko)}</span></p>
+    <p><strong>正解：</strong><span class="ko" style="font-size:18px">${esc(sent.ko)}</span></p>
     <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
-    <p class="muted">${esc(current.ja)}</p></div>`;
+    <p class="muted">${esc(sent.ja)}</p></div>`;
     addXp(score>=80?15:5,'書き取り完了');
   });
   const nextDict=()=>{current=sample(poolFor(),1)[0];$('#dictLevel').textContent=current.level;$('#dictInput').value='';$('#dictResult').innerHTML='';};
@@ -4620,8 +4896,16 @@ const TEST_FIELD_ADVICE = {
 function pickStageQuestions(stage){
   const picked = TEST_FIELDS.flatMap(f => sample(stage.questions.filter(q => q.field === f), TEST_PER_FIELD));
   return shuffle(picked).map(q => {
-    const opts = shuffle(q.options.map((t,i) => ({t, ok:i === q.answer})));
-    return {...q, options:opts.map(o => o.t), answer:opts.findIndex(o => o.ok)};
+    // 文章の長さ設定: 短い版では問題文・音声文・本文・選択肢だけを
+    // 短くし、語彙・文法・推論の難易度と正解は変えない。
+    const src = sentenceLength() === 'short' ? {
+      ...q,
+      q: q.qShort || q.q,
+      options: q.optionsShort || q.options,
+      extra: q.extraShort || q.extra
+    } : q;
+    const opts = shuffle(src.options.map((t,i) => ({t, ok:i === src.answer})));
+    return {...src, options:opts.map(o => o.t), answer:opts.findIndex(o => o.ok)};
   });
 }
 function judgeTestLevel(cleared){
@@ -4645,7 +4929,9 @@ function viewTest(){
   $('#app').innerHTML = `
   <div class="eyebrow">Level Test</div><h1>レベル判定テスト</h1>
   <p class="lead">入門 → 初級 → 中級 → 上級の段階式です。各ステージ8問（単語・文法・リスニング・読解）で、6問以上正解すると次へ進みます。届かないステージで判定が終わるので、難しすぎる問題を延々と解くことはありません。最短8問・最長32問です。</p>
+  ${sentenceLengthCardHtml()}
   <section class="card" id="testArea"></section>`;
+  bindSentenceLengthCard();
   const area = $('#testArea');
 
   const stageChips = () => `<div class="chips test-stages">${stages.map((st,i) =>
@@ -4827,8 +5113,8 @@ function viewLetter(){
 function viewSearch(){
   const q=$('#globalSearch').value.trim().toLowerCase();
   const match=s=>!q||String(s).toLowerCase().includes(q);
-  const words=D.words.filter(w=>match(`${w.ko} ${w.kana} ${w.ja} ${w.cat} ${w.ex}`));
-  const grammar=D.grammar.filter(g=>match(`${g.pattern} ${g.meaning} ${g.level} ${g.ex1} ${g.ex2}`));
+  const words=D.words.filter(w=>match(`${w.ko} ${w.kana} ${w.ja} ${w.cat} ${w.ex} ${w.exShort || ''}`));
+  const grammar=D.grammar.filter(g=>match(`${g.pattern} ${g.meaning} ${g.level} ${g.ex1} ${g.ex2} ${g.ex1Short || ''} ${g.ex2Short || ''}`));
   const native=D.native.filter(n=>match(`${n.expr} ${n.kana} ${n.meaning} ${n.nuance}`));
   const scenes=D.scenes.flatMap(s=>s.phrases.map(p=>({scene:s.title,ko:p[0],ja:p[1]}))).filter(p=>match(`${p.scene} ${p.ko} ${p.ja}`));
   $('#app').innerHTML=`
@@ -6299,7 +6585,15 @@ function viewBoardSetup(isEdit){
 
 renderTop();
 try{
-  nav('home');
+  nav(HL_PREVIEW_JAPANESE ? 'japanese' : 'home');
+  setTimeout(() => {
+    try{
+      const level = previewLevelTalkInfo().level;
+      const milestone = Math.floor(level / 5) * 5;
+      const seen = Number(localStorage.getItem(HL_LEVELTALK_SEEN_KEY) || 0);
+      if(milestone >= 5 && seen < milestone) showLevelTalkVisit(level);
+    }catch{}
+  }, 800);
   // Tell the boot watchdog in index.html that the first screen rendered,
   // so it does not auto-reload. If rendering throws (e.g. stale cached
   // data.js mixed with a new app.js), the watchdog reloads once with a

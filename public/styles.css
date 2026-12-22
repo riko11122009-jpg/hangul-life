@@ -592,6 +592,11 @@ input[type=file]{width:100%;padding:10px 0}
 .voice-card h3{margin-top:0}
 .voice-card .chips{margin-bottom:0}
 
+/* 文章の長さ (短い / 長い) */
+.sentence-length-card{margin-top:16px}
+.sentence-length-card h3{margin-top:0}
+.sentence-length-card .chips{margin-bottom:0}
+
 /* Preview-only (?preview=leveltalk): level-linked oshi talk test play.
    These classes are never rendered for normal visitors. */
 .leveltalk-preview-card{background:linear-gradient(160deg,#fff7e8,#fff);border:2px dashed var(--pink)}
@@ -612,3 +617,19 @@ input[type=file]{width:100%;padding:10px 0}
   .leveltalk-visit-mini{width:72px;height:72px;right:-8px}
 }
 .leveltalk-special{border:2px solid var(--pink);background:linear-gradient(180deg,#fff7fb,#f4f6fb)}
+
+/* Preview-only (?preview=japanese): Japanese-learning test play. */
+.jp-preview-hero .big-hangul{color:var(--pink)}
+.jp-preview-oshi{display:flex;gap:14px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.jp-preview-photo{width:96px;height:96px;border-radius:50%;object-fit:cover;object-position:50% 18%;border:4px solid #fff;box-shadow:var(--shadow)}
+.jp-preview-mini{width:72px;height:72px;object-fit:contain;margin-left:-28px}
+.jp-preview-jp{font-size:22px;font-weight:800;line-height:1.35}
+.jp-preview-card{min-height:0}
+.jp-preview-line{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.jp-preview-line:last-child{border-bottom:0}
+.jp-preview-line.is-me{flex-direction:row-reverse;text-align:right}
+.jp-preview-choices{display:flex;gap:8px;flex-wrap:wrap}
+.jp-preview-chat{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto}
+.jp-preview-bubble{max-width:84%;padding:10px 12px;border-radius:16px;background:var(--lav-soft,#f1edff);line-height:1.55;align-self:flex-start}
+.jp-preview-bubble.is-me{align-self:flex-end;background:var(--pink);color:#fff}
+.jp-preview-banner{border:2px dashed var(--pink)}
