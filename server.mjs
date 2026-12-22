@@ -1248,7 +1248,17 @@ async function handleNews(req, res, url){
 const TTS_CACHE_MAX_ENTRIES = 600;
 const TTS_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const TTS_MAX_CONCURRENT = 4; // upstream fetches; extra requests queue briefly
-const ttsCache = new Map(); // q -> {buf, etag}; Map order = LRU order
+// Selectable voices: four DIFFERENT people (never one voice pitch-shifted
+// into several). Edge TTS read-aloud offers only three ko-KR voices, so
+// 女性2 uses a multilingual voice that reads Korean at a higher, cuter
+// pitch. pitch/rate here are small per-voice trims only.
+const TTS_VOICES = {
+  male1:   { name: 'ko-KR-InJoonNeural',            pitch: '+4Hz',  rate: '+2%' },  // 明るく若い爽やかな男性
+  male2:   { name: 'ko-KR-HyunsuMultilingualNeural', pitch: '-10Hz', rate: '-4%' },  // 低くて少しハスキーな男性
+  female1: { name: 'ko-KR-SunHiNeural',             pitch: '+2Hz',  rate: '+0%' },  // 軽くてふわっとした女性
+  female2: { name: 'en-US-AvaMultilingualNeural',   pitch: '+15Hz', rate: '+2%', locale: 'ko-KR' } // 高くて可愛い女性
+};
+const ttsCache = new Map(); // voice|q -> {buf, etag}; Map order = LRU order
 let ttsCacheBytes = 0;
 const ttsInFlight = new Map(); // q -> Promise<entry> (dedupe same sentence)
 let ttsActive = 0;
@@ -1272,17 +1282,65 @@ function ttsCachePut(q, entry){
     ttsCacheBytes -= oldest.buf.length;
   }
 }
-async function ttsFetch(q){
+async function ttsFetchGoogle(q){
+  const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=' + encodeURIComponent(q);
+  const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+  const type = r.headers.get('content-type') || '';
+  if(!r.ok || !type.includes('audio')) throw new Error('tts_upstream_' + r.status);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if(!buf.length) throw new Error('tts_empty');
+  return buf;
+}
+let edgeTtsModule = null;
+async function ttsFetchEdge(q, voice){
+  // Lazy import: the default voice never pays for this, and a broken
+  // optional dependency can only degrade selectable voices to the
+  // Google fallback below, never the whole server.
+  if(!edgeTtsModule) edgeTtsModule = await import('msedge-tts');
+  const { MsEdgeTTS, OUTPUT_FORMAT } = edgeTtsModule;
+  const opts = { connectionTimeoutMs: 8000, synthesisTimeoutMs: 12000 };
+  const proxy = process.env.https_proxy || process.env.HTTPS_PROXY;
+  if(proxy){
+    const { HttpsProxyAgent } = await import('https-proxy-agent');
+    const caPath = process.env.NODE_EXTRA_CA_CERTS;
+    const ca = caPath ? await readFile(caPath).catch(() => undefined) : undefined;
+    opts.agent = new HttpsProxyAgent(proxy, { ca });
+  }
+  const tts = new MsEdgeTTS(opts);
+  try{
+    await tts.setMetadata(voice.name, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
+      voice.locale ? { voiceLocale: voice.locale } : {});
+    const { audioStream } = tts.toStream(q, { pitch: voice.pitch, rate: voice.rate });
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of audioStream){
+      chunks.push(chunk); total += chunk.length;
+      if(total > 2 * 1024 * 1024) throw new Error('tts_edge_too_big');
+    }
+    const buf = Buffer.concat(chunks);
+    if(buf.length < 500) throw new Error('tts_edge_empty');
+    return buf;
+  } finally {
+    try{ tts.close(); }catch{ /* already closed */ }
+  }
+}
+async function ttsFetch(q, voiceId){
   await ttsAcquire();
   try{
-    const api = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ko&q=' + encodeURIComponent(q);
-    const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
-    const type = r.headers.get('content-type') || '';
-    if(!r.ok || !type.includes('audio')) throw new Error('tts_upstream_' + r.status);
-    const buf = Buffer.from(await r.arrayBuffer());
-    if(!buf.length) throw new Error('tts_empty');
+    let buf;
+    const voice = TTS_VOICES[voiceId];
+    if(voice){
+      try{ buf = await ttsFetchEdge(q, voice); }
+      catch(e){
+        // Always audible: fall back to the default Google voice.
+        console.error('[tts] edge failed, google fallback:', voiceId, e?.message || e);
+        buf = await ttsFetchGoogle(q);
+      }
+    } else {
+      buf = await ttsFetchGoogle(q);
+    }
     const entry = { buf, etag: '"' + createHash('sha1').update(buf).digest('hex') + '"' };
-    ttsCachePut(q, entry);
+    ttsCachePut(voiceId + '|' + q, entry);
     return entry;
   } finally {
     ttsRelease();
@@ -1291,15 +1349,17 @@ async function ttsFetch(q){
 async function handleTts(req, res, url){
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 200);
   if(!q){ res.writeHead(400, {'Content-Type':'text/plain; charset=utf-8'}); return res.end('missing q'); }
-  let entry = ttsCache.get(q);
+  const voiceId = TTS_VOICES[url.searchParams.get('voice')] ? url.searchParams.get('voice') : 'default';
+  const key = voiceId + '|' + q;
+  let entry = ttsCache.get(key);
   if(entry){
-    ttsCache.delete(q); ttsCache.set(q, entry); // refresh LRU position
+    ttsCache.delete(key); ttsCache.set(key, entry); // refresh LRU position
   } else {
     // Identical sentences requested at the same time share one fetch.
-    if(!ttsInFlight.has(q)){
-      ttsInFlight.set(q, ttsFetch(q).finally(() => ttsInFlight.delete(q)));
+    if(!ttsInFlight.has(key)){
+      ttsInFlight.set(key, ttsFetch(q, voiceId).finally(() => ttsInFlight.delete(key)));
     }
-    try{ entry = await ttsInFlight.get(q); }
+    try{ entry = await ttsInFlight.get(key); }
     catch(e){
       console.error('[tts] failed:', e?.message || e);
       res.writeHead(502, {'Content-Type':'text/plain; charset=utf-8'});
