@@ -3148,11 +3148,41 @@ function choAdvice(tSyl, tCho, hCho){
   if(tCho === 'ㅇ') return `「${tSyl}」は母音から始まる音です。子音を付けずにそのまま言い始めてみてください`;
   return `「${tSyl}」の最初の${tCho}が${hCho}のように聞こえています。お手本をゆっくり聞いて、口の形をまねしてみてください`;
 }
-function syllableSubCost(tCh, hCh){
+// Batchim are only ever pronounced as the 7 representative sounds
+// ㄱ ㄴ ㄷ ㄹ ㅁ ㅂ ㅇ. When a batchim liaises onto the next syllable,
+// Whisper may spell that one sound with any member of its family
+// (옷이 heard as 옽이/오치, 꽃이 as 꼳이, 부엌에 as 부어게...), so at a
+// liaison site the whole family counts as the same sound. Elsewhere
+// the initial consonants stay fully distinct (사 vs 차 is still wrong).
+const CHO_REP_FAMILY = {
+  'ㄱ': ['ㄱ','ㄲ','ㅋ'],
+  'ㄷ': ['ㄷ','ㄸ','ㅅ','ㅆ','ㅈ','ㅉ','ㅊ','ㅌ'],
+  'ㅂ': ['ㅂ','ㅃ','ㅍ']
+};
+function syllableSubCost(tCh, hCh, tInfo = {}, hInfo = {}){
   if(tCh === hCh) return 0;
   const t = decomposeHangul(tCh), h = decomposeHangul(hCh);
   if(!t || !h) return 1;
-  return (t.cho !== h.cho ? .35 : 0) + (t.jung !== h.jung ? .35 : 0) + (t.jong !== h.jong ? .3 : 0);
+  let choCost = t.cho !== h.cho ? .35 : 0;
+  if(choCost){
+    const rep = tInfo.liaisonRep || hInfo.liaisonRep;
+    const family = rep && CHO_REP_FAMILY[rep];
+    if(family && t.jung === h.jung && family.includes(t.cho) && family.includes(h.cho)) choCost = 0;
+    // ㅎ batchim weakens away (좋아요 -> 조아요); hearing the ㅎ
+    // spelled out (조하요) is the same reading.
+    if(rep === 'ㅎ' && [t.cho, h.cho].sort().join('') === 'ㅇㅎ') choCost = 0;
+  }
+  let jongCost = t.jong !== h.jong ? .3 : 0;
+  if(jongCost){
+    // A batchim kept in the spelling right before a tensified initial
+    // (있어요 heard as 읻써요) is the same sound written two ways;
+    // charge only a little instead of a whole batchim.
+    const kept = t.jong || h.jong;
+    const nextCho = tInfo.nextCho || hInfo.nextCho;
+    if((!t.jong || !h.jong) && t.jung === h.jung && ['ㄱ','ㄷ','ㅂ'].includes(kept) &&
+       ['ㄲ','ㄸ','ㅃ','ㅆ','ㅉ'].includes(nextCho)) jongCost = .1;
+  }
+  return choCost + (t.jung !== h.jung ? .35 : 0) + jongCost;
 }
 
 // Canonicalize a syllable stream to its expected pronunciation so a
@@ -3187,22 +3217,30 @@ function canonicalSyllables(chars){
     if(a.raw || b.raw) continue;
     // Palatalization: 굳이 -> 구지, 같이 -> 가치
     if(['ㄷ','ㅌ'].includes(a.jong) && b.cho === 'ㅇ' && b.jung === 'ㅣ'){
-      b.cho = a.jong === 'ㄷ' ? 'ㅈ' : 'ㅊ'; a.jong = ''; continue;
+      b.cho = a.jong === 'ㄷ' ? 'ㅈ' : 'ㅊ'; b.liaisonRep = 'ㄷ'; a.jong = ''; continue;
     }
-    // Liaison: batchim moves onto a following ㅇ-initial syllable
+    // Liaison: batchim moves onto a following ㅇ-initial syllable.
+    // Remember the representative sound it came from: Whisper may
+    // spell that one sound ㅌ/ㅆ/ㅊ/... instead (see syllableSubCost).
     if(a.jong && b.cho === 'ㅇ'){
       if(a.jong === 'ㅇ'){ /* stays */ }
-      else if(a.jong === 'ㅎ'){ a.jong = ''; }
+      else if(a.jong === 'ㅎ'){ a.jong = ''; b.liaisonRep = 'ㅎ'; }
       else if(JONG_SPLIT[a.jong]){
         const [stay, move] = JONG_SPLIT[a.jong];
-        a.jong = move === 'ㅎ' ? stay : stay;
-        if(move !== 'ㅎ') b.cho = move;
-      } else { b.cho = a.jong; a.jong = ''; }
+        a.jong = stay;
+        if(move !== 'ㅎ'){
+          // 값이 -> 갑씨, 없어요 -> 업써요: the moved consonant
+          // tensifies after an obstruent batchim.
+          b.cho = ['ㄱ','ㄷ','ㅂ'].includes(JONG_REP[stay]) && TENSE_OF[move]
+            ? TENSE_OF[move] : move;
+          b.liaisonRep = JONG_REP[move] || move;
+        } else b.liaisonRep = 'ㅎ';
+      } else { b.cho = a.jong; b.liaisonRep = JONG_REP[a.jong] || a.jong; a.jong = ''; }
       continue;
     }
     // ㅎ aspiration: 놓고 -> 노코, 축하 -> 추카
-    if(a.jong === 'ㅎ' && ASP_OF[b.cho]){ b.cho = ASP_OF[b.cho]; a.jong = ''; continue; }
-    if(b.cho === 'ㅎ' && ASP_OF[a.jong]){ b.cho = ASP_OF[a.jong]; a.jong = ''; continue; }
+    if(a.jong === 'ㅎ' && ASP_OF[b.cho]){ b.cho = ASP_OF[b.cho]; b.liaisonRep = JONG_REP[b.cho]; a.jong = ''; continue; }
+    if(b.cho === 'ㅎ' && ASP_OF[a.jong]){ b.cho = ASP_OF[a.jong]; b.liaisonRep = JONG_REP[a.jong]; a.jong = ''; continue; }
     if(b.cho === 'ㅎ' && a.jong){ a.jong = JONG_REP[a.jong] || a.jong; }
     // Nasalization: 읽는 -> 잉는, 감사합니다 -> 감사함니다
     const rep = JONG_REP[a.jong];
@@ -3213,12 +3251,17 @@ function canonicalSyllables(chars){
     if((a.jong === 'ㄴ' && b.cho === 'ㄹ') || (a.jong === 'ㄹ' && b.cho === 'ㄴ')){
       a.jong = 'ㄹ'; b.cho = 'ㄹ';
     }
-    // Tensification after a batchim: 학교 -> 학꾜, 읽다 -> 익따
-    if(a.jong && ['ㄱ','ㄷ','ㅂ'].includes(JONG_REP[a.jong]) && TENSE_OF[b.cho]){
+    // Tensification after a batchim: 학교 -> 학꾜, 읽다 -> 익따,
+    // 할 수 -> 할 쑤 (after ㄹ too, common in intermediate phrases)
+    if(a.jong && ['ㄱ','ㄷ','ㅂ','ㄹ'].includes(JONG_REP[a.jong]) && TENSE_OF[b.cho]){
       b.cho = TENSE_OF[b.cho];
     }
   }
-  return syl.map(a => a.raw ? a.orig : composeJamo(a.cho, a.jung, a.jong ? (JONG_REP[a.jong] || a.jong) : ''));
+  return syl.map((a, idx) => ({
+    text: a.raw ? a.orig : composeJamo(a.cho, a.jung, a.jong ? (JONG_REP[a.jong] || a.jong) : ''),
+    liaisonRep: a.liaisonRep || '',
+    nextCho: syl[idx + 1] && !syl[idx + 1].raw ? syl[idx + 1].cho : ''
+  }));
 }
 function buildPronunciationFeedback(target, heard){
   const targetWords = normalizeKo(target).split(' ').filter(Boolean);
@@ -3229,8 +3272,9 @@ function buildPronunciationFeedback(target, heard){
   heardWords.forEach(w => { for(const ch of w) hFlat.push({ch}); });
   const tCanon = canonicalSyllables(tFlat.map(x => x.ch));
   const hCanon = canonicalSyllables(hFlat.map(x => x.ch));
-  tFlat.forEach((x, idx) => { x.canon = tCanon[idx]; });
-  hFlat.forEach((x, idx) => { x.canon = hCanon[idx]; });
+  tFlat.forEach((x, idx) => { x.canon = tCanon[idx].text; x.liaisonRep = tCanon[idx].liaisonRep; x.nextCho = tCanon[idx].nextCho; });
+  hFlat.forEach((x, idx) => { x.canon = hCanon[idx].text; x.liaisonRep = hCanon[idx].liaisonRep; x.nextCho = hCanon[idx].nextCho; });
+  const subCost = (t, h) => syllableSubCost(t.canon, h.canon, t, h);
   // Align syllable streams (handles spacing differences, missing words).
   const n = tFlat.length, m = hFlat.length;
   const dp = Array.from({length: n + 1}, () => new Array(m + 1).fill(0));
@@ -3239,7 +3283,7 @@ function buildPronunciationFeedback(target, heard){
   for(let i = 1; i <= n; i++){
     for(let j = 1; j <= m; j++){
       dp[i][j] = Math.min(
-        dp[i-1][j-1] + syllableSubCost(tFlat[i-1].canon, hFlat[j-1].canon),
+        dp[i-1][j-1] + subCost(tFlat[i-1], hFlat[j-1]),
         dp[i-1][j] + 1,
         dp[i][j-1] + 1
       );
@@ -3248,8 +3292,8 @@ function buildPronunciationFeedback(target, heard){
   const ops = [];
   let i = n, j = m;
   while(i > 0 || j > 0){
-    if(i > 0 && j > 0 && Math.abs(dp[i][j] - (dp[i-1][j-1] + syllableSubCost(tFlat[i-1].canon, hFlat[j-1].canon))) < 1e-9){
-      ops.push({type: tFlat[i-1].canon === hFlat[j-1].canon ? 'ok' : 'diff', t: tFlat[i-1], h: hFlat[j-1]});
+    if(i > 0 && j > 0 && Math.abs(dp[i][j] - (dp[i-1][j-1] + subCost(tFlat[i-1], hFlat[j-1]))) < 1e-9){
+      ops.push({type: subCost(tFlat[i-1], hFlat[j-1]) === 0 ? 'ok' : 'diff', t: tFlat[i-1], h: hFlat[j-1]});
       i--; j--;
     } else if(i > 0 && Math.abs(dp[i][j] - (dp[i-1][j] + 1)) < 1e-9){
       ops.push({type: 'missing', t: tFlat[i-1], h: null});
@@ -3339,7 +3383,9 @@ function buildPronunciationFeedback(target, heard){
         addAdvice(`diff-${op.t.ch}-${op.h.ch}`, `「${op.t.ch}」が「${op.h.ch}」のように聞こえています`);
         return;
       }
-      if(t.jong !== h.jong && !liaisonOps.has(opIndex)){
+      // Same representative sound (옷 heard as 옽, 끝 as 끋...): that
+      // is how the batchim is actually pronounced, so no advice.
+      if(t.jong !== h.jong && !(t.jong && h.jong && JONG_REP[t.jong] === JONG_REP[h.jong]) && !liaisonOps.has(opIndex)){
         if(t.jong && !h.jong){
           addAdvice(`jong-drop-${t.jong}`, `「${op.t.ch}」の最後の${t.jong}（パッチム）が聞こえにくくなっています。${batchimTip(t.jong)}`);
         } else if(!t.jong && h.jong){
@@ -3355,7 +3401,9 @@ function buildPronunciationFeedback(target, heard){
           addAdvice(`vowel-${t.jung}-${h.jung}`, `「${op.t.ch}」の母音${t.jung}が${h.jung}のように聞こえています。${t.jung}は${VOWEL_TIPS[t.jung] || ''}`);
         }
       }
-      if(t.cho !== h.cho && !liaisonOps.has(opIndex)){
+      const liaisonFamily = CHO_REP_FAMILY[op.t.liaisonRep || op.h.liaisonRep];
+      const choForgiven = liaisonFamily && liaisonFamily.includes(t.cho) && liaisonFamily.includes(h.cho);
+      if(t.cho !== h.cho && !choForgiven && !liaisonOps.has(opIndex)){
         addAdvice(`cho-${t.cho}-${h.cho}`, choAdvice(op.t.ch, t.cho, h.cho));
       }
     });
@@ -3446,20 +3494,90 @@ function trimSilenceSamples(samples, sampleRate = 16000){
   const len = samples ? samples.length : 0;
   if(!len) return samples;
   const frame = Math.floor(sampleRate * 0.02);
-  const threshold = 0.0015;
-  let first = -1, last = -1;
+  const frameRms = [];
+  let maxRms = 0;
   for(let start = 0; start < len; start += frame){
     const end = Math.min(len, start + frame);
     let s = 0;
     for(let i = start; i < end; i++) s += samples[i] * samples[i];
-    if(Math.sqrt(s / (end - start)) >= threshold){
-      if(first < 0) first = start;
-      last = end;
-    }
+    const rms = Math.sqrt(s / (end - start));
+    frameRms.push(rms);
+    if(rms > maxRms) maxRms = rms;
   }
+  // Adaptive threshold: a fixed one cut the quiet batchim tails and
+  // consonants off low / quiet voices before the AI ever heard them,
+  // and could not trim room hum either. Base it on both the voice
+  // level and the recording's own noise floor.
+  const sorted = [...frameRms].sort((a, b) => a - b);
+  const noiseFloor = sorted[Math.floor(sorted.length * 0.1)] || 0;
+  const threshold = Math.max(0.0004,
+    Math.min(maxRms * 0.2, Math.max(maxRms * 0.015, noiseFloor * 2.5)));
+  let first = -1, last = -1;
+  frameRms.forEach((rms, idx) => {
+    if(rms >= threshold){
+      if(first < 0) first = idx * frame;
+      last = Math.min(len, (idx + 1) * frame);
+    }
+  });
   if(first < 0) return samples;
   const pad = Math.floor(sampleRate * 0.3);
   return samples.slice(Math.max(0, first - pad), Math.min(len, last + pad));
+}
+// Remove DC offset and low rumble (handling noise, room hum) that
+// phone mics add under a low voice. 60Hz keeps the voice itself.
+function highPassSamples(samples, sampleRate = 16000, cutoffHz = 60){
+  const len = samples ? samples.length : 0;
+  if(!len) return samples;
+  let mean = 0;
+  for(let i = 0; i < len; i++) mean += samples[i];
+  mean /= len;
+  const rc = 1 / (2 * Math.PI * cutoffHz);
+  const alpha = rc / (rc + 1 / sampleRate);
+  const out = new Float32Array(len);
+  let prevIn = samples[0] - mean, prevOut = 0;
+  for(let i = 0; i < len; i++){
+    const x = samples[i] - mean;
+    const y = alpha * (prevOut + x - prevIn);
+    out[i] = y;
+    prevIn = x; prevOut = y;
+  }
+  return out;
+}
+// Gentle pre-emphasis: lifts the quiet high-frequency consonants
+// (ㅅ ㅆ ㅌ ㅊ batchim releases...) that sit far below the vowels in
+// a low voice, where Whisper otherwise loses them.
+function preEmphasisSamples(samples, coeff = 0.55){
+  const len = samples ? samples.length : 0;
+  if(!len) return samples;
+  const out = new Float32Array(len);
+  let prev = samples[0];
+  out[0] = samples[0];
+  for(let i = 1; i < len; i++){
+    out[i] = samples[i] - coeff * prev;
+    prev = samples[i];
+  }
+  return out;
+}
+// Soft-knee envelope compression: brings quiet consonants and batchim
+// tails up toward the vowels instead of peak-normalizing the vowels
+// alone. Mild ratio so the voice does not pump or distort.
+function compressSamples(samples, sampleRate = 16000){
+  const len = samples ? samples.length : 0;
+  if(!len) return samples;
+  const threshold = 0.12, ratio = 3;
+  const attack = Math.exp(-1 / (0.005 * sampleRate));
+  const release = Math.exp(-1 / (0.15 * sampleRate));
+  const out = new Float32Array(len);
+  let env = 0;
+  for(let i = 0; i < len; i++){
+    const a = Math.abs(samples[i]);
+    const coeff = a > env ? attack : release;
+    env = coeff * env + (1 - coeff) * a;
+    let gain = 1;
+    if(env > threshold) gain = Math.pow(threshold / env, 1 - 1 / ratio);
+    out[i] = samples[i] * gain;
+  }
+  return out;
 }
 function normalizeSamples(samples, opts = {}){
   const targetPeak = opts.targetPeak ?? 0.9;
@@ -3480,6 +3598,16 @@ function normalizeSamples(samples, opts = {}){
     out[i] = Math.max(-1, Math.min(1, samples[i] * gain));
   }
   return {samples: out, gain, analysis};
+}
+// On-device preparation for the recognizer. Normal path: DC/rumble
+// removal + adaptive trim + volume normalization. Enhanced path
+// (retry for low / quiet voices): also lifts consonants and
+// compresses, so a low voice is heard as clearly as a higher one.
+function prepareSamplesForAsr(samples, opts = {}){
+  const cleaned = highPassSamples(samples);
+  const trimmed = trimSilenceSamples(cleaned);
+  if(!opts.enhance) return normalizeSamples(trimmed);
+  return normalizeSamples(compressSamples(preEmphasisSamples(trimmed)));
 }
 // ---- end audio level helpers ----
 function encodeWav16k(samples){
@@ -3628,10 +3756,11 @@ async function transcribeWithModel(samples, onProgress, modelKey, target, lang =
     task: 'transcribe',
     do_sample: false,
     num_beams: variant.beams || ASR_MODELS[modelKey].beams,
-    // Heavy repetition penalties distort long sentences, where endings
-    // and particles legitimately repeat; keep them light / off there.
-    repetition_penalty: targetLen > 30 ? 1.05 : 1.15,
-    ...(targetLen > 30 ? {} : {no_repeat_ngram_size: 3}),
+    // Heavy repetition penalties distort longer sentences, where
+    // endings and particles legitimately repeat. Intermediate
+    // sentences (~20 syllables) were still getting the heavy setting.
+    repetition_penalty: targetLen > 18 ? 1.05 : 1.15,
+    ...(targetLen > 18 ? {} : {no_repeat_ngram_size: 3}),
     max_new_tokens: Math.max(32, Math.min(128, targetLen * 3 + 24)),
   };
   if(init) options.decoder_input_ids = init;
@@ -3886,7 +4015,7 @@ function mountAiPronunciation(area, opts = {}){
     try{
       // Send the same trimmed, volume-normalized audio the device AI gets.
       const samples = await blobToSamples16k(blob);
-      const normalized = normalizeSamples(trimSilenceSamples(samples));
+      const normalized = prepareSamplesForAsr(samples);
       wav = encodeWav16k(normalized.samples);
       meta = {analysis: meta.analysis || normalized.analysis, gain: normalized.gain};
     }catch{
@@ -3947,8 +4076,9 @@ function mountAiPronunciation(area, opts = {}){
       opts.onError?.();
       return;
     }
-    // Trim long pauses and normalize volume so a quiet voice is heard.
-    const normalized = normalizeSamples(trimSilenceSamples(samples));
+    // Remove rumble, trim long pauses and normalize volume so a
+    // quiet / low voice is heard.
+    const normalized = prepareSamplesForAsr(samples);
     const meta = {analysis, gain: normalized.gain};
     const startedAt = Date.now();
     const modelInfo = ASR_MODELS[resolveAsrModelKey()];
@@ -3973,19 +4103,38 @@ function mountAiPronunciation(area, opts = {}){
         }
         tick();
       }, targetText(), opts.lang || 'ko');
-      // Long (advanced) sentences: if the first pass scored low, listen
-      // once more without the vocabulary prompt and with a wider beam,
-      // and keep whichever hearing matches better. On-device only.
-      const targetSyllables = [...targetText()].filter(ch => ch >= '가' && ch <= '힣').length;
-      if(text && targetSyllables >= 25 && scoreSpeech(targetText(), text).score < 70){
-        phase = '長い文なので、もう一度聞き直して確かめています…';
+      // If the first pass scored low (or heard nothing), listen again
+      // on-device and keep whichever hearing matches better. This used
+      // to be advanced-length only, but intermediate sentences and low
+      // voices fail the same way, so it now covers them too:
+      //  1. enhanced audio (consonants lifted + compression) — the
+      //     low-voice fix, since raising the tone should not be needed
+      //  2. no vocabulary prompt + wider beam, for longer sentences
+      const targetUnits = (opts.lang === 'ja')
+        ? [...targetText()].filter(ch => !/\s/.test(ch)).length
+        : [...targetText()].filter(ch => ch >= '가' && ch <= '힣').length;
+      const bestScore = () => text ? scoreSpeech(targetText(), text).score : 0;
+      if(targetUnits >= 8 && bestScore() < 70){
+        phase = '聞き取りにくかったので、音を整えてもう一度聞き直しています…';
         tick();
         try{
-          const retry = await transcribeOnDevice(normalized.samples, null, targetText(), opts.lang || 'ko', {noPrompt: true, beams: 5});
-          if(retry.text && scoreSpeech(targetText(), retry.text).score > scoreSpeech(targetText(), text).score){
+          const enhanced = prepareSamplesForAsr(samples, {enhance: true});
+          const retry = await transcribeOnDevice(enhanced.samples, null, targetText(), opts.lang || 'ko');
+          if(retry.text && scoreSpeech(targetText(), retry.text).score > bestScore()){
             text = retry.text; usedModel = retry.modelKey;
           }
         }catch{ /* keep the first hearing */ }
+      }
+      if(targetUnits >= 12 && bestScore() < 70){
+        phase = 'もう一度聞き直して確かめています…';
+        tick();
+        try{
+          const enhanced = prepareSamplesForAsr(samples, {enhance: true});
+          const retry = await transcribeOnDevice(enhanced.samples, null, targetText(), opts.lang || 'ko', {noPrompt: true, beams: 5});
+          if(retry.text && scoreSpeech(targetText(), retry.text).score > bestScore()){
+            text = retry.text; usedModel = retry.modelKey;
+          }
+        }catch{ /* keep the best hearing so far */ }
       }
       clearInterval(ticker);
       if(!text){
@@ -4058,7 +4207,11 @@ function mountAiPronunciation(area, opts = {}){
     // 'playback' session rejects mic capture on iOS: switch first.
     prepareForMicrophone();
     try{
-      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      // No browser noise suppression / echo cancellation / auto gain:
+      // they are tuned for calls and can eat a low or quiet voice
+      // (raising the tone made scores jump). We clean up and level
+      // the audio ourselves on-device instead.
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
       chunks = [];
       const mime = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(m=>MediaRecorder.isTypeSupported?.(m));
       recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
