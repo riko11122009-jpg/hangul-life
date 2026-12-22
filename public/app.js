@@ -44,7 +44,9 @@ const sample = (a,n) => shuffle(a).slice(0,n);
 // level-up cards working with their generic lines.
 var OSHI_REACTIONS, OSHI_KEYWORDS, MOCK_SCENARIOS, OSHI_MOCK_TURNS,
   OSHI_JP_TALK_LINE, MOCK_STYLE_LINES, MOCK_CUSTOM_TURNS,
-  OSHI_CHAT_FLAVOR, OSHI_WRONG_GAGS, OSHI_PERSONA, OSHI_CASUAL_REACTIONS;
+  OSHI_CHAT_FLAVOR, OSHI_WRONG_GAGS, OSHI_PERSONA, OSHI_CASUAL_REACTIONS,
+  OSHI_FRAME_LINES,
+  OSHI_MUSIC;
 let oshiChatDataPromise = null;
 function oshiChatDataReady(){
   return !!(OSHI_MOCK_TURNS && OSHI_KEYWORDS && MOCK_SCENARIOS && OSHI_CHAT_FLAVOR);
@@ -1908,6 +1910,7 @@ function viewJapanesePreview(section = 'home'){
     jpPreviewLang = btn.dataset.jpLang;
     try{ localStorage.setItem(HL_PREVIEW_JAPANESE_LANG_KEY, jpPreviewLang); }catch{}
     updateSettingsGearLabel();
+    musicRefreshLabels();
     viewJapanesePreview(jpSection);
     mountCompanionsIn($('#app'));
   }));
@@ -2175,13 +2178,15 @@ ${msg}。
     ? (OSHI_CHAT_FLAVOR[jpPresetId]?.[1] || '') : '';
   const jpPronoun = jpPresetId && typeof oshiPronoun === 'function'
     ? oshiPronoun(jpPresetId) : '私';
+  const jpFrame = key => (typeof memberFrameLine === 'function'
+    ? memberFrameLine(jpPresetId, key)?.[1] : '') || '';
   const script = [
-    jpMemberLine || 'こんにちは！今日は一緒に日本語を勉強しよう。',
+    jpMemberLine || jpFrame('open') || 'こんにちは！今日は一緒に日本語を勉強しよう。',
     jpFlavorJa ? jpFlavorJa.split('。')[0] + '。' : '最近覚えた日本語、教えてくれる？',
-    '最近覚えた日本語、教えてくれる？',
-    '少しずつで大丈夫だよ。声に出して読むと覚えやすいよ。',
-    'いつか日本語で長く話そうね。楽しみにしてる。',
-    '今日も来てくれてありがとう。また明日も一緒に頑張ろう。'
+    jpFrame('generic') || '最近覚えた日本語、教えてくれる？',
+    jpFrame('freeIntro') || '少しずつで大丈夫だよ。声に出して読むと覚えやすいよ。',
+    jpFrame('speakAsk') || 'いつか日本語で長く話そうね。楽しみにしてる。',
+    jpFrame('close') || '今日も来てくれてありがとう。また明日も一緒に頑張ろう。'
   ].filter((v, i, a) => a.indexOf(v) === i).slice(0, info.maxTurns);
   let scriptIdx = 0, freeUsed = 0;
   const updateFreeLeft = () => {
@@ -2197,13 +2202,13 @@ ${msg}。
           (k.keys || []).some(key => key && t.toLowerCase().includes(String(key).toLowerCase())))
       : null;
     if(kwHit) return kwHit.ja;
-    if(/だいすき|大好き|すき/.test(t)) return `えっ…ありがとう。照れるけど、すごく嬉しい。${jpPronoun}も応援してるよ。`;
-    if(/ありがとう/.test(t)) return 'どういたしまして。また一緒に勉強しようね。';
-    if(/こんにちは|おはよう|こんばんは/.test(t)) return 'こんにちは！今日も日本語、頑張ろうね。';
-    if(/勉強/.test(t)) return 'すごいね。少しずつで大丈夫だよ。声に出して読んでみて。';
+    if(/だいすき|大好き|すき/.test(t)) return jpFrame('love') || `えっ…ありがとう。照れるけど、すごく嬉しい。${jpPronoun}も応援してるよ。`;
+    if(/ありがとう/.test(t)) return jpFrame('greetReply') || 'どういたしまして。また一緒に勉強しようね。';
+    if(/こんにちは|おはよう|こんばんは/.test(t)) return jpFrame('open') || 'こんにちは！今日も日本語、頑張ろうね。';
+    if(/勉強/.test(t)) return jpFrame('speakAck') || 'すごいね。少しずつで大丈夫だよ。声に出して読んでみて。';
     if(/歌|うた/.test(t)) return '歌が好きなんだね。好きな歌で覚えると、言葉が残るよ。';
     if(/夢|ゆめ/.test(t)) return '夢の話、いいね。日本語で言えると、もっと近づく気がするよ。';
-    return 'うん、聞いてるよ。その気持ち、日本語で言えたね。';
+    return jpFrame('generic') || 'うん、聞いてるよ。その気持ち、日本語で言えたね。';
   };
   bubble(script[0], false); scriptIdx = 1;
   updateFreeLeft();
@@ -2440,9 +2445,14 @@ function buildLevelTalkSpecialTurns(level){
     ]}
   ];
   const theme = themes[themeIdx];
+  const frameOpen = memberFrameLine(presetId, 'open');
+  const frameCloseReply = memberFrameLine(presetId, 'closeReply');
   const turns = theme.turns.map((turn, i) => ({
-    oshi: toned(turn.oshi, level + i, i === 0 ? 'greeting' : 'chat'),
-    options: turn.options.map(o => ({...o, reply: toned(o.reply, level + i + 2, 'chat')}))
+    oshi: toned(i === 0 && frameOpen ? joinLines(frameOpen, turn.oshi) : turn.oshi,
+      level + i, i === 0 ? 'greeting' : 'chat'),
+    options: turn.options.map(o => ({...o, reply: toned(
+      i === theme.turns.length - 1 && frameCloseReply ? frameCloseReply : o.reply,
+      level + i + 2, 'chat')}))
   }));
   // The member's own question turn, so the special talk is not the
   // same script for everyone either.
@@ -3119,6 +3129,7 @@ $('#globalSearch').addEventListener('keydown', e => { if(e.key === 'Enter') nav(
     jpPreviewActive = !jpPreviewActive;
     paintToggle();
     updateSettingsGearLabel();
+    musicRefreshLabels();
     updateJapaneseTabLabels();
     nav(currentView === 'japanese' ? 'home' : currentView);
   });
@@ -5252,6 +5263,254 @@ function resolveOshiVisual(oshi){
     color: preset ? preset.color : '#ff7eb6'
   };
 }
+// ---- Study-with-music player (test play only: ?preview=music) ----
+// A small official-MV player fixed at the bottom of the screen so a
+// song can keep playing (full length, official YouTube embed) while
+// studying. It lives outside #app, so switching tabs or flipping
+// Korean/Japanese mode never removes it. Normal access never sees
+// it: the launcher is only mounted behind the special link, and the
+// song catalog (oshi-music-data.js) loads only when it is opened,
+// keeping the home screen light. Playback starts only when the user
+// taps play inside the official player; ads may appear depending on
+// the video / viewer (the site cannot remove them).
+const HL_PREVIEW_MUSIC = (() => {
+  try{ return new URLSearchParams(window.location.search).get('preview') === 'music'; }
+  catch{ return false; }
+})();
+const MUSIC_UI = {
+  ja: {open:'推しの曲', title:'推しの曲を流しながら勉強', badge:'テストプレイ',
+    lead:'公式MVをフルで流せます。曲を選んで、プレーヤーの再生ボタンを押してください。タブを切り替えても止まりません。',
+    group:'グループ', song:'曲', ad:'※公式プレーヤーのため、広告が入ることがあります。',
+    close:'閉じる', minimize:'小さくする', expand:'大きくする',
+    loading:'曲リストを読み込み中…', loadFail:'曲リストを読み込めませんでした。', retry:'もう一度読み込む'},
+  en: {open:'Bias songs', title:'Study with your bias’s songs', badge:'Test play',
+    lead:'Play full official MVs. Pick a song, then tap play in the player. It keeps playing when you switch tabs.',
+    group:'Group', song:'Song', ad:'* Official player: ads may appear.',
+    close:'Close', minimize:'Minimize', expand:'Expand',
+    loading:'Loading the song list…', loadFail:'Could not load the song list.', retry:'Load again'},
+  zh: {open:'推的歌曲', title:'边听推的歌曲边学习', badge:'测试体验',
+    lead:'可以完整播放官方MV。选好歌曲后，点击播放器里的播放按钮。切换标签页也不会停止。',
+    group:'组合', song:'歌曲', ad:'※使用官方播放器，可能会出现广告。',
+    close:'关闭', minimize:'缩小', expand:'放大',
+    loading:'正在加载歌曲列表…', loadFail:'歌曲列表加载失败。', retry:'重新加载'},
+  ko: {open:'최애의 곡', title:'최애의 곡을 틀어 놓고 공부', badge:'테스트 플레이',
+    lead:'공식 MV를 풀 버전으로 틀 수 있어요. 곡을 고른 뒤 플레이어의 재생 버튼을 눌러 주세요. 탭을 바꿔도 멈추지 않아요.',
+    group:'그룹', song:'곡', ad:'※공식 플레이어라 광고가 나올 수 있어요.',
+    close:'닫기', minimize:'작게', expand:'크게',
+    loading:'곡 목록을 불러오는 중…', loadFail:'곡 목록을 불러오지 못했어요.', retry:'다시 불러오기'}
+};
+function musicUi(){
+  let lang = window.__HL_LANG || window.HL_LANG || 'ja';
+  try{
+    if(typeof jpPreviewActive !== 'undefined' && jpPreviewActive) lang = jpPreviewLang;
+  }catch{}
+  return MUSIC_UI[lang] || MUSIC_UI.ja;
+}
+const musicState = {open:false, minimized:false, groupId:'', songIdx:0, picked:false};
+let musicDataPromise = null;
+function loadOshiMusicData(){
+  if(typeof OSHI_MUSIC !== 'undefined' && OSHI_MUSIC) return Promise.resolve(true);
+  if(musicDataPromise) return musicDataPromise;
+  musicDataPromise = new Promise(resolve => {
+    const el = document.createElement('script');
+    const done = ok => {
+      el.remove();
+      if(!ok) musicDataPromise = null;
+      resolve(ok && typeof OSHI_MUSIC !== 'undefined' && !!OSHI_MUSIC);
+    };
+    const timer = setTimeout(() => done(false), 20000);
+    el.src = '/oshi-music-data.js?v=' + (window.__HL_VERSION || '');
+    el.onload = () => { clearTimeout(timer); done(true); };
+    el.onerror = () => { clearTimeout(timer); done(false); };
+    document.body.appendChild(el);
+  });
+  return musicDataPromise;
+}
+function musicDefaultGroupId(){
+  const preset = state.oshi ? oshiPresetById(state.oshi.presetId) : null;
+  if(preset) return preset.groupId;
+  if(state.oshi && state.oshi.group){
+    const g = OSHI_GROUPS.find(x => x.name.toLowerCase() === String(state.oshi.group).trim().toLowerCase());
+    if(g) return g.id;
+  }
+  return 'bts';
+}
+function musicSaveSelection(){
+  try{
+    localStorage.setItem('hangul-life-music-preview',
+      JSON.stringify({groupId:musicState.groupId, songIdx:musicState.songIdx}));
+  }catch{}
+}
+function musicRestoreSelection(){
+  try{
+    const saved = JSON.parse(localStorage.getItem('hangul-life-music-preview') || 'null');
+    if(saved && OSHI_GROUPS.some(g => g.id === saved.groupId)){
+      musicState.groupId = saved.groupId;
+      musicState.songIdx = Math.max(0, Number(saved.songIdx) || 0);
+      musicState.picked = true;
+      return;
+    }
+  }catch{}
+  musicState.groupId = musicDefaultGroupId();
+  musicState.songIdx = 0;
+}
+function musicSongs(){
+  return (typeof OSHI_MUSIC !== 'undefined' && OSHI_MUSIC && OSHI_MUSIC[musicState.groupId]) || [];
+}
+function musicSetFrame(){
+  const frame = $('#musicFrame');
+  if(!frame) return;
+  const songs = musicSongs();
+  const song = songs[Math.min(musicState.songIdx, songs.length - 1)];
+  if(!song){ frame.removeAttribute('src'); return; }
+  const group = OSHI_GROUPS.find(g => g.id === musicState.groupId);
+  frame.title = `${group ? group.name + ' ' : ''}${song[0]} (Official MV)`;
+  // No autoplay: playback starts only when the user taps play.
+  frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(song[1])}?rel=0&playsinline=1`;
+}
+function musicFillSelects(){
+  const groupSel = $('#musicGroup');
+  const songSel = $('#musicSong');
+  if(!groupSel || !songSel) return;
+  const groups = OSHI_GROUPS.filter(g =>
+    typeof OSHI_MUSIC === 'undefined' || !OSHI_MUSIC || OSHI_MUSIC[g.id]);
+  groupSel.innerHTML = groups.map(g =>
+    `<option value="${esc(g.id)}"${g.id === musicState.groupId ? ' selected' : ''}>${esc(g.name)}</option>`).join('');
+  const songs = musicSongs();
+  if(musicState.songIdx >= songs.length) musicState.songIdx = 0;
+  songSel.innerHTML = songs.map((s, i) =>
+    `<option value="${i}"${i === musicState.songIdx ? ' selected' : ''}>${esc(s[0])}</option>`).join('');
+}
+function musicRefreshLabels(){
+  if(!HL_PREVIEW_MUSIC) return;
+  const ui = musicUi();
+  const set = (sel, text) => { const el = $(sel); if(el) el.textContent = text; };
+  set('#musicLauncherLabel', ui.open);
+  set('#musicTitle', ui.title);
+  set('#musicBadge', ui.badge);
+  set('#musicLead', ui.lead);
+  set('#musicGroupLabel', ui.group);
+  set('#musicSongLabel', ui.song);
+  set('#musicAdNote', ui.ad);
+  const close = $('#musicClose');
+  if(close){ close.setAttribute('aria-label', ui.close); close.title = ui.close; }
+  const min = $('#musicMinimize');
+  if(min){
+    const label = musicState.minimized ? ui.expand : ui.minimize;
+    min.setAttribute('aria-label', label); min.title = label;
+    min.textContent = musicState.minimized ? '＋' : '–';
+  }
+  const status = $('#musicStatus');
+  if(status && status.dataset.kind) set('#musicStatus', ui[status.dataset.kind] || '');
+  const retry = $('#musicRetry');
+  if(retry) retry.textContent = ui.retry;
+}
+function musicApplyLayout(){
+  const player = $('#musicPlayer');
+  const launcher = $('#musicLauncher');
+  if(!player || !launcher) return;
+  player.hidden = !musicState.open;
+  launcher.hidden = musicState.open;
+  player.classList.toggle('is-minimized', musicState.minimized);
+  document.body.classList.toggle('music-open', musicState.open && !musicState.minimized);
+  document.body.classList.toggle('music-minimized', musicState.open && musicState.minimized);
+  musicRefreshLabels();
+}
+async function musicOpen(){
+  musicState.open = true;
+  musicState.minimized = false;
+  if(!musicState.picked) musicState.groupId = musicDefaultGroupId();
+  musicApplyLayout();
+  const status = $('#musicStatus');
+  if(typeof OSHI_MUSIC === 'undefined' || !OSHI_MUSIC){
+    if(status){ status.dataset.kind = 'loading'; status.hidden = false; }
+    musicRefreshLabels();
+    const ok = await loadOshiMusicData();
+    if(!musicState.open) return;
+    if(!ok){
+      if(status){ status.dataset.kind = 'loadFail'; status.hidden = false; }
+      const retry = $('#musicRetry');
+      if(retry) retry.hidden = false;
+      musicRefreshLabels();
+      return;
+    }
+  }
+  if(status){ status.hidden = true; delete status.dataset.kind; }
+  const retry = $('#musicRetry');
+  if(retry) retry.hidden = true;
+  musicFillSelects();
+  musicSetFrame();
+}
+function musicClose(){
+  musicState.open = false;
+  musicState.minimized = false;
+  const frame = $('#musicFrame');
+  if(frame) frame.removeAttribute('src'); // stop playback
+  musicApplyLayout();
+}
+function initMusicPreview(){
+  if(!HL_PREVIEW_MUSIC || $('#musicDock')) return;
+  musicRestoreSelection();
+  const dock = document.createElement('div');
+  dock.id = 'musicDock';
+  dock.className = 'music-dock';
+  dock.setAttribute('data-no-i18n', '');
+  dock.innerHTML = `
+    <button type="button" id="musicLauncher" class="music-launcher" aria-haspopup="dialog">
+      <span aria-hidden="true">♪</span><span id="musicLauncherLabel"></span>
+    </button>
+    <section id="musicPlayer" class="music-player" role="dialog" aria-labelledby="musicTitle" hidden>
+      <div class="music-head">
+        <div class="music-head-text">
+          <strong id="musicTitle"></strong>
+          <span id="musicBadge" class="music-badge"></span>
+        </div>
+        <button type="button" id="musicMinimize" class="music-icon-btn">–</button>
+        <button type="button" id="musicClose" class="music-icon-btn">×</button>
+      </div>
+      <div class="music-body">
+        <p id="musicLead" class="music-lead"></p>
+        <div class="music-selects">
+          <label class="music-field"><span id="musicGroupLabel"></span>
+            <select id="musicGroup"></select></label>
+          <label class="music-field"><span id="musicSongLabel"></span>
+            <select id="musicSong"></select></label>
+        </div>
+        <p id="musicStatus" class="music-status" hidden></p>
+        <p class="music-retry-row"><button type="button" id="musicRetry" class="btn secondary" hidden></button></p>
+        <div class="music-frame-wrap">
+          <iframe id="musicFrame" title="Official MV"
+            allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+        <p id="musicAdNote" class="music-ad-note"></p>
+      </div>
+    </section>`;
+  document.body.appendChild(dock);
+  $('#musicLauncher').addEventListener('click', musicOpen);
+  $('#musicClose').addEventListener('click', musicClose);
+  $('#musicMinimize').addEventListener('click', () => {
+    musicState.minimized = !musicState.minimized;
+    musicApplyLayout();
+  });
+  $('#musicRetry').addEventListener('click', musicOpen);
+  $('#musicGroup').addEventListener('change', e => {
+    musicState.groupId = e.target.value;
+    musicState.songIdx = 0;
+    musicState.picked = true;
+    musicSaveSelection();
+    musicFillSelects();
+    musicSetFrame();
+  });
+  $('#musicSong').addEventListener('change', e => {
+    musicState.songIdx = Number(e.target.value) || 0;
+    musicState.picked = true;
+    musicSaveSelection();
+    musicSetFrame();
+  });
+  musicApplyLayout();
+}
+
 // Companion speech-bubble lines by scene (fan-made practice templates,
 // Korean + Japanese). Rotated by a seed so they do not repeat every time.
 const COMPANION_MESSAGES = {
@@ -5658,6 +5917,17 @@ function applyOshiTone(line, profile, seed, scene){
   }
   return [ko, ja];
 }
+// Member-specific frame lines (greeting / closing / speak prompt /
+// free-talk intro / love / comfort / generic), written per member in
+// the lazy chat data. Riko's feedback (2026-12-22): reviewing the
+// whole conversation, not just casual replies -- the shared scene
+// frame made everyone sound like the same warm idol. These lines are
+// what the member actually says around their own mock turns.
+function memberFrameLine(presetId, key){
+  const line = presetId && typeof OSHI_FRAME_LINES !== 'undefined'
+    ? OSHI_FRAME_LINES[presetId]?.[key] : null;
+  return line && line[0] && line[1] ? line : null;
+}
 // Builds a 6-turn mock conversation: 4 conversational choice stages
 // (each option carries the oshi's natural reaction to that exact line),
 // a learned-word shadowing turn, and a feeling shadowing turn. Learned
@@ -5683,8 +5953,10 @@ function buildMockConversation(scenarioId, opts = {}){
     if(stageIdx === 2 && wordB){
       options.push({ko:`요즘 「${wordB.ko}」라는 말을 자주 써요 ㅎㅎ`,
         ja:`最近「${wordB.ko}（${wordB.ja}）」という言葉をよく使います。`, ok:true,
-        reply:[`「${wordB.ko}」요? 오, 좋은 말이네요. 저도 오늘부터 써 볼게요.`,
-               `「${wordB.ko}」ですか？お、いい言葉ですね。私も今日から使ってみます。`],
+        reply: (() => { const ack = memberFrameLine(opts.presetId, 'speakAck');
+          return ack ? [`「${wordB.ko}」요? ${ack[0]}`, `「${wordB.ko}」ですか？${ack[1]}`]
+            : [`「${wordB.ko}」요? 오, 좋은 말이네요. 저도 오늘부터 써 볼게요.`,
+               `「${wordB.ko}」ですか？お、いい言葉ですね。私も今日から使ってみます。`]; })(),
         word:wordB});
     }
     const [oshiKo, oshiJa] = toned(stage.oshi, stageIdx, stageIdx === 0 ? 'greeting' : stageIdx === 3 ? 'closing' : 'question');
@@ -5710,27 +5982,40 @@ function buildMockConversation(scenarioId, opts = {}){
     ]
   });
   const firstIdx = (scenario.id === 'live' || scenario.id === 'daily') ? 1 : 0;
-  const stage0 = styleLines
-    ? {...scenario.stages[0], oshi: joinLines(styleLines.openers[rot % styleLines.openers.length], scenario.stages[0].oshi)}
-    : scenario.stages[0];
+  const frame = key => memberFrameLine(presetId, key);
+  const withFrameReply = (stage, key) => {
+    const line = frame(key);
+    if(!line) return stage;
+    return {...stage, options: stage.options.map(o =>
+      o[2] && o[3] !== 'casual' ? [o[0], o[1], 1, line[0], line[1]] : o)};
+  };
+  const stage0raw = frame('open')
+    ? {...scenario.stages[0], oshi: joinLines(frame('open'), scenario.stages[0].oshi)}
+    : styleLines
+      ? {...scenario.stages[0], oshi: joinLines(styleLines.openers[rot % styleLines.openers.length], scenario.stages[0].oshi)}
+      : scenario.stages[0];
+  const stage0 = withFrameReply(stage0raw, 'greetReply');
   const stage1 = memberTurns ? memberStage(memberTurns[firstIdx], scenario.stages[1])
     : memberStage(MOCK_CUSTOM_TURNS[scenario.id], scenario.stages[1]);
   const stage2 = memberTurns ? memberStage(memberTurns[1 - firstIdx], scenario.stages[2])
     : scenario.stages[2];
-  const stage3 = styleLines
-    ? {...scenario.stages[3], oshi: styleLines.closings[rot % styleLines.closings.length]}
-    : scenario.stages[3];
+  const stage3raw = frame('close')
+    ? {...scenario.stages[3], oshi: frame('close')}
+    : styleLines
+      ? {...scenario.stages[3], oshi: styleLines.closings[rot % styleLines.closings.length]}
+      : scenario.stages[3];
+  const stage3 = withFrameReply(stage3raw, 'closeReply');
   const turns = [];
   turns.push(choiceTurn(stage0, 0));
   turns.push(choiceTurn(stage1, 1));
   if(wordA){
-    const ask = styleLines ? styleLines.speakAsk
+    const ask = frame('speakAsk') || (styleLines ? styleLines.speakAsk
       : ['아, 그러고 보니 한국어로 한마디 해 줄래요? 목소리 듣고 싶어요.',
-         'あ、そういえば韓国語で一言言ってくれますか？声が聞きたいです。'];
+         'あ、そういえば韓国語で一言言ってくれますか？声が聞きたいです。']);
     turns.push({oshiKo:ask[0], oshiJa:ask[1],
       action:'speak', prompt:'推しにこう返してみよう',
       target:wordExample(wordA).ko, targetJa:wordExample(wordA).ja, highlightWords:highlight(wordA),
-      ack:scenario.speakWordAck});
+      ack:frame('speakAck') || scenario.speakWordAck});
   }
   turns.push(choiceTurn(stage2, 2));
   const [speakOshiKo, speakOshiJa] = toned(scenario.speak.oshi, 4, 'question');
@@ -5741,9 +6026,11 @@ function buildMockConversation(scenarioId, opts = {}){
   turns.push(choiceTurn(stage3, 3));
   const usedMap = new Map();
   turns.forEach(turn => (turn.highlightWords || []).forEach(w => usedMap.set(w.ko, w)));
-  const outScenario = styleLines
-    ? {...scenario, freeIntro: joinLines(styleLines.openers[(rot + 1) % styleLines.openers.length], scenario.freeIntro)}
-    : scenario;
+  const outScenario = frame('freeIntro')
+    ? {...scenario, freeIntro: frame('freeIntro')}
+    : styleLines
+      ? {...scenario, freeIntro: joinLines(styleLines.openers[(rot + 1) % styleLines.openers.length], scenario.freeIntro)}
+      : scenario;
   return {scenario: outScenario, turns, usedWords:[...usedMap.values()]};
 }
 
@@ -5906,13 +6193,10 @@ function memberAsideLine(presetId, sceneId, step){
   const list = usable.length ? usable : pool;
   const sceneOffset = {yonton:0, weverse:1, live:2, daily:3, special:4}[sceneId] || 0;
   const idx = (asideHash(presetId) + step + sceneOffset) % list.length;
-  const bridges = MOCK_ASIDE_BRIDGES[sceneId] || MOCK_ASIDE_BRIDGES.daily;
-  const bridge = bridges[(asideHash(presetId + sceneId) + step) % bridges.length];
-  const followup = sceneId === 'special' ? ['',''] : MOCK_ASIDE_FOLLOWUPS[(asideHash(sceneId + presetId) + step * 2) % MOCK_ASIDE_FOLLOWUPS.length];
-  let line = list[idx].line;
-  if(bridge[0]) line = joinLines(bridge, line);
-  if(followup[0]) line = joinLines(line, followup);
-  return line;
+  // No shared lead-in / follow-up sentence: the member's own anecdote
+  // stands on its own, so the aside does not sound like the same
+  // template with a different story pasted in (2026-12-22 review).
+  return list[idx].line;
 }
 function mockOkReply(presetId, opt, stageIdx, scenario){
   let line = opt.reply;
@@ -6298,8 +6582,10 @@ function freeTalkAiProfile(presetId){
   const keywords = presetId && typeof OSHI_KEYWORDS !== 'undefined'
     ? (OSHI_KEYWORDS.members?.[presetId] || []).slice(0, 6).map(k => k.ja).filter(Boolean) : [];
   const reactions = presetId && typeof OSHI_REACTIONS !== 'undefined' ? OSHI_REACTIONS[presetId] : null;
-  const samples = [reactions?.right?.[0]?.[1], reactions?.wrong?.[0]?.[1],
-    reactions?.wrong?.[1]?.[1]].filter(Boolean);
+  const frameLines = presetId && typeof OSHI_FRAME_LINES !== 'undefined'
+    ? OSHI_FRAME_LINES[presetId] : null;
+  const samples = [frameLines?.open?.[1], frameLines?.love?.[1],
+    frameLines?.generic?.[1]].filter(Boolean);
   // Thick researched persona (personality / speech / laughter / likes /
   // relations / fan manner). Lives in the lazy chat data, so it is only
   // present once the oshi talk screen has been opened.
@@ -6443,12 +6729,19 @@ function freeTalkReply(text, presetId, count, scenarioId){
   const textHash = [...raw].reduce((a, ch) => a + ch.codePointAt(0), 0);
   const pick = (lines, mood) => naturalizeChatLine(
     lines[(Math.abs(count || 0) + textHash) % lines.length], presetId, mood, count + textHash);
+  const frame = key => memberFrameLine(presetId, key);
+  // The member's own line leads (2 of 3 times); shared pool lines only
+  // rotate in occasionally for variety, so Till does not answer like
+  // Jungkook in the fallback either.
+  const pickOwn = (lines, mood) => (lines.length > 1 && (Math.abs(count || 0) + textHash) % 3 !== 2)
+    ? naturalizeChatLine(lines[0], presetId, mood, count + textHash)
+    : pick(lines, mood);
   const has = (...words) => words.some(w => norm.includes(w) || lower.includes(w));
   const isQ = /[?？]|ですか|かな|の？|教えて|知りたい|뭐|왜|어디|언제|누구|어떻게/.test(raw);
   // Ordered specific -> general, so the reply always answers what was
   // actually said (love / compliment / worry first, never a bare ack).
   if(has('だいすき','大好き','すきだ','すきです','すきー','すき！','すき!','あいして','愛して','사랑해','좋아해','らぶ','love','최애','推しです','推しだ','おしです'))
-    return pick([['아, 갑자기 그렇게 말하면 부끄럽잖아… 나도, 진짜 고마워. 그 마음 오래오래 간직할게.','あ、急にそう言われると照れるじゃん…私も、本当にありがとう。その気持ち、ずっと大事にするね。'],
+    return pickOwn([...(frame('love') ? [frame('love')] : []),['아, 갑자기 그렇게 말하면 부끄럽잖아… 나도, 진짜 고마워. 그 마음 오래오래 간직할게.','あ、急にそう言われると照れるじゃん…私も、本当にありがとう。その気持ち、ずっと大事にするね。'],
                  ['헤헤, 들었어. 그 한마디로 오늘 하루가 다 좋아졌어. 나도 응원하고 있어, 알지?','へへ、聞いたよ。その一言で今日一日が全部いい日になった。私も応援してるよ、分かる？'],
                  ['그 말, 직접 들으니까 심장이 쿵 했어. 고마워, 나도 네 편이야.','その言葉、直接聞いたら心臓がドキッとした。ありがとう、私もあなたの味方だよ。'],
                  ['좋아해 줘서 고마워. 그 마음에 보답할 수 있게 더 열심히 할게.','好きでいてくれてありがとう。その気持ちに応えられるように、もっと頑張るね。']], 'love');
@@ -6467,11 +6760,11 @@ function freeTalkReply(text, presetId, count, scenarioId){
     return pick([['고마워! 축하해 주는 사람이 있어서 오늘은 진짜 특별한 날이야.','ありがとう！祝ってくれる人がいて、今日は本当に特別な日だよ。'],
                  ['와, 기억해 줬구나. 그 마음이 제일 큰 선물이야.','わ、覚えててくれたんだ。その気持ちが一番大きなプレゼントだよ。']], 'happy');
   if(has('さみしい','寂しい','외로워','외롭','かなしい','悲しい','슬퍼','泣','なきたい','우울','つらい','辛い','힘들'))
-    return pick([['괜찮아, 울어도 돼. 말 안 해도 돼, 그냥 여기 같이 있을게.','大丈夫、泣いてもいいよ。話さなくてもいい、ただここに一緒にいるね。'],
+    return pickOwn([...(frame('comfort') ? [frame('comfort')] : []),['괜찮아, 울어도 돼. 말 안 해도 돼, 그냥 여기 같이 있을게.','大丈夫、泣いてもいいよ。話さなくてもいい、ただここに一緒にいるね。'],
                  ['오늘 마음이 무겁구나… 천천히, 네 속도로 가도 돼. 내가 옆에 있을게.','今日は心が重いんだね…ゆっくり、自分のペースで進んでいいよ。私がそばにいるね。'],
                  ['무슨 일 있었어? 말하고 싶어지면 그때 들려줘. 기다릴게.','何かあった？話したくなったら、そのとき聞かせて。待ってるね。']], 'calm');
   if(has('つかれ','疲れ','피곤','ねむい','眠い','졸려','しんどい'))
-    return pick([['오늘도 정말 수고했어. 무리하지 말고, 따뜻한 거 마시고 푹 쉬어.','今日も本当にお疲れさま。無理しないで、温かいもの飲んでゆっくり休んで。'],
+    return pickOwn([...(frame('comfort') ? [frame('comfort')] : []),['오늘도 정말 수고했어. 무리하지 말고, 따뜻한 거 마시고 푹 쉬어.','今日も本当にお疲れさま。無理しないで、温かいもの飲んでゆっくり休んで。'],
                  ['피곤할 땐 쉬는 게 제일 중요해. 내일은 내가 응원할게, 오늘은 자자.','疲れたときは休むのが一番大事。明日は私が応援するから、今日は寝よう。'],
                  ['어디가 제일 피곤해? 어깨? 눈? 오늘은 일찍 자는 거 어때?','どこが一番疲れてる？肩？目？今日は早く寝るのはどう？']], 'calm');
   if(has('がんば','頑張','화이팅','파이팅','応援して','おうえん'))
@@ -6577,7 +6870,7 @@ function freeTalkReply(text, presetId, count, scenarioId){
                  [`「${topic}」라고 말할 때 표정이 밝아 보여. 제일 좋았던 부분은 뭐야?`,`「${topic}」って言うとき、顔が明るく見える。一番良かったところは何？`]], 'calm');
   }
   if(sceneLines && (count || 0) % 2 === 0) return pick(sceneLines, 'calm');
-  return pick([['그 얘기, 조금 더 자세히 말해 줄래? 듣고 싶어졌어.','その話、もう少し詳しく話してくれる？聞きたくなったよ。'],
+  return pickOwn([...(frame('generic') ? [frame('generic')] : []),['그 얘기, 조금 더 자세히 말해 줄래? 듣고 싶어졌어.','その話、もう少し詳しく話してくれる？聞きたくなったよ。'],
                ['응, 마음이 전해졌어. 오늘은 그 일이 제일 컸던 거야?','うん、気持ちが伝わったよ。今日はその出来事が一番大きかったの？'],
                ['이야기해 줘서 고마워. 그다음엔 어떻게 됐어?','話してくれてありがとう。その後はどうなったの？']], 'calm');
 }
@@ -9210,6 +9503,7 @@ function viewBoardSetup(isEdit){
 renderTop();
 try{
   nav(HL_JAPANESE_PREVIEW_LINK ? 'japanese' : 'home');
+  initMusicPreview(); // no-op unless ?preview=music (test play)
   initAuth();
   setTimeout(() => {
     try{
