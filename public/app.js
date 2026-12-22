@@ -688,6 +688,30 @@ const JP_TEST_QUESTIONS = [
   {level:'N1', q:'結果＿＿対応が変わる。', choices:['いかんによって','ばかりによって','ながらによって','ところによって'], answer:0},
   {level:'N1', q:'「顕著」の読み方は？', choices:['けんちょ','けんしょ','げんちょ','けんじょ'], answer:0}
 ];
+// Sentence translation for fill-in-the-blank level-test questions
+// (null for reading questions), in Korean / English / Chinese.
+const JP_TEST_Q_MEANINGS = [
+null,
+["나는 학생이에요.", "I am a student.", "我是学生。"],
+null,
+["노래를 좋아해요.", "I like songs.", "我喜欢歌。"],
+null,
+["일본에 간 적이 있어요.", "I have been to Japan.", "我去过日本。"],
+["음악을 들으면서 공부해요.", "I study while listening to music.", "我一边听音乐一边学习。"],
+["내일 준비를 해 둘게요.", "I'll prepare for tomorrow in advance.", "我会事先做好明天的准备。"],
+null,
+["잊지 않도록 메모해요.", "I take notes so I don't forget.", "我做笔记，以免忘记。"],
+["그는 불평만 하고 있어요.", "He does nothing but complain.", "他光是抱怨。"],
+null,
+null,
+["인구가 늘어남에 따라 문제도 늘었어요.", "As the population increased, problems increased too.", "随着人口增加，问题也增加了。"],
+["그 계획을 둘러싸고 논의했어요.", "We discussed that plan.", "我们围绕那个计划进行了讨论。"],
+null,
+null,
+["계획 변경을 어쩔 수 없이 하게 됐어요.", "We were forced to change the plan.", "我们被迫改变了计划。"],
+["결과에 따라 대응이 달라져요.", "The response changes depending on the result.", "应对方式取决于结果。"],
+null
+];
 function jpSpeakSentence(i){
   const long = (typeof sentenceLength === 'function' && sentenceLength() === 'long');
   return long ? JP_PREVIEW_SPEAK_LONG[i % JP_PREVIEW_SPEAK_LONG.length]
@@ -933,9 +957,9 @@ const JP_JLPT_GRAMMAR = [
 const JP_JLPT_NATIVE = [
   [2,'なるべく','narubeku','되도록','as much as possible','尽量'],
   [2,'せっかく','sekkaku','모처럼','with much effort / specially','特意 / 好不容易'],
-  [2,'むしろ','mushiro','오히려','rather','反而 / 不如'],
+  [2,'むしろ','mushiro','오히려（차라리）','rather','不如'],
   [3,'あえて','aete','굳이','daringly / intentionally','特意 / 敢于'],
-  [3,'かえって','kaette','오히려','on the contrary','反而'],
+  [3,'かえって','kaette','오히려（반대로）','on the contrary','反而'],
   [3,'決して〜ない','kesshite ~nai','결코 ~않다','never ~','绝不~'],
   [4,'あくまで','akumade','끝까지 / 어디까지나','to the very end / strictly','始终 / 无论如何'],
   [4,'いかにも','ikanimo','정말 ~답게','indeed / truly like','确实很像 / 真是'],
@@ -965,6 +989,35 @@ const JP_ALL_WORDS = [
     level:[0,1,0,0,1,1,2,2,1,2,2,1][i], ex:w[5], exMeanings:[w[6],w[7],w[8]]})),
   ...JP_JLPT_WORDS.map(w => ({jp:w[1], reading:w[2], meanings:[w[3],w[4],w[5]], level:w[0], ex:w[6], exMeanings:[w[7],w[8],w[9]]}))
 ];
+// Sentence translation for every Japanese grammar blank, in
+// Korean / English / Chinese body text. The translation pins the
+// intended meaning so exactly one option fits.
+const JP_GRAMMAR_QUIZ_MEANINGS = [
+["나는 학생이에요.", "I am a student.", "我是学生。"],
+["노래를 좋아해요.", "I like songs.", "我喜欢歌。"],
+["학교에 가요.", "I go to school.", "我去学校。"],
+["천천히 말해 주세요.", "Please speak slowly.", "请慢慢说。"],
+["노래를 듣고 싶어요.", "I want to listen to a song.", "我想听歌。"],
+["여기에 앉아도 돼요?", "May I sit here?", "我可以坐在这里吗？"],
+["기뻐서 웃게 됐어요.", "I was happy, so I smiled.", "因为开心，我露出了笑容。"],
+["이 노래는 멋지다고 생각해요.", "I think this song is wonderful.", "我觉得这首歌很棒。"],
+["일본에 간 적이 있어요.", "I have been to Japan.", "我去过日本。"],
+["음악을 들으면서 공부해요.", "I study while listening to music.", "我一边听音乐一边学习。"],
+["내일 준비를 해 둘게요.", "I'll prepare for tomorrow in advance.", "我会事先做好明天的准备。"],
+["비가 올 것 같아요.", "It looks like it's going to rain.", "看起来要下雨了。"],
+["잊지 않도록 메모해요.", "I take notes so I don't forget.", "我做笔记，以免忘记。"],
+["그는 불평만 하고 있어요.", "He does nothing but complain.", "他光是抱怨。"],
+["싫어하는 것은 아니에요.", "It's not that I dislike it.", "并不是讨厌。"],
+["저에게 소중한 노래예요.", "It's a song that's precious to me.", "这是对我来说很珍贵的歌。"],
+["인구가 늘어남에 따라 문제도 늘었어요.", "As the population increased, problems increased too.", "随着人口增加，问题也增加了。"],
+["그 계획을 둘러싸고 논의했어요.", "We discussed that plan.", "我们围绕那个计划进行了讨论。"],
+["계획을 변경할 수밖에 없었어요.", "We had no choice but to change the plan.", "我们不得不改变计划。"],
+["약속한 이상 지킬게요.", "Now that I've promised, I'll keep it.", "既然约好了，我会遵守。"],
+["계획 변경을 어쩔 수 없이 하게 됐어요.", "We were forced to change the plan.", "我们被迫改变了计划。"],
+["결과에 따라 대응이 달라져요.", "The response changes depending on the result.", "应对方式取决于结果。"],
+["웃지 않을 수 없었어요.", "I couldn't help laughing.", "我忍不住笑了。"],
+["노력의 결과 그 자체예요.", "It is nothing other than the result of effort.", "这正是努力的结果。"]
+];
 const JP_ALL_GRAMMAR = [
   ...JP_PREVIEW_GRAMMAR.map(g => ({pattern:g[0], ex:g[1], meanings:[g[2],g[3],g[4]], level:0,
     quiz:JP_LESSON_GRAMMAR_QUIZ[g[0]][0], options:JP_LESSON_GRAMMAR_QUIZ[g[0]][1], answer:JP_LESSON_GRAMMAR_QUIZ[g[0]][2]})),
@@ -972,6 +1025,7 @@ const JP_ALL_GRAMMAR = [
     level:[0,1,0,1][i], quiz:g[5], options:g[6], answer:g[7]})),
   ...JP_JLPT_GRAMMAR.map(g => ({pattern:g[1], ex:g[2], meanings:[g[3],g[4],g[5]], level:g[0], quiz:g[6], options:g[7], answer:g[8]}))
 ];
+JP_ALL_GRAMMAR.forEach((g, i) => { g.quizMeanings = JP_GRAMMAR_QUIZ_MEANINGS[i]; });
 const JP_ALL_NATIVE = [
   ...JP_PREVIEW_NATIVE.map((n,i) => ({jp:n[0], reading:n[1], meanings:[n[2],n[3],n[4]], level:[1,1,0,2,1,1][i]})),
   ...JP_LESSON_NATIVE_EXTRA.map((n,i) => ({jp:n[0], reading:n[1], meanings:[n[2],n[3],n[4]], level:[2,1,2,1,2,2][i]})),
@@ -1000,7 +1054,7 @@ const JP_LESSON_UI = {
     wordQuiz:'단어 퀴즈', listenQuiz:'듣고 고르기', grammarQuiz:'문법 퀴즈', nativeQuiz:'네이티브 표현 퀴즈',
     writeQuiz:'쓰기 레슨', typingQuiz:'키보드 입력', speakLabel:'발음',
     meaningQ:'이 단어의 뜻은?', reverseQ:m=>`「${m}」는 일본어로?`, listenPrompt:'들린 단어의 뜻은?',
-    grammarPrompt:'빈칸에 들어가는 것은?', nativePrompt:'이 표현의 뜻은?', nativeSub:'쓰는 장면에 주의',
+    grammarPrompt:'번역에 맞게 빈칸에 들어가는 것은?', nativePrompt:'이 표현의 뜻은?', nativeSub:'쓰는 장면에 주의',
     writePrompt:'손가락으로 따라 써 보세요', typingPrompt:'히라가나 키보드로 입력해 보세요',
     speakPrompt:'소리 내어 읽어 보세요', listenWord:'단어 듣기', listenExample:'예문 듣기', listenPron:'발음 듣기',
     slow:'천천히 듣기', normal:'보통으로 듣기', model:'모범 듣기', usage:'쓰는 장면', caution:'주의: 장면에 맞게 써 보세요.',
@@ -1031,7 +1085,7 @@ const JP_LESSON_UI = {
     wordQuiz:'Word quiz', listenQuiz:'Listen and choose', grammarQuiz:'Grammar quiz', nativeQuiz:'Native phrase quiz',
     writeQuiz:'Writing lesson', typingQuiz:'Keyboard typing', speakLabel:'Pronunciation',
     meaningQ:'What does this word mean?', reverseQ:m=>`How do you say “${m}” in Japanese?`, listenPrompt:'What does the word you heard mean?',
-    grammarPrompt:'What goes in the blank?', nativePrompt:'What does this phrase mean?', nativeSub:'Mind the situation',
+    grammarPrompt:'What goes in the blank to match the translation?', nativePrompt:'What does this phrase mean?', nativeSub:'Mind the situation',
     writePrompt:'Trace it with your finger', typingPrompt:'Type it with the hiragana keyboard',
     speakPrompt:'Read it out loud', listenWord:'Listen to the word', listenExample:'Listen to the example', listenPron:'Listen to pronunciation',
     slow:'Listen slowly', normal:'Listen normally', model:'Listen to the model', usage:'When to use it', caution:'Note: use it in the right situation.',
@@ -1062,7 +1116,7 @@ const JP_LESSON_UI = {
     wordQuiz:'单词测验', listenQuiz:'听后选择', grammarQuiz:'语法测验', nativeQuiz:'地道表达测验',
     writeQuiz:'书写课程', typingQuiz:'键盘输入', speakLabel:'发音',
     meaningQ:'这个单词是什么意思？', reverseQ:m=>`“${m}”用日语怎么说？`, listenPrompt:'听到的单词是什么意思？',
-    grammarPrompt:'空格里填什么？', nativePrompt:'这个表达是什么意思？', nativeSub:'注意使用场合',
+    grammarPrompt:'根据翻译，空格里填什么？', nativePrompt:'这个表达是什么意思？', nativeSub:'注意使用场合',
     writePrompt:'用手指描着写', typingPrompt:'用平假名键盘输入',
     speakPrompt:'出声读出来', listenWord:'听单词', listenExample:'听例句', listenPron:'听发音',
     slow:'慢速听', normal:'正常速度听', model:'听示范', usage:'使用场合', caution:'注意：在合适的场合使用。',
@@ -1132,7 +1186,7 @@ function mountJapaneseLesson(root){
       kana:JP_LESSON_KANA_READING[w.jp] || w.reading.split(' · ')[0],
       ex:w.ex, exMeaning:w.exMeanings[mi]}));
     const grammar = JP_ALL_GRAMMAR.map(g => ({kind:'grammar', pattern:g.pattern, ex:g.ex,
-      meaning:g.meanings[mi], tier:g.level, quiz:g.quiz, options:g.options, answer:g.answer}));
+      meaning:g.meanings[mi], tier:g.level, quiz:g.quiz, quizMeaning:g.quizMeanings ? g.quizMeanings[mi] : '', options:g.options, answer:g.answer}));
     const native = JP_ALL_NATIVE.map(n => ({kind:'native', jp:n.jp, reading:n.reading,
       meaning:n.meanings[mi], tier:n.level}));
     const speakItems = JP_ALL_SPEAK.map(x => ({jp:jpSpeakItemSentence(x),
@@ -1183,10 +1237,12 @@ function mountJapaneseLesson(root){
       if(item) usedReview.add(itemId(kind, item));
       return item;
     };
+    const JP_CONFUSABLE = [['気持ち','心'],['마음 / 기분','마음'],['feelings','heart'],['心情','心']];
     const choices = (correctText, preferred, fallback) => {
       const seenSet = new Set([correctText]), out = [{text:correctText, ok:true}];
       for(const d of [...shuffle(preferred || []), ...shuffle(fallback || [])]){
         if(seenSet.has(d)) continue;
+        if(JP_CONFUSABLE.some(g => g.includes(correctText) && g.includes(d))) continue;
         seenSet.add(d); out.push({text:d, ok:false});
         if(out.length >= 4) break;
       }
@@ -1211,12 +1267,12 @@ function mountJapaneseLesson(root){
       options:choices(w.meaning, P.words.map(x => x.meaning), P.allWords.map(x => x.meaning)),
       explain:`${w.jp}（${w.reading}）＝ ${w.meaning}`});
     const grammarQ = g => ({type:'grammar', scored:true, kind:'grammar', item:g, itemId:itemId('grammar',g),
-      label:L.grammarQuiz, prompt:L.grammarPrompt, sub:L.levels[levelIdx], jp:g.quiz, meaning:g.meaning,
+      label:L.grammarQuiz, prompt:L.grammarPrompt, sub:L.levels[levelIdx], jp:g.quiz, meaning:g.meaning, quizMeaning:g.quizMeaning,
       options:shuffle(g.options.map((text,i) => ({text, ok:i === g.answer}))),
       explain:`${g.pattern}（${g.meaning}）：${g.ex}`});
     const nativeQ = n => ({type:'native', scored:true, kind:'native', item:n, itemId:itemId('native',n),
       label:L.nativeQuiz, prompt:L.nativePrompt, sub:L.nativeSub, jp:n.jp, meaning:n.meaning, reading:n.reading,
-      options:choices(n.meaning, P.native.map(x => x.meaning), P.allNative.map(x => x.meaning)),
+      options:choices(n.meaning, P.native.map(x => x.meaning), P.allNative.filter(x => x.tier <= n.tier + 1).map(x => x.meaning)),
       explain:`${n.jp}（${n.reading}）＝ ${n.meaning}。${L.caution}`});
     const otherQ = x => x.kind === 'grammar' ? grammarQ(x.item) : nativeQ(x.item);
     const writeQ = w => ({type:'write', scored:true, kind:'word', item:w, itemId:itemId('word',w),
@@ -1401,6 +1457,7 @@ function mountJapaneseLesson(root){
         <div class="options">${q.options.map(o => `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'grammar'){
       body = `<p class="ko lesson-target">${esc(q.jp)}</p>
+        ${q.quizMeaning ? `<p class="muted">${esc(q.quizMeaning)}</p>` : ''}
         <div class="options">${q.options.map(o => `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'dictation'){
       body = `<div class="row">${speakBtn(q.jp, L.slow, 0.68, 'btn blue big-btn')}${speakBtn(q.jp, L.normal, 0.95, 'btn big-btn')}</div>
@@ -1567,7 +1624,8 @@ function mountJapaneseLesson(root){
       root.querySelector('#jpLessonTypingCheck').addEventListener('click', () => {
         if(answered) return; answered = true;
         markSeen(q);
-        const ok = value === q.kana;
+        const altReadings = {'明日':['あす'],'今日':['こんにち'],'昨日':['さくじつ']};
+        const ok = value === q.kana || (altReadings[q.jp] || []).includes(value);
         const acc = q.kana.length
           ? Math.round([...q.kana].filter((ch,i) => value[i] === ch).length / q.kana.length * 100) : 0;
         if(ok){ correct++; gain(10); } else gain(2);
@@ -2105,7 +2163,7 @@ function viewJapanesePreview(section = 'home'){
     const item = JP_TEST_QUESTIONS[testIdx];
     const inStage = (testIdx % 4) + 1;
     box.innerHTML = `<p class="muted small" style="margin-top:0">${esc(ui.jlptStage(item.level, inStage, 4))} ・ ${esc(ui.jlptPass)}</p>
-      <p class="jp-preview-jp" style="font-size:19px">${esc(item.q)}</p>
+      <p class="jp-preview-jp" style="font-size:19px">${esc(item.q)}</p>${JP_TEST_Q_MEANINGS[testIdx] ? `<p class="muted small">${esc(JP_TEST_Q_MEANINGS[testIdx][{ko:0,en:1,zh:2}[jpPreviewLang]])}</p>` : ''}
       <div class="jp-preview-choices">${item.choices.map((c,i) =>
         `<button type="button" class="btn secondary" data-jp-test="${i}">${esc(c)}</button>`).join('')}</div>`;
     box.querySelectorAll('[data-jp-test]').forEach(btn => btn.addEventListener('click', () => {
@@ -2655,23 +2713,32 @@ function startLevelTalkSpecialConversation(level){
         <div class="options mock-options">${turn.options.map(o => `<button class="option">${esc(o.ko)}<span class="chat-ja muted small" style="display:block">${esc(o.ja)}</span></button>`).join('')}</div>
         <div id="specialFeedback"></div>`;
       let answered = false;
-      $$('#specialAction .option').forEach((btn, i) => btn.addEventListener('click', () => {
+      $$('#specialAction .option').forEach((btn, i) => btn.addEventListener('click', async () => {
         if(answered) return; answered = true;
         const chosen = turn.options[i];
         btn.classList.add('active');
         $$('#specialAction .option').forEach(b => { b.disabled = true; });
         userBubble(chosen.ko, chosen.ja);
         xpEarned += 5; addXp(5, '');
-        setTimeout(() => {
-          if(!document.body.contains(log)) return;
-          oshiBubble(chosen.reply);
-          const fb = $('#specialFeedback');
-          if(fb){
-            fb.innerHTML = `<p style="margin-top:12px"><button class="btn pink big-btn" id="specialNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
-            $('#specialNext').addEventListener('click', () => { turnIdx++; renderTurn(); });
-            fb.scrollIntoView?.({behavior:'smooth', block:'nearest'});
-          }
-        }, 450);
+        // Same in-character AI reply as the normal choice
+        // conversation; the theme's written reply is the fallback.
+        const next = turns[turnIdx + 1];
+        const ai = await mockChoiceAiReply({
+          presetId: state.oshi?.presetId || '',
+          scenario: {title: built.title},
+          turn: {stageIdx: turnIdx === 0 ? 0 : turnIdx + 1 >= turns.length ? 3 : 1,
+                 oshiKo: turn.oshi[0]},
+          opt: chosen, history: chatHistory.slice(0, -1),
+          nextTurn: next ? {oshiKo: next.oshi[0]} : null
+        }).catch(() => null);
+        if(!document.body.contains(log)) return;
+        oshiBubble(ai || chosen.reply);
+        const fb = $('#specialFeedback');
+        if(fb){
+          fb.innerHTML = `<p style="margin-top:12px"><button class="btn pink big-btn" id="specialNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
+          $('#specialNext').addEventListener('click', () => { turnIdx++; renderTurn(); });
+          fb.scrollIntoView?.({behavior:'smooth', block:'nearest'});
+        }
       }));
       action.scrollIntoView?.({behavior:'smooth', block:'nearest'});
     });
@@ -6156,14 +6223,32 @@ function trimTrailingQuestion(line){
   }
   return chatPairFromSentences(ko, ja) || line;
 }
-// Scene cue: the scene line minus its own greeting sentence, so it can
-// follow the member's own greeting without saying hello twice.
-function sceneCueLine(line){
+// Scene cue: only the part of the scene line the learner's options
+// actually answer, so it can follow the member's own greeting without
+// a double hello or a second, unrelated question. (Live used to glue
+// the member's opening to BOTH scene sentences; daily kept the full
+// weather line, so the greeting bubble ran to four sentences.)
+function sceneCueLine(line, sceneId){
   const [ko, ja] = splitChatPair(line);
+  if(sceneId === 'live') return chatPairFromSentences(ko.slice(0, 1), ja.slice(0, 1)) || line;
   if(ko.length > 1 && /안녕|반갑|댓글 봤|화면으로/.test(ko[0])){
     return chatPairFromSentences(ko.slice(1), ja.slice(1)) || line;
   }
   return line;
+}
+// One sentence (or the rest) of a member frame line. The frame
+// greetReply / closeReply lines were written as two beats -- first
+// reacting to one option, then to the other -- so each option can be
+// answered with its own beat in the member's voice when the AI reply
+// is unavailable, instead of the shared scene reply for everyone.
+function frameSentence(line, which){
+  if(!line) return null;
+  const pairs = splitSentencePair(line);
+  if(!pairs.length) return line;
+  if(which === 'first') return pairs[0];
+  const rest = pairs.slice(1);
+  return rest.length
+    ? [rest.map(x => x[0]).join(' '), rest.map(x => x[1]).join(' ')] : null;
 }
 function firstSentenceLine(line){
   const [ko, ja] = splitChatPair(line);
@@ -6244,11 +6329,32 @@ function buildMockConversation(scenarioId, opts = {}){
   // member's own question.
   const casualOption = scenario.stages.flatMap(s => s.options)
     .find(o => o[3] === 'casual') || null;
-  const sceneOptions = (stage, withCasual) => {
+  // Fallback reply when the choice-conversation AI is unavailable:
+  // the member's own frame beat for this option where it fits the
+  // scene (yonton waited/name, closing sad/next-time), otherwise the
+  // scene's option-specific reply. The AI reply is the primary path
+  // (see mockChoiceAiReply); this keeps offline / quota-exhausted
+  // chats from sounding like the same warm idol for all 167 members.
+  const sceneFallbackReply = (stageIdx, optionIdx, sceneReply) => {
+    if(stageIdx === 0 && scenario.id === 'yonton'){
+      const beat = frameSentence(frame('greetReply'),
+        optionIdx === 0 ? 'first' : 'rest');
+      if(beat) return trimTrailingQuestion(styleAdjustLine(beat, presetId));
+    }
+    if(stageIdx === 3){
+      const beat = frameSentence(frame('closeReply'),
+        optionIdx === 0 ? 'first' : 'rest');
+      const fits = optionIdx === 1
+        || scenario.id === 'yonton' || scenario.id === 'daily';
+      if(beat && fits) return trimTrailingQuestion(styleAdjustLine(beat, presetId));
+    }
+    return trimTrailingQuestion(styleAdjustLine(sceneReply, presetId));
+  };
+  const sceneOptions = (stage, withCasual, stageIdx) => {
     const options = stage.options
       .filter(o => o[2] && o[3] !== 'casual')
-      .map(o => ({ko:o[0], ja:o[1], ok:true,
-        reply:trimTrailingQuestion(styleAdjustLine([o[3], o[4]], presetId))}));
+      .map((o, optionIdx) => ({ko:o[0], ja:o[1], ok:true,
+        reply:sceneFallbackReply(stageIdx, optionIdx, [o[3], o[4]])}));
     if(withCasual && casualOption){
       options.push({ko:casualOption[0], ja:casualOption[1], ok:true,
         tag:'casual', note:casualOption[4]});
@@ -6284,10 +6390,10 @@ function buildMockConversation(scenarioId, opts = {}){
   const openLine = frame('open')
     || (styleLines ? styleLines.openers[rot % styleLines.openers.length] : null);
   const greeting = openLine
-    ? joinLines(openLine, styleAdjustLine(sceneCueLine(scenario.stages[0].oshi), presetId))
+    ? joinLines(openLine, styleAdjustLine(sceneCueLine(scenario.stages[0].oshi, scenario.id), presetId))
     : styleAdjustLine(scenario.stages[0].oshi, presetId);
   turns.push({oshiKo:greeting[0], oshiJa:greeting[1], action:'choice',
-    stageIdx:0, prompt:'', options:sceneOptions(scenario.stages[0], true),
+    stageIdx:0, prompt:'', options:sceneOptions(scenario.stages[0], true, 0),
     highlightWords:[]});
   // The member's own two questions, back to back like a real chat.
   const turnA = memberTurns ? memberTurns[firstIdx] : MOCK_CUSTOM_TURNS[scenario.id];
@@ -6301,7 +6407,7 @@ function buildMockConversation(scenarioId, opts = {}){
     const stage = scenario.stages[2];
     turns.push({oshiKo:styleAdjustLine(stage.oshi, presetId)[0],
       oshiJa:styleAdjustLine(stage.oshi, presetId)[1], action:'choice',
-      stageIdx:2, prompt:'', options:sceneOptions(stage, false),
+      stageIdx:2, prompt:'', options:sceneOptions(stage, false, 2),
       highlightWords:[]});
   }
   // One shadowing turn: the member asks to hear the learner's Korean,
@@ -6324,12 +6430,24 @@ function buildMockConversation(scenarioId, opts = {}){
       highlightWords:[],
       ack:frame('speakAck') || styleAdjustLine(scenario.speak.reply, presetId)});
   }
-  // Closing choice in the scene's own words, then free talk opens
-  // with the scene bridge (time is up / comments stay open / on the
-  // way home) in the member's own free-talk voice.
-  const closeLine = styleAdjustLine(scenario.stages[3].oshi, presetId);
+  // Closing choice in the member's own closing voice plus only the
+  // short scene cue the options answer (the full scene line was the
+  // same generic goodbye for all 167 members). Free talk then opens
+  // with the scene bridge in the member's free-talk voice.
+  const closeCues = {
+    yonton:['아쉽죠?','名残惜しいですよね？'],
+    weverse:['마지막으로 할 말 있어요?','最後に言いたいことはありますか？'],
+    live:['조심히 들어가세요.','気をつけて帰ってください。'],
+    daily:null
+  };
+  const memberClose = frame('close');
+  const closeLine = memberClose
+    ? (closeCues[scenario.id]
+        ? joinLines(memberClose, styleAdjustLine(closeCues[scenario.id], presetId))
+        : memberClose)
+    : styleAdjustLine(scenario.stages[3].oshi, presetId);
   turns.push({oshiKo:closeLine[0], oshiJa:closeLine[1], action:'choice',
-    stageIdx:3, prompt:'', options:sceneOptions(scenario.stages[3], false),
+    stageIdx:3, prompt:'', options:sceneOptions(scenario.stages[3], false, 3),
     highlightWords:[]});
   const usedMap = new Map();
   turns.forEach(turn => (turn.highlightWords || []).forEach(w => usedMap.set(w.ko, w)));
@@ -6577,6 +6695,19 @@ function mockSpeakReply(presetId, scenario, turn, score){
   const line = styleAdjustLine(pool[mockGagCount % pool.length], presetId);
   return naturalizeChatLine(line, presetId, 'calm', mockGagCount);
 }
+// Skipping the speaking turn: accept it gently and move on, instead
+// of asking to hear it again (the low-score follow-ups do that).
+function mockSpeakSkipReply(presetId, scenario){
+  const lines = {
+    yonton:['괜찮아요, 마지막 말은 천천히 해도 다 전해져요.','大丈夫、最後の言葉はゆっくりでも全部伝わります。'],
+    weverse:['괜찮아요, 오늘 밤은 천천히 이야기해요.','大丈夫、今夜はゆっくり話しましょう。'],
+    live:['괜찮아요, 응원하는 마음은 이미 다 들렸어요.','大丈夫、応援する気持ちはもう全部聞こえました。'],
+    daily:['괜찮아요, 일상 대화는 천천히 해도 즐거워요.','大丈夫、日常会話はゆっくりでも楽しいです。']
+  };
+  return naturalizeChatLine(
+    styleAdjustLine(lines[scenario && scenario.id] || lines.daily, presetId),
+    presetId, 'calm', 3);
+}
 // ---- end oshi pure logic ----
 
 const LESSON_LEVELS = ['入門','初級','中級','上級','ミックス'];
@@ -6593,6 +6724,9 @@ function lessonLevelFromTest(testLevel){
 // レッスン生成: 初めて出る項目は必ず紹介カードを先に出し、少し間を置いてから
 // 同じ項目をクイズで出す。既出（seenItemsに記録あり）は紹介を省略して復習問題にし、
 // 7日以上空いた既出は軽い思い出しカードを挟む。新出は1レッスン3つまで。
+// Meanings/Korean forms that could both count as correct for the
+// same prompt; never put two from one group in the same quiz.
+const CONFUSABLE_GROUPS = [["温かい", "ふんわり温かい・ほっこりする", "居心地がよく温かい"], ["笑い（www）", "ふふ・笑い"], ["親友", "本当の親友"], ["関わっていた事柄や関係から手を引いて離れること。", "していた仕事や関与をやめて、手を引くこと。"], ["認める、それな", "正論・その通り"], ["いいです／好きです", "大丈夫です"], ["좋아요", "괜찮아요"], ["胸キュン", "ドキドキする"], ["심쿵", "두근거리다"], ["おいしい店", "食堂・レストラン"], ["맛집", "식당"], ["幸せだ", "うれしい"], ["행복하다", "기쁘다"], ["伝説級", "歴代級"]];
 function buildLesson(level, opts = {}){
   const seen = opts.seen || {};
   const now = opts.now || Date.now();
@@ -6602,11 +6736,11 @@ function buildLesson(level, opts = {}){
   const conf = {
     '入門': {cats:['挨拶・基本','推し活・K-POP'], grammar:['入門'], native:[0,16], practice:['入門']},
     '初級': {cats:['日常','食べ物','旅行','推し活・K-POP','挨拶・基本'], grammar:['初級（TOPIK1-2）','入門'], native:[0,36], practice:['初級','入門']},
-    '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','推し活・K-POP','挨拶・基本'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,60], practice:['中級','初級']},
+    '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','推し活・K-POP','挨拶・基本'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,70], practice:['中級','初級']},
     // 上級は中級以下を混ぜず、入口→中盤→終盤（TOPIK5-6）へ段階的に上げる
     '上級': {cats:['上級表現'], grammar:['上級（TOPIK5-6）'], native:[36,60], practice:['上級']},
-    'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,60], practice:null}
-  }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,60], practice:null};
+    'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,70], practice:null}
+  }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,70], practice:null};
   // 学習順序を意識した並び（カテゴリ順→上級段階→データ順）。
   // 上級の新出は入口から取り、進むにつれて終盤（TOPIK5-6）へ上がる。
   const ordered = (pool, rank) => pool.map((item,i)=>({item,i}))
@@ -6657,8 +6791,9 @@ function buildLesson(level, opts = {}){
       : level === '上級' && stage === 2
         ? [...(preferred || []), ...shuffle(fallback || [])]
         : [...shuffle(preferred || []), ...shuffle(fallback || [])];
+    const confusableWithCorrect = d => CONFUSABLE_GROUPS.some(g => g.includes(correct) && g.includes(d));
     for(const d of orderedDummies){
-      if(seenSet.has(d)) continue;
+      if(seenSet.has(d) || confusableWithCorrect(d)) continue;
       seenSet.add(d); out.push({text:d, ok:false});
       if(out.length >= 4) break;
     }
@@ -6680,7 +6815,7 @@ function buildLesson(level, opts = {}){
        options:choices(w.ja, [...(advStageOf(w)>=2 ? nearWords(w).map(x=>x.ja) : []), ...sameCat(w).filter(x=>advStageOf(x)<=advStageOf(w)).map(x=>x.ja)], wordPool.filter(x=>advStageOf(x)<=advStageOf(w)).map(x=>x.ja), advStageOf(w)), explain:`${w.ko}（${w.kana}）＝ ${w.ja}。例：${wordExample(w).ko}（${wordExample(w).ja}）`};
   const listenQ = w => ({type:'listen', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'聞いて選ぶ', prompt:'聞こえた単語の意味は？', sub:rampSub(w,w.cat), ko:w.ko, ja:w.ja,
     options:choices(w.ja, [...(advStageOf(w)>=2 ? nearWords(w).map(x=>x.ja) : []), ...sameCat(w).filter(x=>advStageOf(x)<=advStageOf(w)).map(x=>x.ja)], wordPool.filter(x=>advStageOf(x)<=advStageOf(w)).map(x=>x.ja), advStageOf(w)), explain:`聞こえたのは ${w.ko}（${w.kana}）＝ ${w.ja} でした。`});
-  const grammarQ = g => ({type:'grammar', scored:true, kind:'grammar', item:g, itemId:lessonItemId('grammar',g), label:'文法クイズ', prompt:'空欄に入るのは？', sub:rampSub(g,g.level), ko:g.quiz, ja:g.meaning,
+  const grammarQ = g => ({type:'grammar', scored:true, kind:'grammar', item:g, itemId:lessonItemId('grammar',g), label:'文法クイズ', prompt:'訳に合うように、空欄に入るのは？', sub:rampSub(g,g.level), ko:g.quiz, ja:g.quizJa || g.meaning, quizJa:g.quizJa,
     options:shuffle(g.options.map((text,i)=>({text, ok:i===g.answer}))),
     explain:`${g.pattern}（${g.meaning}）：${g.rule}。例：${grammarExample(g,1).ko}（${grammarExample(g,1).ja}）`});
   const nativeQ = n => ({type:'native', scored:true, kind:'native', item:n, itemId:lessonItemId('native',n), label:'ネイティブ表現クイズ', prompt:'この表現の意味は？', sub:rampSub(n,'使う場面に注意'), ko:n.expr, ja:n.meaning, kana:n.kana,
@@ -6962,7 +7097,7 @@ function freeTalkAiProfile(presetId, text = '', mode = 'ko'){
     keywords, samples, promptSamples
   };
 }
-async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLang = 'ja', scene = ''}){
+async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLang = 'ja', scene = '', instruction = '', choice = false, extraSamples = []}){
   const clean = freeTalkAiClean(text);
   if(!clean || freeTalkAiInFlight || Date.now() < freeTalkAiCooldownUntil) return null;
   if(typeof fetch !== 'function' || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null;
@@ -6972,8 +7107,11 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
   const sameLang = (mode === 'ja' && transLang === 'Japanese')
     || (mode !== 'ja' && transLang === 'Korean');
   const card = profile.card || {};
-  const sampleLines = (profile.promptSamples || profile.samples)
-    .map(l => mode === 'ja' ? l[1] : l[0]).filter(Boolean).slice(0, 6);
+  const sampleLines = [...(extraSamples || []),
+      ...(profile.promptSamples || profile.samples)]
+    .map(l => Array.isArray(l) ? (mode === 'ja' ? l[1] : l[0]) : l)
+    .filter(Boolean)
+    .filter((l, i, a) => a.indexOf(l) === i).slice(0, 6);
   const contract = sameLang
     ? 'Output exactly one line and nothing else:\nREPLY: <reply>'
     : `Output exactly two lines and nothing else:\nREPLY: <reply in ${replyLang}>\nTRANS: <accurate ${transLang} translation of only that reply>`;
@@ -6985,6 +7123,7 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
     contract,
     `CHARACTER: ${profile.name}${profile.nameKo ? ` (${profile.nameKo})` : ''}${profile.group ? ` of ${profile.group}` : ''}.`,
     scene ? `SCENE: ${scene}. Stay in this moment; the chat history below is what you two just said.` : '',
+    instruction ? `THIS TURN: ${instruction}` : '',
     profile.pronoun ? `Japanese first-person pronoun: ${profile.pronoun} (never 私 unless that is the pronoun).` : '',
     card.core ? `CORE (who they are, and how they differ from a generic warm idol): ${card.core}` : '',
     card.voice ? `VOICE (sentence length, tempo, distance, laughter, exclamation/ellipsis habits, how embarrassment/joy/awkwardness shows): ${card.voice}` : '',
@@ -7035,6 +7174,11 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
     const said = clean.toLowerCase();
     const answered = `${reply} ${trans}`;
     if(/핵심만|核心だけ|시간이 짧으니까|時間が短いから/.test(answered)) return null;
+    // Choice-conversation replies: the next bubble is already fixed,
+    // so a trailing question would hang unanswered, and quiz /
+    // interview wording breaks the chat illusion.
+    if(choice && (/[?？]\s*$/.test(reply.trim())
+      || /당신|정답|맞췄|맞혔|틀렸|골라\s*보|다시\s*해\s*보/.test(reply))) return null;
     const negatedFeeling = /じゃない|くない|ではない|てない|안\s|안좋아|안사랑|싫|지\s*않|지않/.test(clean);
     if(!negatedFeeling && /すき|好き|あいして|愛して|사랑|좋아|최애|推し|おしです/.test(said)
       && !/好きな(もの|食べ物|人|タイプ)|何が(好き|すき)|趣味/.test(clean)
@@ -7113,7 +7257,7 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
     const strongResult = await new Promise(resolve => {
       let pending = strong.length, settled = false;
       const finish = v => { if(!settled){ settled = true; resolve(v); } };
-      const timer = setTimeout(() => finish(null), 7000);
+      const timer = setTimeout(() => finish(null), choice ? 6500 : 7000);
       strong.forEach(a => a.promise.then(v => {
         if(v){ clearTimeout(timer); finish(v); }
         else if(--pending === 0){ clearTimeout(timer); finish(null); }
@@ -7121,6 +7265,14 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
     });
     strong.forEach(a => a.abort());
     if(strongResult) return strongResult;
+    // Choice turns: do not stack Solar/Pollinations waits on top of a
+    // failed strong race in the middle of the fixed conversation, and
+    // do not wait again on every following turn -- the member's own
+    // written fallback answers instantly until the cooldown ends.
+    if(choice){
+      freeTalkAiCooldownUntil = Date.now() + 60000;
+      return null;
+    }
     const solar = kiloModel('upstage/solar-mini-4-5-free', 300, 0.6);
     const solarResult = await Promise.race([
       solar.promise, wait(2500).then(() => null)]);
@@ -7156,6 +7308,56 @@ async function freeTalkAiReply({text, presetId, history = [], mode = 'ko', uiLan
   }finally{
     freeTalkAiInFlight = false;
   }
+}
+
+// ---- Choice-conversation AI replies (2026-12-22, Riko) ----
+// Free talk became much better with the strong free AI + per-member
+// character card, but the fixed choice conversation before it still
+// answered with shared scene lines (greeting / closing) and written
+// replies that could not react to the actual flow, so it felt like a
+// different, generic idol. Now each chosen line is answered by the
+// same AI in character, with the whole chat history and a bridge
+// instruction toward the next fixed turn; the written member/scene
+// reply remains the instant fallback when the AI is unavailable, on
+// cooldown, or its reply fails the relevance gate. Casual-speech
+// options keep their per-member written reaction (it also teaches
+// 반말 vs 존댓말), and a custom oshi with no character card keeps the
+// written replies instead of a generic AI voice.
+function mockChoiceAiInstruction(turn, opt, nextTurn, scenarioTitle){
+  const nextKo = nextTurn?.oshiKo || '';
+  const bridge = nextKo
+    ? `After your reaction, the conversation naturally moves on to your next line: "${nextKo}". End with a short natural bridge toward that topic, but do NOT repeat it, do NOT ask it, and do NOT ask any new question -- your next line already does that.`
+    : 'Do NOT ask any new question; the conversation continues right after your reply.';
+  if(turn?.action === 'speak'){
+    return `The learner just said this line out loud to you in Korean, as their spoken reply in the ${scenarioTitle || 'chat'} scene. React to what the line means and to hearing their voice, in character. Never mention a score, pronunciation grading, correctness, or practice. ${bridge}`;
+  }
+  if(opt?.ko && opt.ko.includes('둘 다 아니에요')){
+    return `The learner honestly answered that neither choice fits and they do not know yet. Accept that warmly in character, with zero pressure to pick, and keep the chat moving. ${bridge}`;
+  }
+  if(turn?.stageIdx === 0){
+    return `This is the opening greeting of the ${scenarioTitle || 'chat'} scene, and the learner just greeted you with this line. React to exactly what they said -- if they waited, asked you to call their name, mentioned school, the stage, the weather, or their heart pounding, answer that, not a generic hello. ${bridge}`;
+  }
+  if(turn?.stageIdx === 3){
+    return `This is the wrap-up moment of the ${scenarioTitle || 'chat'} scene, but the chat does NOT end here: free talk with the learner continues immediately after your reply. React to exactly what they said, keep the door open, and do not say a final goodbye or promise a next meeting as if you were leaving. ${bridge}`;
+  }
+  return `The learner chose this line as their answer to your question above. React specifically to their answer -- what they picked and the feeling behind it -- the way you would in a real chat, not with a stock compliment. ${bridge}`;
+}
+async function mockChoiceAiReply({presetId, scenario, turn, opt, history = [], nextTurn = null, text = ''}){
+  if(!presetId || opt?.tag === 'casual') return null;
+  if(typeof OSHI_AI_CARD === 'undefined' || !OSHI_AI_CARD[presetId]) return null;
+  const frameKeys = turn?.stageIdx === 0 ? ['open', 'greetReply']
+    : turn?.stageIdx === 3 ? ['close', 'closeReply']
+    : turn?.action === 'speak' ? ['speakAsk', 'speakAck']
+    : ['open', 'generic'];
+  const extraSamples = frameKeys
+    .map(k => memberFrameLine(presetId, k)).filter(Boolean);
+  return freeTalkAiReply({
+    text: text || opt?.ko || '', presetId, history, mode:'ko',
+    scene: scenario?.title || '',
+    uiLang: window.__HL_LANG || window.HL_LANG || 'ja',
+    instruction: mockChoiceAiInstruction(turn, opt, nextTurn, scenario?.title),
+    choice: true, extraSamples
+  });
 }
 
 // Short core-emotion messages (好き / 大好き / 사랑해 / ありがとう /
@@ -7844,7 +8046,7 @@ function startMockConversation(scenarioId, isJaShown){
         <div class="mock-input-bar"><span class="mock-input-placeholder">返事を選ぶと送信されます</span><span class="mock-send" aria-hidden="true">送信</span></div>
         <div id="mockFeedback"></div>`;
       let answered = false;
-      $$('#mockAction .option').forEach((btn, i) => btn.addEventListener('click', () => {
+      $$('#mockAction .option').forEach((btn, i) => btn.addEventListener('click', async () => {
         if(answered) return; answered = true;
         const opt = turn.options[i];
         const ok = opt.ok;
@@ -7852,16 +8054,34 @@ function startMockConversation(scenarioId, isJaShown){
         $$('#mockAction .option').forEach(b => { b.disabled = true; });
         userBubble(opt.ko, opt.ja);
         if(ok) gain(5);
-        const react = opt.tag === 'casual'
+        const fallback = opt.tag === 'casual'
           ? mockCasualReply(state.oshi?.presetId || '', opt)
           : ok
             ? mockOkReply(state.oshi?.presetId || '', opt, turn.stageIdx, scenario)
             : mockWrongReply(state.oshi?.presetId || '', scenario, opt);
-        setTimeout(() => oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []}), 450);
-        $('#mockFeedback').innerHTML = `${opt.note ? `<p class="muted small" style="margin:8px 0 0">※${esc(opt.note)}</p>` : ''}
-          <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
-        $('#mockNext').addEventListener('click', nextTurn);
-        $('#mockFeedback').scrollIntoView({behavior:'smooth', block:'nearest'});
+        // Same strong free AI + character card as free talk answers
+        // the chosen line in context; the written reply is the
+        // instant fallback (casual options keep their written
+        // per-member reaction). Typing bubble while it thinks.
+        setStatus('入力中…');
+        typingBubble();
+        const ai = await mockChoiceAiReply({
+          presetId: state.oshi?.presetId || '', scenario, turn, opt,
+          history: chatHistory.slice(0, -1),
+          nextTurn: turns[turnIdx + 1] || null
+        }).catch(() => null);
+        const react = ai || fallback;
+        $('#mockTyping')?.remove();
+        if(!document.body.contains(log)) return;
+        setStatus('オンライン');
+        oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []});
+        const fb = $('#mockFeedback');
+        if(fb){
+          fb.innerHTML = `${opt.note ? `<p class="muted small" style="margin:8px 0 0">※${esc(opt.note)}</p>` : ''}
+            <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
+          $('#mockNext').addEventListener('click', nextTurn);
+          fb.scrollIntoView({behavior:'smooth', block:'nearest'});
+        }
       }));
     }else{
       action.innerHTML = `${progress}<p style="margin:0"><strong>${esc(turn.prompt)}</strong></p>
@@ -7873,23 +8093,58 @@ function startMockConversation(scenarioId, isJaShown){
         <div id="mockSpeakMount" style="margin-top:14px"></div>
         <p style="margin-top:10px"><button type="button" class="btn secondary" id="mockSpeakSkip">声に出せないときは次へ</button></p>
         <div id="mockFeedback"></div>`;
-      let rewarded = false, bubbled = false;
+      let rewarded = false, bubbled = false, speakReplied = false;
+      const showSpeakFeedback = () => {
+        const fb = $('#mockFeedback');
+        if(!fb) return;
+        fb.innerHTML = `<p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
+        $('#mockNext').addEventListener('click', nextTurn);
+        fb.scrollIntoView({behavior:'smooth', block:'nearest'});
+      };
       $('#mockSpeakSkip').addEventListener('click', () => {
-        if(!bubbled){ bubbled = true; userBubble(turn.target, turn.targetJa); }
-        nextTurn();
+        if(speakReplied) return;
+        speakReplied = true;
+        // Skipping used to jump straight to the next turn with the
+        // member saying nothing; answer gently in character instead.
+        const react = mockSpeakSkipReply(state.oshi?.presetId || '', scenario);
+        oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []});
+        showSpeakFeedback();
       });
       mountAiPronunciation($('#mockSpeakMount'), {
         target: turn.target,
         passScore: 60,
         recordLabel: '録音して返事する',
-        onScore: score => {
+        onScore: async score => {
           if(!bubbled){ bubbled = true; userBubble(turn.target, turn.targetJa); }
           if(!rewarded){ rewarded = true; gain(score >= 60 ? 10 : 5); }
-          const react = mockSpeakReply(state.oshi?.presetId || '', scenario, turn, score);
-          setTimeout(() => oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []}), 450);
-          $('#mockFeedback').innerHTML = `${score >= 60 ? '' : '<p class="muted small" style="margin:8px 0 0">※もう一度録音して点数を上げることもできます。</p>'}
-            <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
-          $('#mockNext').addEventListener('click', nextTurn);
+          const fallback = mockSpeakReply(state.oshi?.presetId || '', scenario, turn, score);
+          // First scored attempt gets the in-character AI reaction to
+          // the spoken line; re-recordings keep the written reply so
+          // retries do not burn the free AI quota.
+          let react = fallback;
+          if(!speakReplied){
+            speakReplied = true;
+            setStatus('入力中…');
+            typingBubble();
+            const ai = await mockChoiceAiReply({
+              presetId: state.oshi?.presetId || '', scenario, turn,
+              opt: null, text: turn.target,
+              history: chatHistory.slice(0, -1),
+              nextTurn: turns[turnIdx + 1] || null
+            }).catch(() => null);
+            $('#mockTyping')?.remove();
+            if(!document.body.contains(log)) return;
+            setStatus('オンライン');
+            if(ai) react = ai;
+          }
+          oshiBubble({oshiKo: react[0], oshiJa: react[1], highlightWords: []});
+          const fb = $('#mockFeedback');
+          if(fb){
+            fb.innerHTML = `${score >= 60 ? '' : '<p class="muted small" style="margin:8px 0 0">※もう一度録音して点数を上げることもできます。</p>'}
+              <p style="margin-top:12px"><button class="btn pink big-btn" id="mockNext">${turnIdx + 1 >= turns.length ? '自由トークへ' : '이야기 계속하기（話の続きへ）'}</button></p>`;
+            $('#mockNext').addEventListener('click', nextTurn);
+            fb.scrollIntoView({behavior:'smooth', block:'nearest'});
+          }
         }
       });
     }
@@ -7997,6 +8252,7 @@ function viewLesson(){
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'grammar'){
       body = `<p class="ko lesson-target">${esc(q.ko)}</p>
+        ${q.quizJa ? `<p class="muted">訳：${esc(q.quizJa)}</p>` : ''}
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'dictation'){
       body = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?advancedRate(q.item,false):'0.68'}">ゆっくり聞く</button>
@@ -8270,7 +8526,7 @@ function viewGrammar(){
     const pool=level.includes('上級') ? advancedRampPool(base) : base;
     const g=sample(pool,1)[0];
     const options=shuffle(g.options.map((text,i)=>({text,ok:i===g.answer})));
-    $('#grammarQuiz').innerHTML=`<p class="muted">${esc(g.advStage ? advStageLabel(g) : g.level)}｜${esc(g.meaning)}</p><p class="ko" style="font-size:26px">${esc(g.quiz)}</p>
+    $('#grammarQuiz').innerHTML=`<p class="muted">${esc(g.advStage ? advStageLabel(g) : g.level)}｜${esc(g.meaning)}</p><p class="ko" style="font-size:26px">${esc(g.quiz)}</p>${g.quizJa ? `<p class="muted">訳：${esc(g.quizJa)}</p>` : ''}
     <div class="options">${options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div><div id="gqFeedback"></div>`;
     $$('#grammarQuiz .option').forEach(btn=>btn.addEventListener('click',()=>{
       const ok=btn.dataset.ok==='true'; btn.classList.add(ok?'correct':'wrong');
@@ -8591,7 +8847,7 @@ function viewLetter(){
   <p class="lead">テンプレートを組み合わせて、コピーできる韓国語文を作ります。名前や具体的なエピソードを足すと、あなただけの手紙になります。</p>
   <section class="card">
     <div class="grid2">
-      <label class="field">あなたの名前（韓国語表記）<input type="text" id="letterName" placeholder="예: 리코"></label>
+      <label class="field">あなたの名前（韓国語表記）<input type="text" id="letterName" placeholder="예: 유키"></label>
       <label class="field">宛名<input type="text" id="letterTo" placeholder="예: 진, 정국, 태형, 남준, 윤기, 호석, 지민에게"></label>
     </div>
     ${select('letterGreeting','挨拶',parts.greeting)}
