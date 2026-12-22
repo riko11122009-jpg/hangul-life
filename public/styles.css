@@ -772,3 +772,13 @@ body.hl-music .tabs{margin-right:100px}
   .music-dock{top:72px;right:5px;width:min(216px,calc(100vw - 10px))}
   .music-player.is-minimized{width:140px}
 }
+
+/* Oshi lyric reward card (test play only: ?preview=lyrics) */
+.lyrics-card{margin-top:14px;background:linear-gradient(135deg,#fff,#fff0f6);border-color:#ffd6e7;text-align:left}
+.lyrics-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lyrics-badge{border-radius:999px;padding:3px 10px;font-size:11px;font-weight:900;letter-spacing:.08em;color:#fff;background:linear-gradient(135deg,var(--pink),var(--red))}
+.lyrics-song{font-weight:900;color:var(--ink)}
+.lyrics-title{margin:10px 0 6px;font-size:19px}
+.lyrics-line{font-size:clamp(20px,5.4vw,27px);font-weight:800;line-height:1.55;margin:6px 0 4px;word-break:keep-all}
+.lyrics-trans{font-size:16px;line-height:1.7;margin:0;color:var(--ink)}
+.lyrics-hl{background:linear-gradient(transparent 55%,#ffd1e3 55%);color:var(--red);font-weight:900;padding:0 1px;border-radius:3px}

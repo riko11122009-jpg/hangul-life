@@ -46,7 +46,7 @@ var OSHI_REACTIONS, OSHI_KEYWORDS, MOCK_SCENARIOS, OSHI_MOCK_TURNS,
   OSHI_JP_TALK_LINE, MOCK_STYLE_LINES, MOCK_CUSTOM_TURNS,
   OSHI_CHAT_FLAVOR, OSHI_WRONG_GAGS, OSHI_PERSONA, OSHI_CASUAL_REACTIONS,
   OSHI_FRAME_LINES, OSHI_AI_CARD,
-  OSHI_MUSIC;
+  OSHI_MUSIC, OSHI_LYRICS;
 let oshiChatDataPromise = null;
 function oshiChatDataReady(){
   return !!(OSHI_MOCK_TURNS && OSHI_KEYWORDS && MOCK_SCENARIOS && OSHI_CHAT_FLAVOR);
@@ -8153,6 +8153,172 @@ function startMockConversation(scenarioId, isJaShown){
   renderTurn();
 }
 
+// ---- Oshi lyric reward (TEST PLAY ONLY: ?preview=lyrics) ----
+// At the end of a lesson, if a word / grammar point the learner has
+// picked up (in this lesson, or in an earlier one -- word lessons
+// and grammar lessons both count) appears in a song by the
+// registered oshi's group, show that one lyric line with the learned
+// part highlighted, the song title, and the translation of the line.
+// This is a test-play feature: it exists only behind the special
+// ?preview=lyrics link and never renders on normal access. The
+// lyric catalog (oshi-lyrics-data.js, one verified line per entry)
+// loads lazily only in preview, so the home screen stays light.
+const HL_PREVIEW_LYRICS = (() => {
+  try{ return new URLSearchParams(window.location.search).get('preview') === 'lyrics'; }
+  catch{ return false; }
+})();
+const HL_PREVIEW_LYRICS_SHOWN_KEY = 'hangul-life-preview-lyrics-shown';
+const LYRICS_UI = {
+  ja: {badge:'テストプレイ', title:'この曲のこの歌詞がわかるようになったよ！',
+    learned:label => `覚えた「${label}」が入っているよ`,
+    noOshi:'推しを登録すると、推しの曲の歌詞で表示されるよ。',
+    register:'推しを登録する', loading:'推しの曲の歌詞を探し中…',
+    note:'※歌詞は公式曲から1文だけ表示しています。'},
+  en: {badge:'Test play', title:'Now you can understand this lyric from this song!',
+    learned:label => `It contains “${label}”, which you just learned`,
+    noOshi:'Register a bias and this will show lyrics from their songs.',
+    register:'Register your bias', loading:'Looking for a lyric from your bias’s songs…',
+    note:'* Only one line from the official song is shown.'},
+  zh: {badge:'测试版', title:'这首歌的这句歌词你已经能看懂了！',
+    learned:label => `里面有你刚学会的「${label}」`,
+    noOshi:'登记推之后，这里会显示推的歌曲歌词。',
+    register:'去登记推', loading:'正在查找推的歌曲歌词…',
+    note:'※只显示官方歌曲中的一句歌词。'}
+};
+function lyricsUi(){
+  const lang = window.__HL_LANG || window.HL_LANG || 'ja';
+  return LYRICS_UI[lang] || LYRICS_UI.ja;
+}
+function lyricsLang(){
+  const lang = window.__HL_LANG || window.HL_LANG || 'ja';
+  return ['ja','en','zh'].includes(lang) ? lang : 'ja';
+}
+let lyricsDataPromise = null;
+function loadOshiLyricsData(){
+  if(typeof OSHI_LYRICS !== 'undefined' && OSHI_LYRICS) return Promise.resolve(true);
+  if(lyricsDataPromise) return lyricsDataPromise;
+  lyricsDataPromise = new Promise(resolve => {
+    const el = document.createElement('script');
+    const done = ok => {
+      el.remove();
+      if(!ok) lyricsDataPromise = null;
+      resolve(ok && typeof OSHI_LYRICS !== 'undefined' && !!OSHI_LYRICS);
+    };
+    const timer = setTimeout(() => done(false), 20000);
+    el.src = '/oshi-lyrics-data.js?v=' + (window.__HL_VERSION || '');
+    el.onload = () => { clearTimeout(timer); done(true); };
+    el.onerror = () => { clearTimeout(timer); done(false); };
+    document.body.appendChild(el);
+  });
+  return lyricsDataPromise;
+}
+// The registered oshi's group (preset, or a custom oshi whose group
+// name matches a known group). No default: without a registered
+// oshi there is no "your bias's song" to show.
+function lyricsGroupId(){
+  const preset = state.oshi ? oshiPresetById(state.oshi.presetId) : null;
+  if(preset) return preset.groupId;
+  if(state.oshi && state.oshi.group){
+    const g = OSHI_GROUPS.find(x => x.name.toLowerCase() === String(state.oshi.group).trim().toLowerCase());
+    if(g) return g.id;
+  }
+  return '';
+}
+function lyricsShownSet(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(HL_PREVIEW_LYRICS_SHOWN_KEY) || '[]');
+    return new Set(Array.isArray(saved) ? saved : []);
+  }catch{ return new Set(); }
+}
+function lyricsMarkShown(groupId, entry){
+  try{
+    const shown = lyricsShownSet();
+    shown.add(`${groupId}|${entry.song}|${entry.line}`);
+    localStorage.setItem(HL_PREVIEW_LYRICS_SHOWN_KEY, JSON.stringify([...shown].slice(-300)));
+  }catch{}
+}
+// Pick the lyric to celebrate: items newly introduced in this lesson
+// first, then anything learned in earlier lessons (word or grammar)
+// that has not been shown yet. Returns {entry, key} or null.
+function pickOshiLyric(groupId, newIds, learnedIds){
+  if(!HL_PREVIEW_LYRICS) return null;
+  const entries = (typeof OSHI_LYRICS !== 'undefined' && OSHI_LYRICS && OSHI_LYRICS[groupId]) || [];
+  if(!entries.length) return null;
+  const shown = lyricsShownSet();
+  const find = (ids, skipShown) => {
+    for(const id of ids){
+      for(const entry of entries){
+        const key = (entry.keys || []).find(k => k.id === id);
+        if(!key) continue;
+        if(skipShown && shown.has(`${groupId}|${entry.song}|${entry.line}`)) continue;
+        return {entry, key};
+      }
+    }
+    return null;
+  };
+  return find(newIds, true) || find(newIds, false) || find(learnedIds, true) || null;
+}
+function lyricsHighlightHtml(text, hl){
+  const at = hl ? text.indexOf(hl) : -1;
+  if(at < 0) return esc(text);
+  return `${esc(text.slice(0, at))}<mark class="lyrics-hl">${esc(hl)}</mark>${esc(text.slice(at + hl.length))}`;
+}
+function lyricsCardHtml(pick, group){
+  const ui = lyricsUi();
+  const {entry, key} = pick;
+  const label = key.id.replace(/^[wgn]:/, '');
+  // The translation split [pre, highlighted, post] belongs to the
+  // entry's first key; for a match via another key the translation
+  // is shown whole (the lyric line itself is still highlighted).
+  const parts = entry[lyricsLang()] || entry.ja || ['', '', ''];
+  const transHtml = entry.keys && entry.keys[0] && entry.keys[0].id === key.id
+    ? `${esc(parts[0] || '')}<mark class="lyrics-hl">${esc(parts[1] || '')}</mark>${esc(parts[2] || '')}`
+    : esc(parts.join(''));
+  return `<section class="card lyrics-card" data-no-i18n>
+    <div class="lyrics-head"><span class="lyrics-badge">${esc(ui.badge)}</span>
+    <span class="lyrics-song">${esc(group ? group.name : '')}／${esc(entry.song)}</span></div>
+    <h3 class="lyrics-title">${esc(ui.title)}</h3>
+    <p class="ko lyrics-line">${lyricsHighlightHtml(entry.line, key.hl)}</p>
+    <p class="lyrics-trans">${transHtml}</p>
+    <p class="muted small" style="margin:8px 0 0">${esc(ui.learned(label))}</p>
+    <p class="muted small" style="margin:4px 0 0">${esc(ui.note)}</p>
+  </section>`;
+}
+// Mounted on the lesson-complete screen (preview link only).
+function mountLessonLyrics(newItems){
+  if(!HL_PREVIEW_LYRICS) return;
+  const mount = $('#lessonLyricsMount');
+  if(!mount) return;
+  const ui = lyricsUi();
+  const groupId = lyricsGroupId();
+  if(!groupId){
+    mount.innerHTML = `<section class="card lyrics-card" data-no-i18n>
+      <div class="lyrics-head"><span class="lyrics-badge">${esc(ui.badge)}</span></div>
+      <p style="margin:8px 0">${esc(ui.noOshi)}</p>
+      <button type="button" class="btn pink" data-nav="oshi">${esc(ui.register)}</button>
+    </section>`;
+    return;
+  }
+  mount.innerHTML = `<section class="card lyrics-card" data-no-i18n>
+    <p class="muted small" style="margin:0">${esc(ui.loading)}</p></section>`;
+  loadOshiLyricsData().then(ok => {
+    if(!mount.isConnected) return;
+    if(!ok){ mount.innerHTML = ''; return; }
+    const newIds = [...new Set((newItems || []).map(q => q.itemId).filter(Boolean))];
+    const seenIds = Object.entries(state.seenItems || {})
+      .sort((a, b) => (b[1] || 0) - (a[1] || 0)).map(([id]) => id);
+    const learnedIds = [...new Set([
+      ...seenIds,
+      ...Object.keys(state.learned || {}).map(ko => `w:${ko}`)
+    ])];
+    const pick = pickOshiLyric(groupId, newIds, learnedIds);
+    if(!pick){ mount.innerHTML = ''; return; }
+    const group = OSHI_GROUPS.find(g => g.id === groupId);
+    mount.innerHTML = lyricsCardHtml(pick, group);
+    lyricsMarkShown(groupId, pick.entry);
+  });
+}
+
 function viewLesson(){
   let level = LESSON_LEVELS.includes(state.lastLessonLevel) ? state.lastLessonLevel : (lessonLevelFromTest(state.testLevel) || '入門');
   let questions = [], idx = 0, correct = 0, xpEarned = 0, speakBest = {}, speakPassed = {}, finished = false;
@@ -8187,6 +8353,7 @@ function viewLesson(){
     // 単語カードで「覚えた」単語も既出として扱う
     Object.keys(state.learned || {}).forEach(ko=>{ if(!seen[`w:${ko}`]) seen[`w:${ko}`] = Date.now(); });
     questions = buildLesson(level, {seen, lessonsDone: state.lessonsDone || 0});
+    if(HL_PREVIEW_LYRICS) loadOshiLyricsData();
     idx = 0; correct = 0; xpEarned = 0; speakBest = {}; speakPassed = {}; finished = false;
     state.lastLessonLevel = level; save();
     renderQ();
@@ -8414,6 +8581,7 @@ function viewLesson(){
       <div class="oshi-cheer"><p class="ko" style="margin:0">${esc(cheerKo)}</p>
       <p class="muted small" style="margin:4px 0 0">${esc(cheerJa)}</p>
       <p class="muted small" style="margin:8px 0 0">※ファンメイドの練習用メッセージです。本人の実際の発言ではありません。</p></div>
+      <div id="lessonLyricsMount"></div>
       <div class="row">
         <button class="btn pink big-btn" id="lessonAgain">もう1回レッスン</button>
         <button class="btn secondary big-btn" data-nav="oshi">推しと模擬会話</button>
@@ -8421,6 +8589,7 @@ function viewLesson(){
       </div>
     </section>`;
     setCompanion($('#lessonCompanion'), 'complete', state.lessonsDone || 0);
+    mountLessonLyrics(newItems);
     $('#lessonAgain').addEventListener('click', renderStart);
     window.scrollTo({top:0, behavior:'smooth'});
   };
