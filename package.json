@@ -5,7 +5,7 @@
   "name": "hangul-life",
   "private": true,
   "scripts": {
-    "check": "node --check server.mjs && node --check public/data.js && node --check public/app.js && node --check public/i18n-data.js && node --check public/i18n.js && node --check public/sw.js",
+    "check": "node --check server.mjs && node --check public/data.js && node --check public/app.js && node --check public/oshi-chat-data.js && node --check public/i18n-data.js && node --check public/i18n.js && node --check public/sw.js",
     "start": "node server.mjs",
     "smoke": "node scripts/smoke.mjs",
     "verify": "npm run check && npm run smoke"

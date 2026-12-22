@@ -1840,8 +1840,10 @@ async function staticBody(entry, encoding){
 // the read/compression cost; sequential with yields to stay responsive.
 async function warmStaticCache(){
   // Only what the default (Japanese) first paint needs; i18n-data.js
-  // (940KB) loads lazily for en/zh and warming it just burned CPU.
-  for(const name of ['index.html','styles.css','data.js','app.js','sw.js','manifest.webmanifest']){
+  // loads lazily for en/zh and warming it just burned CPU.
+  // oshi-chat-data.js (lazy, opened with oshi talk) is warmed last so
+  // its first open does not pay the compression cost either.
+  for(const name of ['index.html','styles.css','data.js','app.js','sw.js','manifest.webmanifest','oshi-chat-data.js']){
     try{
       const file = join(root, name);
       const entry = await staticEntry(file, await stat(file));
