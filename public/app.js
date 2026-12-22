@@ -62,6 +62,136 @@ function toast(msg){
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove('show'), 2400);
 }
+
+// ---- Preview-only: oshi talk length linked to learner level ----
+// Enabled ONLY with ?preview=leveltalk so Riko can test-play the idea
+// on the real site screens without changing anything for normal
+// visitors: no card, no conversation-length limit and no extra
+// localStorage writes unless the preview parameter is present.
+// Test XP is kept in a separate preview-only bonus so test-playing
+// never inflates the real XP / ranking.
+const HL_PREVIEW_LEVELTALK = (() => {
+  try{ return new URLSearchParams(window.location.search).get('preview') === 'leveltalk'; }
+  catch{ return false; }
+})();
+const HL_PREVIEW_LEVELTALK_KEY = 'hangul-life-preview-leveltalk';
+let previewLevelTalkBonus = 0;
+if(HL_PREVIEW_LEVELTALK){
+  try{
+    const saved = JSON.parse(localStorage.getItem(HL_PREVIEW_LEVELTALK_KEY) || '{}');
+    previewLevelTalkBonus = Math.max(0, Number(saved.bonus) || 0);
+  }catch{ previewLevelTalkBonus = 0; }
+}
+function previewLevelTalkInfo(){
+  const xp = Math.max(0, state.xp || 0) + previewLevelTalkBonus;
+  const level = boardLevel(xp);
+  const levelStartXp = 100 * (level - 1) * (level - 1);
+  const nextLevelXp = 100 * level * level;
+  const progress = Math.min(100, Math.max(0,
+    Math.round((xp - levelStartXp) / (nextLevelXp - levelStartXp) * 100)));
+  return {
+    xp, realXp: state.xp || 0, bonus: previewLevelTalkBonus, level,
+    nextLevelXp, remainingXp: Math.max(0, nextLevelXp - xp), progress,
+    // Conversation length grows with level: Lv.1 = 3 turns, then
+    // +1 turn per level up to the full 6-turn conversation at Lv.4.
+    maxTurns: Math.min(6, 2 + level),
+    // Free talk is capped at low levels and becomes unlimited at
+    // Lv.5, the first "oshi comes to visit" milestone.
+    freeLimit: level >= 5 ? Infinity : level * 2,
+    nextMilestone: Math.floor(level / 5) * 5 + 5
+  };
+}
+function previewLevelTalkCardHtml(context){
+  if(!HL_PREVIEW_LEVELTALK) return '';
+  const info = previewLevelTalkInfo();
+  const freeText = info.freeLimit === Infinity ? '自由トーク無制限' : `自由トーク ${info.freeLimit}往復まで`;
+  return `<section class="card leveltalk-preview-card" data-context="${esc(context || '')}" data-no-i18n>
+    <div class="eyebrow">Preview ・ テストプレイ中</div>
+    <div class="leveltalk-preview-head">
+      <h2 style="margin:2px 0">あなたのレベル Lv.${info.level}</h2>
+      <span class="leveltalk-preview-badge">推し会話 ${info.maxTurns}往復</span>
+    </div>
+    <p class="muted small" style="margin:4px 0 0">XP ${info.xp.toLocaleString('ja-JP')}（本番XP ${info.realXp.toLocaleString('ja-JP')} ＋ テストXP ${info.bonus.toLocaleString('ja-JP')}）／ 次のレベルまであと ${info.remainingXp.toLocaleString('ja-JP')} XP</p>
+    <div class="progress" style="margin:12px 0 8px"><i style="width:${info.progress}%"></i></div>
+    <p class="muted small" style="margin:0">レベルが上がると推しとの会話が長くなります（今は${info.maxTurns}往復・${freeText}）。Lv.${info.nextMilestone}になると推しが会いに来てくれます。会話の長さは、話し始めた時点のレベルで決まります。</p>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn pink" data-preview-leveltalk-xp="100">テストXP +100</button>
+      <button type="button" class="btn pink" data-preview-leveltalk-xp="500">テストXP +500</button>
+      <button type="button" class="btn secondary" data-preview-leveltalk-reset>テストXPをリセット</button>
+    </div>
+    <p class="muted small" style="margin:8px 0 0">※プレビュー用リンクでのみ表示されます。テストXPは本番XPやランキングには反映されません。</p>
+  </section>`;
+}
+function showLevelTalkVisit(level){
+  if(!HL_PREVIEW_LEVELTALK) return;
+  document.querySelector('.leveltalk-visit-overlay')?.remove();
+  const visual = resolveOshiVisual(state.oshi);
+  const name = state.oshi?.name || 'ハングルうさぎ';
+  const [cheerKo, cheerJa] = oshiCheerMessage(level, state.oshi?.presetId || '');
+  const overlay = document.createElement('div');
+  overlay.className = 'leveltalk-visit-overlay';
+  overlay.setAttribute('data-no-i18n', '');
+  overlay.innerHTML = `<div class="leveltalk-visit-card" role="dialog" aria-modal="true" aria-label="${esc(name)}が会いに来ました">
+    <div class="eyebrow">Level Up ・ Lv.${level}</div>
+    <div class="leveltalk-visit-visual">
+      ${visual.image ? `<img class="leveltalk-visit-photo" src="${esc(visual.image)}" alt="">` : `<span class="leveltalk-visit-photo leveltalk-visit-fallback">${esc(name.slice(0, 1))}</span>`}
+      ${visual.mini && visual.mini !== visual.image ? `<img class="leveltalk-visit-mini" src="${esc(visual.mini)}" alt="">` : ''}
+    </div>
+    <h2 style="margin:8px 0 4px">${esc(name)}が会いに来た！</h2>
+    <p class="ko" style="margin:8px 0 0">${esc(cheerKo)}</p>
+    <p class="muted small" style="margin:4px 0 0">${esc(cheerJa)}</p>
+    <p class="muted small" style="margin:10px 0 0">Lv.${level}到達おめでとう！推しとの会話も長くなったよ。</p>
+    <div class="row" style="justify-content:center;margin-top:14px">
+      <button type="button" class="speak-btn" data-speak="${esc(cheerKo)}">聞く</button>
+      <button type="button" class="btn pink" data-leveltalk-visit-close>やったー！</button>
+    </div>
+    <p class="muted small" style="margin:10px 0 0">※ファンメイドの練習用メッセージです。本人の実際の発言ではありません。</p>
+  </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.addEventListener('click', e => { if(e.target === overlay) close(); });
+  overlay.querySelector('[data-leveltalk-visit-close]')?.addEventListener('click', close);
+  overlay.querySelector('[data-leveltalk-visit-close]')?.focus();
+}
+function maybeShowLevelTalkVisit(beforeLevel, afterLevel){
+  if(!HL_PREVIEW_LEVELTALK) return;
+  if(afterLevel >= 5 && Math.floor(afterLevel / 5) > Math.floor(beforeLevel / 5)){
+    setTimeout(() => showLevelTalkVisit(afterLevel), 60);
+  }
+}
+function refreshLevelTalkPreviewCards(){
+  $$('.leveltalk-preview-card').forEach(el => {
+    el.outerHTML = previewLevelTalkCardHtml(el.dataset.context || '');
+  });
+  bindLevelTalkPreview();
+}
+function bindLevelTalkPreview(){
+  if(!HL_PREVIEW_LEVELTALK) return;
+  $$('[data-preview-leveltalk-xp]').forEach(btn => btn.addEventListener('click', () => {
+    const before = previewLevelTalkInfo();
+    previewLevelTalkBonus += Number(btn.dataset.previewLeveltalkXp) || 0;
+    try{ localStorage.setItem(HL_PREVIEW_LEVELTALK_KEY, JSON.stringify({bonus: previewLevelTalkBonus})); }catch{}
+    const after = previewLevelTalkInfo();
+    refreshLevelTalkPreviewCards();
+    toast(`テストXP +${btn.dataset.previewLeveltalkXp}（Lv.${after.level}）`);
+    maybeShowLevelTalkVisit(before.level, after.level);
+  }));
+  $$('[data-preview-leveltalk-reset]').forEach(btn => btn.addEventListener('click', () => {
+    previewLevelTalkBonus = 0;
+    try{ localStorage.removeItem(HL_PREVIEW_LEVELTALK_KEY); }catch{}
+    refreshLevelTalkPreviewCards();
+    toast('テストXPをリセットしました');
+  }));
+}
+function previewLevelTalkTurns(turns, maxTurns){
+  if(!HL_PREVIEW_LEVELTALK || turns.length <= maxTurns) return turns;
+  const picked = [];
+  for(let i = 0; i < maxTurns; i++){
+    const idx = Math.floor(i * (turns.length - 1) / Math.max(1, maxTurns - 1));
+    if(!picked.includes(turns[idx])) picked.push(turns[idx]);
+  }
+  return picked;
+}
 // Realtime "studying now" count, fed by the periodic visit ping below.
 // Rendered per UI language here (data-no-i18n) because the number in the
 // middle of the sentence cannot go through the dictionary translator.
@@ -530,6 +660,8 @@ function viewHome(){
     </div>
   </section>
 
+  ${previewLevelTalkCardHtml('home')}
+
   ${ttsVoiceCardHtml()}
 
   ${!state.boardPromoSeen && !state.boardSetupDone ? `<section class="board-intro" id="boardIntro">
@@ -616,6 +748,7 @@ function viewHome(){
   }), 2500);
   bindNotifyCard();
   bindTtsVoiceCard();
+  bindLevelTalkPreview();
   loadHomeNews();
   loadHomeRanking();
   $('#missionDone')?.addEventListener('click', () => {
@@ -3093,6 +3226,7 @@ function viewOshi(){
     <div class="eyebrow">Oshi Talk</div><h1>推しと模擬会話</h1>
     <p class="lead">推しを登録して、習得した単語で会話練習。最初の数ステップは選択肢、その後は自由トークです。推しのネタやキーワードを入れると反応します。</p>
     <p class="muted small">※ファンメイドの練習用会話です。本人の実際の発言ではありません。</p>
+    ${previewLevelTalkCardHtml('oshi')}
     ${state.oshi ? `<section class="card oshi-card">
       <div class="oshi-head">
         ${visual.image ? `<img class="oshi-avatar" src="${esc(visual.image)}" alt="">` : `<span class="oshi-avatar oshi-avatar-fallback">${esc((state.oshi.name || '推').slice(0, 1))}</span>`}
@@ -3132,6 +3266,7 @@ function viewOshi(){
       <p><button class="btn pink" id="customOshiSave">この推しで登録</button></p>
     </section>`;
     mountCompanionsIn($('#app'));
+    bindLevelTalkPreview();
     $$('#app [data-group]').forEach(b => b.addEventListener('click', () => { selectedGroupId = b.dataset.group; render(); }));
     $$('#app [data-preset]').forEach(b => b.addEventListener('click', () => {
       const preset = oshiPresetById(b.dataset.preset);
@@ -3174,12 +3309,20 @@ function startMockConversation(scenarioId, isJaShown){
     ...Object.keys(state.seenItems || {}).filter(k => k.startsWith('w:')).map(k => k.slice(2))
   ]);
   const learnedWords = D.words.filter(w => learnedKos.has(w.ko));
-  const {scenario, turns, usedWords} = buildMockConversation(scenarioId, {
+  const built = buildMockConversation(scenarioId, {
     allWords:D.words, learnedWords, presetId:state.oshi.presetId || ''
   });
+  const scenario = built.scenario;
+  const usedWords = built.usedWords;
+  const previewInfo = HL_PREVIEW_LEVELTALK ? previewLevelTalkInfo() : null;
+  const turns = previewInfo ? previewLevelTalkTurns(built.turns, previewInfo.maxTurns) : built.turns;
   const visual = resolveOshiVisual(state.oshi);
   let turnIdx = 0, xpEarned = 0;
-  const gain = n => { xpEarned += n; addXp(n, ''); };
+  const gain = n => {
+    const beforeLevel = HL_PREVIEW_LEVELTALK ? previewLevelTalkInfo().level : 0;
+    xpEarned += n; addXp(n, '');
+    if(HL_PREVIEW_LEVELTALK) maybeShowLevelTalkVisit(beforeLevel, previewLevelTalkInfo().level);
+  };
   area.innerHTML = `<section class="mock-chat" style="margin-top:16px">
     <div class="mock-chat-head">
       ${visual.image ? `<img class="oshi-avatar small" src="${esc(visual.image)}" alt="">` : `<span class="oshi-avatar small oshi-avatar-fallback">${esc((state.oshi.name || '推').slice(0, 1))}</span>`}
@@ -3188,6 +3331,7 @@ function startMockConversation(scenarioId, isJaShown){
       <span class="mock-chat-scenario">${esc(scenario.title)}</span>
       <button type="button" class="btn secondary" id="mockJaToggle">${isJaShown ? '日本語訳を隠す' : '日本語訳を表示'}</button>
     </div>
+    ${previewInfo ? `<div class="leveltalk-mock-banner" data-no-i18n>Lv.${previewInfo.level} ・ この会話は${turns.length}往復${previewInfo.freeLimit === Infinity ? '＋自由トーク無制限' : `＋自由トーク${previewInfo.freeLimit}往復まで`}（レベルが上がると長くなります）</div>` : ''}
     <div class="mock-log chat-log${isJaShown ? '' : ' hide-ja'}" id="mockLog"></div>
     <div class="mock-input-area" id="mockAction"></div>
   </section>`;
@@ -3239,6 +3383,7 @@ function startMockConversation(scenarioId, isJaShown){
       <input type="text" id="mockFreeInput" class="mock-free-input" placeholder="自由にメッセージを入力（韓国語・日本語OK）" maxlength="200">
       <button class="btn pink" id="mockFreeSend">送信</button>
     </div>
+    ${previewInfo && previewInfo.freeLimit !== Infinity ? `<div id="mockFreeLimit" class="small muted" data-no-i18n>自由トークはあと${previewInfo.freeLimit}往復できます。レベルが上がるともっと長く話せます。</div>` : ''}
     <div id="mockFreeHint" class="small muted"></div>`;
     $('#mockAgain').addEventListener('click', () => startMockConversation(scenarioId, isJaShown));
     let freeCount = 0;
@@ -3246,6 +3391,14 @@ function startMockConversation(scenarioId, isJaShown){
       const input = $('#mockFreeInput');
       const text = input.value.trim();
       if(!text) return;
+      if(previewInfo && previewInfo.freeLimit !== Infinity && freeCount >= previewInfo.freeLimit){
+        const limitEl = $('#mockFreeLimit');
+        if(limitEl) limitEl.textContent = '今日の自由トークはここまで。レベルが上がると、推しともっと長く話せるようになります。';
+        input.disabled = true;
+        const sendBtn = $('#mockFreeSend');
+        if(sendBtn) sendBtn.disabled = true;
+        return;
+      }
       input.value = '';
       userBubble(text, '');
       gain(2);
@@ -3257,6 +3410,18 @@ function startMockConversation(scenarioId, isJaShown){
         if(!document.body.contains(log)) return;
         setStatus('オンライン');
         oshiBubble({oshiKo: reply[0], oshiJa: reply[1], highlightWords: []});
+        if(previewInfo && previewInfo.freeLimit !== Infinity){
+          const limitEl = $('#mockFreeLimit');
+          const left = Math.max(0, previewInfo.freeLimit - freeCount);
+          if(limitEl) limitEl.textContent = left > 0
+            ? `自由トークはあと${left}往復できます。レベルが上がるともっと長く話せます。`
+            : '今日の自由トークはここまで。レベルが上がると、推しともっと長く話せるようになります。';
+          if(left === 0){
+            input.disabled = true;
+            const sendBtn = $('#mockFreeSend');
+            if(sendBtn) sendBtn.disabled = true;
+          }
+        }
         const known = D.words.filter(w => reply[0].includes(w.ko)).slice(0, 3);
         $('#mockFreeHint').innerHTML = known.length
           ? '出てきた単語：' + known.map(w => `<span class="chip active">${esc(w.ko)}（${esc(w.kana)}）＝ ${esc(w.ja)}</span>`).join(' ')

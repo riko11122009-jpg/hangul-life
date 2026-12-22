@@ -591,3 +591,23 @@ input[type=file]{width:100%;padding:10px 0}
 .voice-card{margin-top:16px}
 .voice-card h3{margin-top:0}
 .voice-card .chips{margin-bottom:0}
+
+/* Preview-only (?preview=leveltalk): level-linked oshi talk test play.
+   These classes are never rendered for normal visitors. */
+.leveltalk-preview-card{background:linear-gradient(160deg,#fff7e8,#fff);border:2px dashed var(--pink)}
+.leveltalk-preview-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.leveltalk-preview-badge{font-size:12px;font-weight:800;color:var(--red);background:var(--pink-soft);border:1px solid var(--line);border-radius:999px;padding:5px 10px;white-space:nowrap}
+.leveltalk-mock-banner{padding:9px 14px;background:#fff7e8;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;color:#8a5a12}
+.leveltalk-visit-overlay{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:18px;background:rgba(45,30,80,.45);backdrop-filter:blur(3px);animation:leveltalkFade .25s ease-out}
+.leveltalk-visit-card{width:min(420px,100%);max-height:92vh;overflow-y:auto;text-align:center;background:linear-gradient(165deg,var(--pink-soft),#fff 55%,var(--lav-soft));border:1px solid var(--line);border-radius:28px;box-shadow:0 24px 60px rgba(45,30,80,.28);padding:24px 20px;animation:leveltalkPop .45s cubic-bezier(.28,1.6,.4,1)}
+.leveltalk-visit-visual{position:relative;width:168px;height:168px;margin:10px auto 4px}
+.leveltalk-visit-photo{display:block;width:168px;height:168px;border-radius:50%;object-fit:cover;object-position:50% 18%;border:5px solid #fff;box-shadow:var(--shadow);box-sizing:border-box}
+.leveltalk-visit-fallback{display:grid;place-items:center;background:linear-gradient(135deg,var(--pink),var(--lav));color:#fff;font-size:64px;font-weight:900}
+.leveltalk-visit-mini{position:absolute;right:-16px;bottom:-8px;width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 8px 14px rgba(45,30,80,.22));animation:miniFloat 2.6s ease-in-out infinite}
+@keyframes leveltalkFade{from{opacity:0}to{opacity:1}}
+@keyframes leveltalkPop{from{opacity:0;transform:translateY(26px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:760px){
+  .leveltalk-visit-visual{width:144px;height:144px}
+  .leveltalk-visit-photo{width:144px;height:144px}
+  .leveltalk-visit-mini{width:72px;height:72px;right:-8px}
+}
