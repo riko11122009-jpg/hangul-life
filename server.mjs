@@ -306,6 +306,19 @@ const D1_API_BASE = (process.env.BOARD_D1_API_BASE || 'https://api.cloudflare.co
 const boardPersistEnabled = Boolean(D1_ACCOUNT_ID && D1_DATABASE_ID && D1_API_TOKEN);
 let boardLoaded = false;
 let boardMutatedBeforeLoad = false;
+// Ranking completeness (2026-12-22 incident): after a redeploy while
+// the D1 daily read quota was exhausted, boardProfiles held only the
+// handful of profiles synced since the restart, yet /api/board/ranking
+// returned them as the whole ranking (total: 1) — it looked reset.
+// boardFullLoaded is set only when the bounded D1 load actually
+// succeeded; boardSnapshotLoaded when a snapshot is serving instead.
+// Until one of them is true the ranking is reported as unavailable
+// rather than as a near-empty list, and profile writes are held (see
+// boardPersistProfile) so a sync during the outage cannot overwrite
+// the stored profile / weekly baseline before it has been read.
+let boardFullLoaded = false;
+let boardSnapshotLoaded = false;
+const boardPendingProfileIds = new Set(); // synced before full load; merged + saved after it
 
 // D1 free-plan quota guard (2026-12-22 incident): the daily rows-read
 // limit was exhausted, then the board loader retried a full-table scan
@@ -459,6 +472,17 @@ function boardDeletePostRow(id){
   // posts from memory; every post stays in D1.
 }
 function boardPersistProfile(profile){
+  // Until the stored profiles have been read once, do not write a
+  // synced profile over its D1 row: with prev unknown, the weekly
+  // baseline would reset to the current XP (and a lower local XP
+  // could overwrite a higher stored one) even though reads — not
+  // writes — are the quota that ran out. The profile stays in memory
+  // and is merged with the stored row, then saved, after the load.
+  if(boardPersistEnabled && !boardFullLoaded){
+    boardPendingProfileIds.add(profile.authorId);
+    boardMutatedBeforeLoad = true;
+    return;
+  }
   boardScheduleSnapshot();
   boardQueueWrite('profile:' + profile.authorId,
     'INSERT INTO board_profiles (author_id, updated_at, data) VALUES (?, ?, ?) ON CONFLICT(author_id) DO UPDATE SET updated_at=excluded.updated_at, data=excluded.data',
@@ -507,10 +531,22 @@ function boardSnapshotJson(){
       flat.push(stripIcon(JSON.parse(boardSerializePost(p))));
       for(const r of p.replies || []) flat.push(stripIcon(JSON.parse(boardSerializePost(r, p.id))));
     }
-    const profiles = [...boardProfiles.values()]
-      .filter(p => p && p.authorId && p.authorId !== 'mascot')
-      .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0)).slice(-1000)
-      .map(p => stripIcon({ ...p }));
+    // Keep the ranking intact across a quota outage: the snapshot
+    // must carry the top-XP and top-weekly-gain profiles, not only
+    // the most recently active ones (a high-XP user who has not
+    // synced lately used to fall out of the snapshot, so the ranking
+    // lost its top rows after a restart).
+    const week = jstWeek();
+    const weeklyGain = p => p.weekKey === week.key
+      ? Math.max(0, (Number(p.xp) || 0) - (Number(p.weekBaseXp) || 0)) : 0;
+    const allProfiles = [...boardProfiles.values()]
+      .filter(p => p && p.authorId && p.authorId !== 'mascot');
+    const picked = new Map();
+    const pick = rows => { for(const p of rows) if(picked.size < 1000) picked.set(p.authorId, p); };
+    pick([...allProfiles].sort((a, b) => (Number(b.xp) || 0) - (Number(a.xp) || 0)).slice(0, 400));
+    pick([...allProfiles].sort((a, b) => weeklyGain(b) - weeklyGain(a)).slice(0, 200));
+    pick([...allProfiles].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+    const profiles = [...picked.values()].map(p => stripIcon({ ...p }));
     return JSON.stringify({ v: 1, savedAt: Date.now(), seq: boardSeq, posts: flat, profiles, icons });
   };
   let json = build();
@@ -560,11 +596,19 @@ function boardApplySnapshot(json){
     for(const profile of snap.profiles || []){
       if(!profile?.authorId || profile.authorId === 'mascot') continue;
       if(!profile.icon && icons[profile.authorId]) profile.icon = icons[profile.authorId];
-      if(!boardProfiles.has(profile.authorId)) boardProfiles.set(profile.authorId, profile);
+      const local = boardProfiles.get(profile.authorId);
+      if(!local) boardProfiles.set(profile.authorId, profile);
+      else if((Number(profile.xp) || 0) > (Number(local.xp) || 0)){
+        // A profile synced before the snapshot arrived must not hide
+        // the higher stored XP / weekly baseline from the snapshot.
+        boardProfiles.set(profile.authorId, boardMergeProfiles(profile, local));
+      }
     }
     boardSeq = Math.max(boardSeq, Number(snap.seq) || 0);
     boardSnapshotAt = Number(snap.savedAt) || Date.now();
     boardLoaded = true;
+    boardSnapshotLoaded = true;
+    rankingCache.clear();
     boardVersion++;
     return true;
   }catch{ return false; }
@@ -663,7 +707,9 @@ function boardCleanProfile(body, meta, prev = null){
   else if(!/^\/oshi\/[A-Za-z0-9._-]+$/.test(icon)) icon = '/oshi/mini-mascot.png';
   let mini = String(body.mini || '');
   if(!/^\/oshi\/[A-Za-z0-9._-]+$/.test(mini)) mini = '';
-  const xp = num(body.xp, 10000000);
+  // XP only ever grows; a sync from a device with lower local XP
+  // must not overwrite the higher stored XP (ranking reset look).
+  const xp = Math.max(num(body.xp, 10000000), num(prev?.xp, 10000000));
   // Weekly ranking baseline: XP at the start of this JST week. Kept
   // across saves within the week; on the first save of a new week it
   // is the XP from the previous sync when that sync was recent (so
@@ -684,10 +730,60 @@ function boardCleanProfile(body, meta, prev = null){
     authorId: meta.clientId,
     name: meta.name, groupId: meta.groupId, groupName: meta.groupName,
     oshiName: meta.oshiName, icon, mini,
-    xp, level: Math.max(1, num(body.level, 999)),
+    xp, level: Math.max(1, num(body.level, 999), num(prev?.level, 999)),
     streak: num(body.streak, 10000), updatedAt: Date.now(),
     weekKey: week.key, weekBaseXp
   };
+}
+// Merge a stored profile with one synced while storage could not be
+// read: display fields come from the newer sync, XP/level keep the
+// larger value, and the weekly baseline comes from the stored row
+// when it belongs to this week (never reset by the outage sync).
+function boardMergeProfiles(stored, local){
+  const week = jstWeek();
+  const xp = Math.max(Number(stored?.xp) || 0, Number(local?.xp) || 0);
+  let weekBaseXp;
+  if(stored?.weekKey === week.key && Number.isFinite(stored.weekBaseXp)){
+    weekBaseXp = stored.weekBaseXp;
+  }else if(local?.weekKey === week.key && Number.isFinite(local.weekBaseXp) &&
+      (Number(stored?.xp) || 0) <= (Number(local.xp) || 0)){
+    weekBaseXp = local.weekBaseXp;
+  }else if(Number.isFinite(stored?.xp) && stored.xp <= xp &&
+      stored.updatedAt >= week.startMs - 7 * 86400000){
+    weekBaseXp = stored.xp;
+  }else{
+    weekBaseXp = xp;
+  }
+  return {
+    ...stored, ...local,
+    xp,
+    level: Math.max(1, Number(stored?.level) || 1, Number(local?.level) || 1),
+    updatedAt: Math.max(Number(stored?.updatedAt) || 0, Number(local?.updatedAt) || 0),
+    weekKey: week.key,
+    weekBaseXp: Math.max(0, Math.min(xp, Math.floor(weekBaseXp) || 0))
+  };
+}
+// Memory cap for profiles: evict the lowest-XP / oldest rows, never
+// the ranking top (the old first-in eviction could drop a top user
+// who simply had not synced since the restart).
+function boardTrimProfiles(keepAuthorId = ''){
+  const LIMIT = 2500;
+  if(boardProfiles.size <= LIMIT) return;
+  const week = jstWeek();
+  const gain = p => p.weekKey === week.key
+    ? Math.max(0, (Number(p.xp) || 0) - (Number(p.weekBaseXp) || 0)) : 0;
+  const rows = [...boardProfiles.values()];
+  const protect = new Set([keepAuthorId]);
+  for(const p of [...rows].sort((a, b) => (Number(b.xp) || 0) - (Number(a.xp) || 0)).slice(0, 100)) protect.add(p.authorId);
+  for(const p of [...rows].sort((a, b) => gain(b) - gain(a)).slice(0, 100)) protect.add(p.authorId);
+  const victims = rows.filter(p => !protect.has(p.authorId))
+    .sort((a, b) => ((Number(a.xp) || 0) - (Number(b.xp) || 0)) ||
+      ((a.updatedAt || 0) - (b.updatedAt || 0)));
+  for(const p of victims){
+    if(boardProfiles.size <= LIMIT) break;
+    boardProfiles.delete(p.authorId);
+    boardDeleteProfileRow(p.authorId); // memory only; D1 row stays
+  }
 }
 function boardSaveProfile(body, meta){
   if(!meta.clientId) return null;
@@ -703,15 +799,16 @@ function boardSaveProfile(body, meta){
     prev.xp === profile.xp && prev.level === profile.level &&
     prev.streak === profile.streak &&
     prev.weekKey === profile.weekKey && prev.weekBaseXp === profile.weekBaseXp;
-  if(unchanged){ prev.updatedAt = Date.now(); return prev; }
+  if(unchanged){
+    prev.updatedAt = Date.now();
+    if(boardPersistEnabled && !boardFullLoaded) boardPendingProfileIds.add(meta.clientId);
+    return prev;
+  }
+  if(boardPersistEnabled && !boardFullLoaded) boardMutatedBeforeLoad = true;
   boardProfiles.set(meta.clientId, profile);
   rankingCache.clear();
   boardPersistProfile(profile);
-  if(boardProfiles.size > 2000){
-    const evicted = boardProfiles.keys().next().value;
-    boardProfiles.delete(evicted);
-    boardDeleteProfileRow(evicted);
-  }
+  boardTrimProfiles(meta.clientId);
   return profile;
 }
 
@@ -730,15 +827,31 @@ async function boardLoadFromD1(probe = false){
     // (rows read count against the D1 free-plan daily quota).
     await d1Query('CREATE INDEX IF NOT EXISTS idx_board_posts_created ON board_posts (created_at)');
     await d1Query('CREATE INDEX IF NOT EXISTS idx_board_profiles_updated ON board_profiles (updated_at)');
+    // XP lives inside the profile JSON; an expression index lets the
+    // load below fetch the all-time top profiles directly instead of
+    // only the most recently active ones (a high-XP user who had not
+    // synced lately used to vanish from the ranking after a restart).
+    // Best-effort: if it cannot be created, the recent-profiles load
+    // still runs and the snapshot keeps the top rows.
+    try{
+      await d1Query('CREATE INDEX IF NOT EXISTS idx_board_profiles_xp ON board_profiles (CAST(json_extract(data, \'$.xp\') AS INTEGER) DESC)');
+    }catch(e){ console.error('[board] xp index unavailable:', e.message); }
     boardTablesReady = true;
   }
-  // Bounded reads only: the newest posts/replies and the most recently
-  // active profiles. Older rows stay in D1 untouched; they are simply
-  // not held in memory (the board UI shows the newest 100 anyway).
+  // Bounded reads only: the newest posts/replies, the most recently
+  // active profiles, and the all-time top-XP profiles. Older rows
+  // stay in D1 untouched; they are simply not held in memory (the
+  // board UI shows the newest 100 anyway).
   const postRows = await d1Query(
     'SELECT data FROM board_posts ORDER BY created_at DESC LIMIT 2000', [], {probe});
   const profileRows = await d1Query(
     'SELECT data FROM board_profiles ORDER BY updated_at DESC LIMIT 2000', [], {probe});
+  let topProfileRows = [];
+  try{
+    topProfileRows = await d1Query(
+      "SELECT data FROM board_profiles ORDER BY CAST(json_extract(data, '$.xp') AS INTEGER) DESC LIMIT 200",
+      [], {probe});
+  }catch(e){ console.error('[board] top-XP profile load skipped:', e.message); }
   const metaRows = await d1Query("SELECT v FROM board_meta WHERE k = 'seq'", [], {probe});
   postRows.reverse();
   profileRows.reverse();
@@ -761,20 +874,26 @@ async function boardLoadFromD1(probe = false){
     if(parent) parent.replies.push(reply);
   }
   for(const post of loadedPosts) post.replies.sort((a, b) => a.createdAt - b.createdAt);
-  const loadedProfiles = [];
-  for(const row of profileRows){
-    try{ loadedProfiles.push(JSON.parse(row.data)); }catch{ /* skip corrupt row */ }
+  const loadedProfileMap = new Map();
+  for(const row of [...profileRows, ...topProfileRows]){
+    try{
+      const profile = JSON.parse(row.data);
+      if(profile?.authorId && !loadedProfileMap.has(profile.authorId)){
+        loadedProfileMap.set(profile.authorId, profile);
+      }
+    }catch{ /* skip corrupt row */ }
   }
+  const loadedProfiles = [...loadedProfileMap.values()];
   boardSeq = Math.max(boardSeq, Number(metaRows[0]?.v) || 0);
   for(const post of byId.values()){
     const n = Number(String(post.id).match(/^[pr](\d+)-/)?.[1]) || 0;
     if(n > boardSeq) boardSeq = n;
   }
-  if(!boardMutatedBeforeLoad){
+  if(!boardMutatedBeforeLoad && !boardSnapshotLoaded){
     boardPosts.length = 0;
     boardPosts.push(...loadedPosts.slice(-BOARD_MAX_POSTS));
     boardProfiles.clear();
-    for(const profile of loadedProfiles.slice(-2000)) boardProfiles.set(profile.authorId, profile);
+    for(const profile of loadedProfiles) boardProfiles.set(profile.authorId, profile);
   } else {
     // Posts arrived while the first load was failing/pending: merge the
     // stored board in instead of overwriting either side.
@@ -793,10 +912,26 @@ async function boardLoadFromD1(probe = false){
     boardPosts.sort((a, b) => a.createdAt - b.createdAt);
     while(boardPosts.length > BOARD_MAX_POSTS) boardPosts.shift();
     for(const profile of loadedProfiles){
-      if(!boardProfiles.has(profile.authorId)) boardProfiles.set(profile.authorId, profile);
+      const local = boardProfiles.get(profile.authorId);
+      // Merge instead of keeping whichever side arrived first, so a
+      // sync during the outage neither hides the stored XP/weekly
+      // baseline nor loses the XP gained meanwhile.
+      boardProfiles.set(profile.authorId,
+        local ? boardMergeProfiles(profile, local) : profile);
     }
   }
   boardLoaded = true;
+  boardFullLoaded = true;
+  rankingCache.clear();
+  boardTrimProfiles();
+  // Profiles synced while storage could not be read were held back
+  // from overwriting their stored rows; now that the stored rows are
+  // merged in, save the merged result.
+  for(const authorId of boardPendingProfileIds){
+    const profile = boardProfiles.get(authorId);
+    if(profile) boardPersistProfile(profile);
+  }
+  boardPendingProfileIds.clear();
   boardVersion++;
   boardScheduleSnapshot();
   console.log(`[board] loaded from D1: ${boardPosts.length} posts, ${boardProfiles.size} profiles`);
@@ -813,6 +948,7 @@ const boardReady = (async () => {
   if(!boardPersistEnabled){
     console.log('[board] D1 env vars not set (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN): board is in-memory only and posts will disappear on restart.');
     boardLoaded = true;
+    boardFullLoaded = true; // memory is the whole store here
     return;
   }
   let haveSnapshot = false;
@@ -1707,6 +1843,20 @@ async function handleBoard(req, res, url){
   const clientId = String(url.searchParams.get('clientId') || '').slice(0, 64);
   if(req.method === 'GET' && url.pathname === '/api/board/ranking'){
     const period = url.searchParams.get('period') === 'week' ? 'week' : 'all';
+    // Stored profiles have not been read yet (e.g. D1 daily read
+    // quota exhausted after a redeploy) and no snapshot is serving:
+    // memory holds only profiles synced since the restart. Serving
+    // that as the ranking looks exactly like a reset, so report it
+    // as temporarily unavailable instead. Nothing is deleted; the
+    // stored ranking returns once the load succeeds. The client
+    // already shows its "could not load" state (all UI languages)
+    // for a non-200 ranking response.
+    if(boardPersistEnabled && !boardFullLoaded && !boardSnapshotLoaded){
+      return sendJson(res, 503, {
+        error: 'ranking_loading', complete: false,
+        message: 'ランキングを読み込み中です。少し待ってからもう一度試してください。'
+      }, req);
+    }
     const rows = rankingRows(period);
     const pub = (r, i) => ({
       rank: i + 1, name: r.name, icon: r.icon, groupName: r.groupName,
@@ -1716,6 +1866,9 @@ async function handleBoard(req, res, url){
     const myIndex = clientId ? rows.findIndex(r => r.authorId === clientId) : -1;
     return sendJson(res, 200, {
       period, total: rows.length, updatedAt: Date.now(),
+      // complete=false while a snapshot is serving and the full
+      // stored load is still pending (rows are the snapshot's).
+      complete: boardFullLoaded,
       top: rows.slice(0, 50).map(pub),
       me: myIndex >= 0 ? pub(rows[myIndex], myIndex) : null
     }, req);
