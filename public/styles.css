@@ -633,3 +633,16 @@ input[type=file]{width:100%;padding:10px 0}
 .jp-preview-bubble{max-width:84%;padding:10px 12px;border-radius:16px;background:var(--lav-soft,#f1edff);line-height:1.55;align-self:flex-start}
 .jp-preview-bubble.is-me{align-self:flex-end;background:var(--pink);color:#fff}
 .jp-preview-banner{border:2px dashed var(--pink)}
+
+.jp-feature-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.jp-feature-btn{white-space:normal;line-height:1.35}
+.jp-kana-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.jp-kana-cell{padding:10px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);color:var(--text);font-size:20px;font-weight:700;cursor:pointer}
+.jp-write-wrap{position:relative;width:min(320px,100%);aspect-ratio:1;margin:14px auto;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}
+.jp-write-wrap span{position:absolute;inset:0;display:grid;place-items:center;font-size:230px;font-weight:800;color:#f3e8ef;pointer-events:none}
+.jp-write-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.jp-typing-display{min-height:52px;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:24px;font-weight:700;margin-bottom:12px;background:var(--surface,#fff)}
+.jp-keyboard{display:flex;flex-direction:column;gap:6px}
+.jp-key-row{display:flex;gap:6px}
+.jp-key{flex:1;padding:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:var(--text);font-size:17px;font-weight:700;cursor:pointer}
+.jp-letter-out{width:100%;margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;line-height:1.7;background:var(--surface,#fff);color:var(--text)}

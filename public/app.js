@@ -129,7 +129,10 @@ function showLevelTalkVisit(level){
   document.querySelector('.leveltalk-visit-overlay')?.remove();
   const visual = resolveOshiVisual(state.oshi);
   const name = state.oshi?.name || 'ハングルうさぎ';
-  const [cheerKo, cheerJa] = oshiCheerMessage(level, state.oshi?.presetId || '');
+  const jpMode = typeof HL_PREVIEW_JAPANESE !== 'undefined' && HL_PREVIEW_JAPANESE;
+  const [cheerKo, cheerJa] = jpMode
+    ? ['じゃーん、会いに来たよ！日本語の勉強、ここまで本当によく頑張ったね。', '']
+    : oshiCheerMessage(level, state.oshi?.presetId || '');
   const overlay = document.createElement('div');
   overlay.className = 'leveltalk-visit-overlay';
   overlay.setAttribute('data-no-i18n', '');
@@ -159,8 +162,15 @@ function showLevelTalkVisit(level){
   // mock-conversation scenarios.
   overlay.querySelector('[data-leveltalk-visit-talk]')?.addEventListener('click', () => {
     close();
-    startLevelTalkSpecialConversation(level);
+    if(jpMode) startJapaneseSpecialConversation(level);
+    else startLevelTalkSpecialConversation(level);
   });
+  if(jpMode){
+    overlay.querySelector('[data-speak]')?.addEventListener('click', e => {
+      e.stopPropagation();
+      speak(cheerKo, 0.92, state.ttsVoice, 'ja');
+    }, true);
+  }
   overlay.querySelector('[data-leveltalk-visit-talk]')?.focus();
 }
 function maybeShowLevelTalkVisit(beforeLevel, afterLevel){
@@ -248,6 +258,57 @@ const JP_PREVIEW_UI = {
     register:'登记推之后，照片和迷你角色会原样显示在这里。', registerBtn:'去登记推',
     kana:'先从平假名开始：あ い う え お / か き く け こ — 朗读出来吧。'}
 };
+// Extra UI strings for the full-feature Japanese mode. Merged into
+// JP_PREVIEW_UI so every feature label follows the chosen body
+// language (Korean / English / Chinese).
+const JP_PREVIEW_UI_EXTRA = {
+  ko: {features:'모든 기능', lesson:'레슨', kanaTitle:'히라가나·가타카나', native:'네이티브 표현', dictation:'받아쓰기', write:'쓰기 연습', typing:'키보드', board:'게시판', ranking:'랭킹', news:'최애 뉴스', test:'레벨 판정', letter:'편지 도우미', search:'검색', oshiReg:'최애 등록·변경', level:'당신의 레벨', voice:'읽어주는 목소리', voiceLead:'일본어 읽어주는 목소리를 고를 수 있어요. 누르면 들어볼 수 있어요.', sentLen:'문장 길이', sentLenLead:'짧은 문장과 긴 문장 중에서 고를 수 있어요. 난이도는 바뀌지 않아요.', short:'짧게', long:'길게', start:'시작하기', next:'다음', check:'확인하기', flip:'뜻 보기', know:'알아요', dontKnow:'아직 몰라요', play:'듣기', answer:'정답 보기', clear:'지우기', copy:'복사하기', copied:'복사했어요', searchPh:'일본어·뜻으로 검색', letterName:'최애 이름', letterMsg:'전하고 싶은 말', letterMake:'편지 만들기', testStart:'레벨 판정 시작', score:'점수', remaining:'남은 자유 대화', unlimited:'무제한', sharedNote:'게시판·랭킹·뉴스·최애 등록은 한국어 모드와 같은 화면을 함께 써요.', lessonDone:'레슨 완료!', kanaQuiz:'이 가나의 읽기는?', dictLead:'듣고 일본어로 입력해 보세요.', writeLead:'가이드를 따라 손가락으로 써 보세요.', typingLead:'히라가나 키보드로 입력해 보세요.', speakLead:'녹음하면 기기 안의 AI가 일본어로 듣고 채점해요. 녹음은 기기 밖으로 나가지 않아요.', recog:'음성 인식으로 확인', freeTalk:'자유 대화', turns:'왕복', nextLevel:'다음 레벨까지', xpUnit:'XP', levelLead:'레벨이 오르면 최애와의 대화가 길어져요. 일정 레벨이 되면 최애가 만나러 와요.', defaultVoice:'기본', male1:'남성1', male2:'남성2', female1:'여성1', female2:'여성2'},
+  en: {features:'All features', lesson:'Lesson', kanaTitle:'Hiragana & Katakana', native:'Native phrases', dictation:'Dictation', write:'Writing', typing:'Keyboard', board:'Board', ranking:'Ranking', news:'Bias news', test:'Level test', letter:'Letter helper', search:'Search', oshiReg:'Register / change bias', level:'Your level', voice:'Reading voice', voiceLead:'Choose the Japanese reading voice. Tap to preview.', sentLen:'Sentence length', sentLenLead:'Choose short or long sentences. The difficulty does not change.', short:'Short', long:'Long', start:'Start', next:'Next', check:'Check', flip:'Show meaning', know:'I know it', dontKnow:'Not yet', play:'Play', answer:'Show answer', clear:'Clear', copy:'Copy', copied:'Copied', searchPh:'Search Japanese or meanings', letterName:'Bias name', letterMsg:'Your message', letterMake:'Make letter', testStart:'Start level test', score:'Score', remaining:'Free talk left', unlimited:'Unlimited', sharedNote:'Board, ranking, news and bias registration share the same screens as Korean mode.', lessonDone:'Lesson complete!', kanaQuiz:'How is this kana read?', dictLead:'Listen and type in Japanese.', writeLead:'Trace the guide with your finger.', typingLead:'Type with the hiragana keyboard.', speakLead:'Record and the on-device AI transcribes your Japanese and scores it. Recordings never leave your device.', recog:'Check with speech recognition', freeTalk:'Free talk', turns:'turns', nextLevel:'to next level', xpUnit:'XP', levelLead:'As your level rises, conversations with your bias get longer. At a certain level, your bias will come to visit you.', defaultVoice:'Default', male1:'Male 1', male2:'Male 2', female1:'Female 1', female2:'Female 2'},
+  zh: {features:'全部功能', lesson:'课程', kanaTitle:'平假名·片假名', native:'地道表达', dictation:'听写', write:'书写练习', typing:'键盘', board:'留言板', ranking:'排行榜', news:'推的新闻', test:'等级判定', letter:'信件助手', search:'搜索', oshiReg:'登记·更换推', level:'你的等级', voice:'朗读声音', voiceLead:'可以选择日语朗读声音，点击可以试听。', sentLen:'句子长度', sentLenLead:'可以选择短句或长句，难度不变。', short:'短', long:'长', start:'开始', next:'下一个', check:'确认', flip:'看意思', know:'我会了', dontKnow:'还不会', play:'听', answer:'看答案', clear:'清除', copy:'复制', copied:'已复制', searchPh:'用日语或意思搜索', letterName:'推的名字', letterMsg:'想传达的话', letterMake:'生成信件', testStart:'开始等级判定', score:'分数', remaining:'剩余自由对话', unlimited:'无限制', sharedNote:'留言板·排行榜·新闻·登记推与韩语模式共用同一画面。', lessonDone:'课程完成！', kanaQuiz:'这个假名怎么读？', dictLead:'听一听，用日语输入。', writeLead:'跟着指南用手指写一写。', typingLead:'用平假名键盘输入。', speakLead:'录音后，设备内的AI会用日语识别并评分。录音不会离开你的设备。', recog:'用语音识别确认', freeTalk:'自由对话', turns:'轮', nextLevel:'到下一等级还差', xpUnit:'XP', levelLead:'等级上升后，和推的对话会变长。达到一定等级时，推会来见你。', defaultVoice:'默认', male1:'男性1', male2:'男性2', female1:'女性1', female2:'女性2'}
+};
+for(const lang of Object.keys(JP_PREVIEW_UI_EXTRA)) Object.assign(JP_PREVIEW_UI[lang], JP_PREVIEW_UI_EXTRA[lang]);
+
+const JP_KANA_ROWS = [
+  ['あいうえお','aiueo'],['かきくけこ','kakikukeko'],['さしすせそ','sashisuseso'],
+  ['たちつてと','tachitsuteto'],['なにぬねの','naninuneno'],['はひふへほ','hahifuheho'],
+  ['まみむめも','mamimumemo'],['やゆよ','yayuyo'],['らりるれろ','rarirurero'],['わをん','wawon']
+];
+const JP_KATA_ROWS = [
+  ['アイウエオ','aiueo'],['カキクケコ','kakikukeko'],['サシスセソ','sashisuseso'],
+  ['タチツテト','tachitsuteto'],['ナニヌネノ','naninuneno'],['ハヒフヘホ','hahifuheho'],
+  ['マミムメモ','mamimumemo'],['ヤユヨ','yayuyo'],['ラリルレロ','rarirurero'],['ワヲン','wawon']
+];
+const JP_PREVIEW_NATIVE = [
+  ['おつかれさまです','otsukaresama desu','수고하셨어요','Thanks for your hard work','辛苦了'],
+  ['なるほど','naruhodo','그렇구나 / 이해했어요','I see / That makes sense','原来如此'],
+  ['大丈夫です','daijoubu desu','괜찮아요','It’s okay / I’m fine','没关系'],
+  ['楽しみにしています','tanoshimi ni shite imasu','기대하고 있어요','I’m looking forward to it','我很期待'],
+  ['応援しています','ouen shite imasu','응원하고 있어요','I’m cheering for you','我在为你加油'],
+  ['また会いましょう','mata aimashou','또 만나요','Let’s meet again','再见面吧']
+];
+// Long versions of the pronunciation sentences (same difficulty,
+// only longer) for the sentence-length choice.
+const JP_PREVIEW_SPEAK_LONG = [
+  '本当にありがとうございます。今日も一緒に勉強できて、とても嬉しいです。',
+  '毎日少しずつ日本語を勉強しています。推しの言葉が分かるようになりたいです。',
+  '推しの歌が大好きです。歌詞の意味を理解しながら聞くと、もっと感動します。',
+  '明日も一緒に頑張りましょう。少しずつでも続ければ、きっと話せるようになります。'
+];
+const JP_TEST_QUESTIONS = [
+  {q:'「ありがとう」の意味は？', choices:['감사합니다','안녕하세요','죄송합니다','잘 먹겠습니다'], answer:0},
+  {q:'「水」の読み方は？', choices:['みず','ゆめ','うた','そら'], answer:0},
+  {q:'わたしは がくせい＿＿。', choices:['です','ます','ください','へ'], answer:0},
+  {q:'「明日」の読み方は？', choices:['きょう','あした','きのう','あさ'], answer:1},
+  {q:'うた＿＿すきです。', choices:['を','が','へ','に'], answer:1},
+  {q:'「頑張ってください」の意味は？', choices:['힘내세요','잘 자요','배고파요','추워요'], answer:0}
+];
+function jpSpeakSentence(i){
+  const long = (typeof sentenceLength === 'function' && sentenceLength() === 'long');
+  return long ? JP_PREVIEW_SPEAK_LONG[i % JP_PREVIEW_SPEAK_LONG.length]
+              : JP_PREVIEW_SPEAK[i % JP_PREVIEW_SPEAK.length][0];
+}
+function jpNorm(s){ return String(s || '').replace(/[。、！？!?\s]/g, '').trim(); }
+
 // [Japanese, reading, meaning ko, meaning en, meaning zh]
 const JP_PREVIEW_GREETINGS = [
   ['こんにちは','konnichiwa','안녕하세요 (낮 인사)','Hello (daytime)','你好（白天）'],
@@ -296,16 +357,76 @@ function jpPreviewListenBtn(text, slow){
   const ui = JP_PREVIEW_UI[jpPreviewLang];
   return `<button type="button" class="speak-btn" data-jp-speak="${esc(text)}" data-jp-rate="${slow ? '0.62' : '0.92'}">${slow ? esc(ui.slow) : esc(ui.listen)}</button>`;
 }
+function startJapaneseSpecialConversation(level){
+  const name = state.oshi?.name || '推し';
+  const visual = resolveOshiVisual(state.oshi);
+  document.querySelector('.leveltalk-visit-overlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'leveltalk-visit-overlay';
+  overlay.setAttribute('data-no-i18n', '');
+  const milestone = Math.max(1, Math.round(level / 5));
+  const topics = [
+    '今日は記念日だから、覚えた日本語の中で一番好きな言葉を教えて。',
+    '日本語を始めた頃と比べて、何が一番変わったと思う？',
+    'いつか直接会えたら、日本語で最初に何て言いたい？',
+    '最近一番難しく感じるのは何？発音？単語？文法？',
+    '今一番叶えたい夢を、日本語で聞かせて。'
+  ];
+  overlay.innerHTML = `<div class="leveltalk-visit-card" role="dialog" aria-modal="true">
+    <div class="eyebrow">Special Talk ・ Lv.${level}</div>
+    <div class="leveltalk-visit-visual">
+      ${visual.image ? `<img class="leveltalk-visit-photo" src="${esc(visual.image)}" alt="">` : ''}
+      ${visual.mini && visual.mini !== visual.image ? `<img class="leveltalk-visit-mini" src="${esc(visual.mini)}" alt="">` : ''}
+    </div>
+    <h2 style="margin:8px 0 4px">${esc(name)}との特別会話</h2>
+    <div id="jpSpecialChat" class="jp-preview-chat" style="text-align:left"></div>
+    <div class="jp-preview-choices" style="margin-top:12px;justify-content:center">
+      ${['ありがとう、大好きです！','少しずつ話せるようになりました','これからも頑張ります！'].map(c =>
+        `<button type="button" class="btn secondary" data-jp-special="${esc(c)}">${esc(c)}</button>`).join('')}
+    </div>
+    <div class="row" style="justify-content:center;margin-top:14px">
+      <button type="button" class="btn pink" data-jp-special-close>またね！</button>
+    </div>
+    <p class="muted small" style="margin:10px 0 0">※ファンメイドの練習用会話です。本人の実際の発言ではありません。</p>
+  </div>`;
+  document.body.appendChild(overlay);
+  const chat = overlay.querySelector('#jpSpecialChat');
+  const bubble = (text, me) => {
+    const d = document.createElement('div');
+    d.className = 'jp-preview-bubble' + (me ? ' is-me' : '');
+    d.innerHTML = (me ? '' : `<strong>${esc(name)}</strong><br>`) + esc(text);
+    chat.appendChild(d);
+  };
+  bubble(`じゃーん、会いに来たよ！Lv.${level}おめでとう。${topics[(milestone - 1) % topics.length]}`, false);
+  overlay.querySelectorAll('[data-jp-special]').forEach(btn => btn.addEventListener('click', () => {
+    bubble(btn.dataset.jpSpecial, true);
+    setTimeout(() => bubble('うん、その気持ち伝わったよ。ここまで本当によく頑張ったね。次の記念日にも会いに来るから、少しずつ続けよう。', false), 450);
+  }));
+  overlay.querySelector('[data-jp-special-close]')?.addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', e => { if(e.target === overlay) overlay.remove(); });
+}
+
 function viewJapanesePreview(){
   if(!HL_PREVIEW_JAPANESE){ viewHome(); return; }
   const ui = JP_PREVIEW_UI[jpPreviewLang];
   const visual = resolveOshiVisual(state.oshi);
   const name = state.oshi?.name || '';
+  const info = previewLevelTalkInfo();
+  const meaningIdx = {ko:2, en:3, zh:4}[jpPreviewLang];
   const card = item => `<article class="card soft jp-preview-card">
       <div class="jp-preview-jp">${esc(item[0])}</div>
       <div class="muted small">${esc(item[1])}</div>
-      <p style="margin:6px 0">${esc(jpPreviewMeaning(item))}</p>
+      <p style="margin:6px 0">${esc(item[meaningIdx])}</p>
       <div class="row">${jpPreviewListenBtn(item[0])}</div></article>`;
+  const features = [
+    ['lesson', ui.lesson], ['kana', ui.kanaTitle], ['greetings', ui.greetings],
+    ['words', ui.words], ['grammar', ui.grammar], ['talk', ui.talk],
+    ['native', ui.native], ['speak', ui.speak], ['dictation', ui.dictation],
+    ['write', ui.write], ['typing', ui.typing], ['oshiTalk', ui.oshiTalk],
+    ['test', ui.test], ['letter', ui.letter], ['search', ui.search]
+  ];
+  const kanaTable = rows => `<div class="jp-kana-grid">${rows.map(([kana]) =>
+    [...kana].map(ch => `<button type="button" class="jp-kana-cell" data-jp-speak="${esc(ch)}" data-jp-rate="0.8">${esc(ch)}</button>`).join('')).join('')}</div>`;
   $('#app').innerHTML = `<div data-no-i18n class="jp-preview">
   <section class="hero jp-preview-hero">
     <div class="big-hangul" aria-hidden="true">あ</div>
@@ -322,23 +443,68 @@ function viewJapanesePreview(){
     <h3 style="margin:16px 0 8px">${esc(ui.langLabel)}</h3>
     <div class="chips jp-preview-langs">${[['ko','한국어'],['en','English'],['zh','中文']].map(([id,label]) =>
       `<button type="button" class="chip ${jpPreviewLang === id ? 'active' : ''}" data-jp-lang="${id}">${label}</button>`).join('')}</div>
-    <p class="muted small" style="margin-top:12px">${esc(ui.kana)}</p>
   </section>
 
-  <h2>${esc(ui.greetings)}</h2>
+  <section class="card jp-level-card">
+    <div class="eyebrow">Level</div>
+    <h2 style="margin:2px 0">${esc(ui.level)} Lv.${info.level}</h2>
+    <p class="muted small" style="margin:4px 0 0">XP ${info.xp.toLocaleString()} / ${esc(ui.nextLevel)} ${info.remainingXp.toLocaleString()} XP ・ ${esc(ui.oshiTalk)} ${info.maxTurns}${esc(ui.turns)} ・ ${esc(ui.freeTalk)} ${info.freeLimit === Infinity ? esc(ui.unlimited) : info.freeLimit + esc(ui.turns)}</p>
+    <div class="progress" style="margin:12px 0 8px"><i style="width:${info.progress}%"></i></div>
+    <p class="muted small" style="margin:0">${esc(ui.levelLead)}</p>
+  </section>
+
+  <section class="card voice-card">
+    <h3>${esc(ui.voice)}</h3>
+    <p class="muted small">${esc(ui.voiceLead)}</p>
+    <div class="chips tts-voice-select">${[['default',ui.defaultVoice],['male1',ui.male1],['male2',ui.male2],['female1',ui.female1],['female2',ui.female2]].map(([id,label]) =>
+      `<button type="button" class="chip ${state.ttsVoice === id ? 'active' : ''}" data-jp-voice="${id}">${esc(label)}</button>`).join('')}</div>
+  </section>
+  <section class="card sentence-length-card">
+    <h3>${esc(ui.sentLen)}</h3>
+    <p class="muted small">${esc(ui.sentLenLead)}</p>
+    <div class="chips sentence-length-select">${[['short',ui.short],['long',ui.long]].map(([id,label]) =>
+      `<button type="button" class="chip ${sentenceLength() === id ? 'active' : ''}" data-jp-sentlen="${id}">${esc(label)}</button>`).join('')}</div>
+  </section>
+
+  <h2>${esc(ui.features)}</h2>
+  <section class="card">
+    <div class="jp-feature-grid">
+      ${features.map(([id,label]) => `<button type="button" class="btn secondary jp-feature-btn" data-jp-goto="jp-sec-${id}">${esc(label)}</button>`).join('')}
+      <button type="button" class="btn secondary jp-feature-btn" data-nav="board">${esc(ui.board)}</button>
+      <button type="button" class="btn secondary jp-feature-btn" data-nav="ranking">${esc(ui.ranking)}</button>
+      <button type="button" class="btn secondary jp-feature-btn" data-nav="news">${esc(ui.news)}</button>
+      <button type="button" class="btn secondary jp-feature-btn" data-nav="oshi">${esc(ui.oshiReg)}</button>
+    </div>
+    <p class="muted small" style="margin:10px 0 0">${esc(ui.sharedNote)}</p>
+  </section>
+
+  <h2 id="jp-sec-lesson">${esc(ui.lesson)}</h2>
+  <section class="card"><div id="jpLesson"></div></section>
+
+  <h2 id="jp-sec-kana">${esc(ui.kanaTitle)}</h2>
+  <section class="card">
+    <p class="muted small" style="margin-top:0">${esc(ui.kana)}</p>
+    ${kanaTable(JP_KANA_ROWS)}
+    <div style="height:12px"></div>
+    ${kanaTable(JP_KATA_ROWS)}
+    <div id="jpKanaQuiz" style="margin-top:16px"></div>
+  </section>
+
+  <h2 id="jp-sec-greetings">${esc(ui.greetings)}</h2>
   <div class="grid">${JP_PREVIEW_GREETINGS.map(card).join('')}</div>
 
-  <h2>${esc(ui.words)}</h2>
-  <div class="grid">${JP_PREVIEW_WORDS.map(card).join('')}</div>
+  <h2 id="jp-sec-words">${esc(ui.words)}</h2>
+  <section class="card"><div id="jpFlash"></div></section>
+  <div class="grid" style="margin-top:12px">${JP_PREVIEW_WORDS.map(card).join('')}</div>
 
-  <h2>${esc(ui.grammar)}</h2>
+  <h2 id="jp-sec-grammar">${esc(ui.grammar)}</h2>
   <div class="grid">${JP_PREVIEW_GRAMMAR.map(g => `<article class="card soft jp-preview-card">
       <div class="jp-preview-jp">${esc(g[0])}</div>
       <p style="margin:6px 0">${esc(g[1])}</p>
       <p class="muted small" style="margin:0 0 8px">${esc(g[2 + {ko:0,en:1,zh:2}[jpPreviewLang]])}</p>
       <div class="row">${jpPreviewListenBtn(g[1])}</div></article>`).join('')}</div>
 
-  <h2>${esc(ui.talk)}</h2>
+  <h2 id="jp-sec-talk">${esc(ui.talk)}</h2>
   <section class="card jp-preview-talk">
     ${JP_PREVIEW_TALK.map(line => `<div class="jp-preview-line ${line[0] === 'B' ? 'is-me' : ''}">
       <div><div class="jp-preview-jp" style="font-size:17px">${esc(line[1])}</div>
@@ -346,11 +512,95 @@ function viewJapanesePreview(){
       ${jpPreviewListenBtn(line[1])}</div>`).join('')}
   </section>
 
-  <h2>${esc(ui.speak)}</h2>
-  <div class="grid">${JP_PREVIEW_SPEAK.map(s => `<article class="card soft jp-preview-card">
-      <div class="jp-preview-jp" style="font-size:18px">${esc(s[0])}</div>
-      <p class="muted small" style="margin:6px 0 8px">${esc(s[1 + {ko:0,en:1,zh:2}[jpPreviewLang]])}</p>
-      <div class="row">${jpPreviewListenBtn(s[0])}${jpPreviewListenBtn(s[0], true)}</div></article>`).join('')}</div>
+  <h2 id="jp-sec-native">${esc(ui.native)}</h2>
+  <div class="grid">${JP_PREVIEW_NATIVE.map(card).join('')}</div>
+
+  <h2 id="jp-sec-speak">${esc(ui.speak)}</h2>
+  <section class="card">
+    <p class="muted small" style="margin-top:0">${esc(ui.speakLead)}</p>
+    <label class="field">${esc(ui.speak)}<select id="jpSpeakSelect">${JP_PREVIEW_SPEAK.map((s,i) =>
+      `<option value="${i}">${esc(jpSpeakSentence(i))}</option>`).join('')}</select></label>
+    <p class="jp-preview-jp" id="jpSpeakTarget" style="font-size:24px"></p>
+    <p class="muted small" id="jpSpeakMeaning"></p>
+    <div class="row" id="jpSpeakListen"></div>
+    <div id="jpRecordArea" style="margin-top:16px"></div>
+    <div class="row" style="margin-top:14px"><button type="button" class="btn secondary" id="jpRecogBtn">${esc(ui.recog)}</button></div>
+    <div id="jpRecogResult" style="margin-top:12px"></div>
+  </section>
+
+  <h2 id="jp-sec-dictation">${esc(ui.dictation)}</h2>
+  <section class="card">
+    <p class="muted small" style="margin-top:0">${esc(ui.dictLead)}</p>
+    <div class="row"><button type="button" class="btn blue" id="jpDictPlay">${esc(ui.play)}</button>
+    <button type="button" class="btn secondary" id="jpDictNext">${esc(ui.next)}</button></div>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="jpDictInput" class="mock-free-input" style="flex:1" placeholder="日本語">
+      <button type="button" class="btn pink" id="jpDictCheck">${esc(ui.check)}</button>
+    </div>
+    <p id="jpDictFeedback" class="muted" style="margin:12px 0 0"></p>
+  </section>
+
+  <h2 id="jp-sec-write">${esc(ui.write)}</h2>
+  <section class="card">
+    <p class="muted small" style="margin-top:0">${esc(ui.writeLead)}</p>
+    <div class="chips" id="jpWriteChars">${['あ','か','さ','た','な','推','夢','歌'].map((c,i) =>
+      `<button type="button" class="chip ${i===0?'active':''}" data-jp-write-char="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="jp-write-wrap"><span id="jpWriteGuide">あ</span><canvas id="jpWriteCanvas" width="320" height="320"></canvas></div>
+    <div class="row"><button type="button" class="btn secondary" id="jpWriteClear">${esc(ui.clear)}</button>
+    <button type="button" class="btn pink" id="jpWriteDone">${esc(ui.check)}</button></div>
+    <p id="jpWriteFeedback" class="muted" style="margin:12px 0 0"></p>
+  </section>
+
+  <h2 id="jp-sec-typing">${esc(ui.typing)}</h2>
+  <section class="card">
+    <p class="muted small" style="margin-top:0">${esc(ui.typingLead)}</p>
+    <p>${esc(ui.words)}: <strong class="jp-preview-jp" id="jpTypingTarget"></strong>
+    <button type="button" class="btn secondary" id="jpTypingNext">${esc(ui.next)}</button></p>
+    <div class="jp-typing-display" id="jpTypingDisplay"></div>
+    <div class="jp-keyboard" id="jpKeyboard"></div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn secondary" id="jpTypingBack">⌫</button>
+      <button type="button" class="btn secondary" id="jpTypingClear">${esc(ui.clear)}</button>
+      <button type="button" class="btn pink" id="jpTypingCheck">${esc(ui.check)}</button>
+    </div>
+    <p id="jpTypingFeedback" class="muted" style="margin:12px 0 0"></p>
+  </section>
+
+  <h2 id="jp-sec-oshiTalk">${esc(ui.oshiTalk)}</h2>
+  <section class="card jp-preview-oshi-talk">
+    <p class="muted small" style="margin-top:0">${esc(ui.talkLead)} (${info.maxTurns}${esc(ui.turns)} / ${esc(ui.freeTalk)} ${info.freeLimit === Infinity ? esc(ui.unlimited) : info.freeLimit + esc(ui.turns)})</p>
+    <div id="jpOshiChat" class="jp-preview-chat"></div>
+    <div class="jp-preview-choices" style="margin-top:12px">
+      ${['こんにちは！','だいすき！','ありがとう！','日本語を勉強しています'].map(c =>
+        `<button type="button" class="btn secondary jp-preview-choice" data-jp-talk="${esc(c)}">${esc(c)}</button>`).join('')}
+    </div>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="jpTalkInput" class="mock-free-input" maxlength="120" placeholder="${esc(ui.placeholder)}" style="flex:1">
+      <button type="button" class="btn pink" id="jpTalkSend">${esc(ui.send)}</button>
+    </div>
+    <p class="muted small" id="jpFreeLeft" style="margin:10px 0 0"></p>
+    <p class="muted small" style="margin:6px 0 0">${esc(ui.fanmade)}</p>
+  </section>
+
+  <h2 id="jp-sec-test">${esc(ui.test)}</h2>
+  <section class="card"><div id="jpTest"></div></section>
+
+  <h2 id="jp-sec-letter">${esc(ui.letter)}</h2>
+  <section class="card">
+    <label class="field">${esc(ui.letterName)}<input type="text" id="jpLetterName" class="mock-free-input" value="${esc(name)}"></label>
+    <label class="field" style="margin-top:10px">${esc(ui.letterMsg)}<input type="text" id="jpLetterMsg" class="mock-free-input" placeholder="いつも応援しています"></label>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn pink" id="jpLetterMake">${esc(ui.letterMake)}</button>
+      <button type="button" class="btn secondary" id="jpLetterCopy">${esc(ui.copy)}</button>
+    </div>
+    <textarea id="jpLetterOut" class="jp-letter-out" rows="7" readonly></textarea>
+  </section>
+
+  <h2 id="jp-sec-search">${esc(ui.search)}</h2>
+  <section class="card">
+    <input type="search" id="jpSearchInput" class="mock-free-input" style="width:100%" placeholder="${esc(ui.searchPh)}">
+    <div id="jpSearchResults" style="margin-top:12px"></div>
+  </section>
 
   <h2>${esc(ui.quiz)}</h2>
   <section class="card">
@@ -361,22 +611,9 @@ function viewJapanesePreview(){
     </div>
     <p id="jpQuizFeedback" class="muted" style="margin:12px 0 0"></p>
   </section>
-
-  <h2>${esc(ui.oshiTalk)}</h2>
-  <section class="card jp-preview-oshi-talk">
-    <p class="muted small" style="margin-top:0">${esc(ui.talkLead)}</p>
-    <div id="jpOshiChat" class="jp-preview-chat"></div>
-    <div class="jp-preview-choices" style="margin-top:12px">
-      ${['こんにちは！','だいすき！','ありがとう！','日本語を勉強しています'].map(c =>
-        `<button type="button" class="btn secondary jp-preview-choice" data-jp-talk="${esc(c)}">${esc(c)}</button>`).join('')}
-    </div>
-    <div class="row" style="margin-top:12px">
-      <input type="text" id="jpTalkInput" class="mock-free-input" maxlength="120" placeholder="${esc(ui.placeholder)}" style="flex:1">
-      <button type="button" class="btn pink" id="jpTalkSend">${esc(ui.send)}</button>
-    </div>
-    <p class="muted small" style="margin:10px 0 0">${esc(ui.fanmade)}</p>
-  </section>
   </div>`;
+
+  // ---- shared bindings ----
   $$('[data-jp-lang]').forEach(btn => btn.addEventListener('click', () => {
     jpPreviewLang = btn.dataset.jpLang;
     try{ localStorage.setItem(HL_PREVIEW_JAPANESE_LANG_KEY, jpPreviewLang); }catch{}
@@ -384,11 +621,281 @@ function viewJapanesePreview(){
     mountCompanionsIn($('#app'));
   }));
   $$('[data-jp-speak]').forEach(btn => btn.addEventListener('click', () =>
-    speak(btn.dataset.jpSpeak, Number(btn.dataset.jpRate || 0.92), 'default', 'ja')));
+    speak(btn.dataset.jpSpeak, Number(btn.dataset.jpRate || 0.92), state.ttsVoice, 'ja')));
+  $$('[data-jp-goto]').forEach(btn => btn.addEventListener('click', () =>
+    document.getElementById(btn.dataset.jpGoto)?.scrollIntoView({behavior:'smooth', block:'start'})));
+  $$('[data-jp-voice]').forEach(btn => btn.addEventListener('click', () => {
+    state.ttsVoice = btn.dataset.jpVoice; save();
+    $$('[data-jp-voice]').forEach(b => b.classList.toggle('active', b.dataset.jpVoice === state.ttsVoice));
+    speak('こんにちは。今日も一緒に日本語を勉強しましょう。', 0.92, state.ttsVoice, 'ja');
+  }));
+  $$('[data-jp-sentlen]').forEach(btn => btn.addEventListener('click', () => {
+    if(state.sentenceLength === btn.dataset.jpSentlen) return;
+    state.sentenceLength = btn.dataset.jpSentlen; save();
+    viewJapanesePreview(); mountCompanionsIn($('#app'));
+    document.getElementById('jp-sec-speak')?.scrollIntoView({block:'start'});
+  }));
   $$('[data-jp-quiz]').forEach(btn => btn.addEventListener('click', () => {
     const ok = btn.dataset.jpQuiz === 'いただきます';
     $('#jpQuizFeedback').textContent = ok ? ui.correct : ui.wrong + 'いただきます';
   }));
+
+  // ---- lesson (5 questions, XP on completion) ----
+  const lessonQs = [
+    {q:'「ありがとうございます」', choices:JP_PREVIEW_GREETINGS.slice(0,4).map(g => g[meaningIdx]), answer:3},
+    {q:'「夢」', choices:[JP_PREVIEW_WORDS[1][meaningIdx], JP_PREVIEW_WORDS[2][meaningIdx], JP_PREVIEW_WORDS[3][meaningIdx]], answer:1},
+    {q:'わたしは がくせい＿＿。', choices:['です','ください','へ行きます'], answer:0},
+    {q:'「いただきます」', choices:[JP_PREVIEW_GREETINGS[6][meaningIdx], JP_PREVIEW_GREETINGS[5][meaningIdx], JP_PREVIEW_GREETINGS[2][meaningIdx]], answer:1},
+    {q:'うた＿＿すきです。', choices:['を','が','へ'], answer:1}
+  ];
+  let lessonIdx = 0, lessonScore = 0;
+  const renderLesson = () => {
+    const box = $('#jpLesson'); if(!box) return;
+    if(lessonIdx >= lessonQs.length){
+      box.innerHTML = `<p><strong>${esc(ui.lessonDone)}</strong> ${esc(ui.score)} ${lessonScore}/${lessonQs.length}</p>
+        <button type="button" class="btn pink" id="jpLessonAgain">${esc(ui.start)}</button>`;
+      $('#jpLessonAgain')?.addEventListener('click', () => { lessonIdx = 0; lessonScore = 0; renderLesson(); });
+      return;
+    }
+    const item = lessonQs[lessonIdx];
+    box.innerHTML = `<p class="muted small" style="margin-top:0">${lessonIdx + 1}/${lessonQs.length}</p>
+      <div class="progress" style="margin-bottom:12px"><i style="width:${lessonIdx / lessonQs.length * 100}%"></i></div>
+      <p class="jp-preview-jp">${esc(item.q)}</p>
+      <div class="jp-preview-choices">${item.choices.map((c,i) =>
+        `<button type="button" class="btn secondary" data-jp-lesson="${i}">${esc(c)}</button>`).join('')}</div>
+      <p id="jpLessonFeedback" class="muted" style="margin:12px 0 0"></p>`;
+    box.querySelectorAll('[data-jp-lesson]').forEach(btn => btn.addEventListener('click', () => {
+      const ok = Number(btn.dataset.jpLesson) === item.answer;
+      if(ok) lessonScore++;
+      $('#jpLessonFeedback').innerHTML = `${esc(ok ? ui.correct : ui.wrong + item.choices[item.answer])}
+        <button type="button" class="btn pink" id="jpLessonNext" style="margin-left:8px">${esc(ui.next)}</button>`;
+      box.querySelectorAll('[data-jp-lesson]').forEach(b => b.disabled = true);
+      $('#jpLessonNext')?.addEventListener('click', () => {
+        lessonIdx++;
+        if(lessonIdx >= lessonQs.length) addXp(20, 'Japanese lesson');
+        renderLesson();
+      });
+    }));
+  };
+  renderLesson();
+
+  // ---- kana quiz ----
+  const kanaPairs = JP_KANA_ROWS.flatMap(([kana, roma]) => {
+    const parts = roma.match(/shi|chi|tsu|[a-z][aiueo]|n/g) || [];
+    return [...kana].map((ch,i) => [ch, parts[i] || '']);
+  }).filter(p => p[1]);
+  const renderKanaQuiz = () => {
+    const box = $('#jpKanaQuiz'); if(!box) return;
+    const answer = kanaPairs[Math.floor(Math.random() * kanaPairs.length)];
+    const choices = shuffle([answer, ...sample(kanaPairs.filter(p => p[0] !== answer[0]), 2)]);
+    box.innerHTML = `<p style="margin-top:0"><strong>${esc(ui.kanaQuiz)}</strong>
+      <span class="jp-preview-jp" style="margin-left:8px">${esc(answer[0])}</span></p>
+      <div class="jp-preview-choices">${choices.map(c =>
+        `<button type="button" class="btn secondary" data-jp-kana="${esc(c[1])}">${esc(c[1])}</button>`).join('')}</div>
+      <p id="jpKanaFeedback" class="muted" style="margin:12px 0 0"></p>`;
+    box.querySelectorAll('[data-jp-kana]').forEach(btn => btn.addEventListener('click', () => {
+      const ok = btn.dataset.jpKana === answer[1];
+      if(ok) addXp(5, 'Kana quiz');
+      $('#jpKanaFeedback').innerHTML = `${esc(ok ? ui.correct : ui.wrong + answer[1])}
+        <button type="button" class="btn pink" id="jpKanaNext" style="margin-left:8px">${esc(ui.next)}</button>`;
+      $('#jpKanaNext')?.addEventListener('click', renderKanaQuiz);
+    }));
+  };
+  renderKanaQuiz();
+
+  // ---- word flashcards ----
+  let flashIdx = 0, flashShown = false;
+  const renderFlash = () => {
+    const box = $('#jpFlash'); if(!box) return;
+    const w = JP_PREVIEW_WORDS[flashIdx % JP_PREVIEW_WORDS.length];
+    box.innerHTML = `<p class="muted small" style="margin-top:0">${(flashIdx % JP_PREVIEW_WORDS.length) + 1}/${JP_PREVIEW_WORDS.length}</p>
+      <div class="jp-preview-jp" style="font-size:34px">${esc(w[0])}</div>
+      <p class="muted">${esc(w[1])}</p>
+      ${flashShown ? `<p><strong>${esc(w[meaningIdx])}</strong></p>` : ''}
+      <div class="row">
+        <button type="button" class="speak-btn" id="jpFlashListen">${esc(ui.listen)}</button>
+        <button type="button" class="btn secondary" id="jpFlashFlip">${esc(ui.flip)}</button>
+        <button type="button" class="btn secondary" id="jpFlashDont">${esc(ui.dontKnow)}</button>
+        <button type="button" class="btn pink" id="jpFlashKnow">${esc(ui.know)}</button>
+      </div>`;
+    $('#jpFlashListen')?.addEventListener('click', () => speak(w[0], 0.92, state.ttsVoice, 'ja'));
+    $('#jpFlashFlip')?.addEventListener('click', () => { flashShown = true; renderFlash(); });
+    const advance = xp => { if(xp) addXp(xp, 'Japanese words'); flashIdx++; flashShown = false; renderFlash(); };
+    $('#jpFlashKnow')?.addEventListener('click', () => advance(3));
+    $('#jpFlashDont')?.addEventListener('click', () => advance(0));
+  };
+  renderFlash();
+
+  // ---- pronunciation (on-device AI scoring in Japanese + browser recognition) ----
+  const updateSpeak = () => {
+    const i = Number($('#jpSpeakSelect').value || 0);
+    $('#jpSpeakTarget').textContent = jpSpeakSentence(i);
+    $('#jpSpeakMeaning').textContent = JP_PREVIEW_SPEAK[i][1 + {ko:0,en:1,zh:2}[jpPreviewLang]];
+    $('#jpSpeakListen').innerHTML = jpPreviewListenBtn(jpSpeakSentence(i)) + jpPreviewListenBtn(jpSpeakSentence(i), true);
+    $$('#jpSpeakListen [data-jp-speak]').forEach(btn => btn.addEventListener('click', () =>
+      speak(btn.dataset.jpSpeak, Number(btn.dataset.jpRate || 0.92), state.ttsVoice, 'ja')));
+  };
+  $('#jpSpeakSelect')?.addEventListener('change', updateSpeak);
+  updateSpeak();
+  if(typeof mountAiPronunciation === 'function'){
+    mountAiPronunciation($('#jpRecordArea'), {
+      target: () => $('#jpSpeakTarget').textContent,
+      lang: 'ja',
+      passScore: 70,
+      onScore: score => addXp(score >= 70 ? 15 : 5, 'Japanese pronunciation')
+    });
+  }
+  $('#jpRecogBtn')?.addEventListener('click', () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const out = $('#jpRecogResult');
+    if(!Recognition){ out.innerHTML = `<div class="feedback">${esc(ui.speakLead)}</div>`; return; }
+    const rec = new Recognition();
+    rec.lang = 'ja-JP'; rec.interimResults = false; rec.maxAlternatives = 3;
+    out.innerHTML = `<div class="feedback">…</div>`;
+    rec.onresult = e => {
+      const heard = e.results[0][0].transcript;
+      const target = $('#jpSpeakTarget').textContent;
+      const {score} = scoreSpeech(target, heard);
+      out.innerHTML = renderPronunciationFeedback(target, heard, {passScore: 70, sourceLabel: ui.recog});
+      addXp(score >= 70 ? 15 : 5, 'Japanese pronunciation');
+    };
+    rec.onerror = () => { out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`; };
+    try{ rec.start(); }catch{ out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`; }
+  });
+
+  // ---- dictation ----
+  let dictIdx = Math.floor(Math.random() * JP_PREVIEW_SPEAK.length);
+  $('#jpDictPlay')?.addEventListener('click', () => speak(jpSpeakSentence(dictIdx), 0.85, state.ttsVoice, 'ja'));
+  $('#jpDictNext')?.addEventListener('click', () => {
+    dictIdx = (dictIdx + 1) % JP_PREVIEW_SPEAK.length;
+    $('#jpDictInput').value = ''; $('#jpDictFeedback').textContent = '';
+    speak(jpSpeakSentence(dictIdx), 0.85, state.ttsVoice, 'ja');
+  });
+  $('#jpDictCheck')?.addEventListener('click', () => {
+    const target = jpSpeakSentence(dictIdx);
+    const ok = jpNorm($('#jpDictInput').value) === jpNorm(target);
+    $('#jpDictFeedback').textContent = ok ? ui.correct : ui.wrong + target;
+    if(ok) addXp(10, 'Japanese dictation');
+  });
+
+  // ---- writing (trace canvas) ----
+  const canvas = $('#jpWriteCanvas');
+  if(canvas){
+    const ctx = canvas.getContext('2d');
+    ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#e83a4f';
+    let drawing = false, drew = false;
+    const pos = e => {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
+    };
+    canvas.addEventListener('pointerdown', e => { drawing = true; drew = true; const [x,y] = pos(e); ctx.beginPath(); ctx.moveTo(x,y); canvas.setPointerCapture?.(e.pointerId); });
+    canvas.addEventListener('pointermove', e => { if(!drawing) return; const [x,y] = pos(e); ctx.lineTo(x,y); ctx.stroke(); });
+    const stop = () => { drawing = false; };
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+    $$('[data-jp-write-char]').forEach(btn => btn.addEventListener('click', () => {
+      $$('[data-jp-write-char]').forEach(b => b.classList.toggle('active', b === btn));
+      $('#jpWriteGuide').textContent = btn.dataset.jpWriteChar;
+      ctx.clearRect(0, 0, canvas.width, canvas.height); drew = false;
+      speak(btn.dataset.jpWriteChar, 0.8, state.ttsVoice, 'ja');
+    }));
+    $('#jpWriteClear')?.addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); drew = false; });
+    $('#jpWriteDone')?.addEventListener('click', () => {
+      $('#jpWriteFeedback').textContent = drew ? ui.correct : ui.writeLead;
+      if(drew) addXp(5, 'Japanese writing');
+    });
+  }
+
+  // ---- hiragana keyboard typing ----
+  const typingWords = [['ありがとう','ありがとう'],['だいすき','だいすき'],['ゆめ','夢'],['うた','歌'],['ともだち','友達'],['がっこう','学校']];
+  let typingIdx = 0, typingValue = '';
+  const renderTyping = () => {
+    $('#jpTypingTarget').textContent = typingWords[typingIdx % typingWords.length][1];
+    $('#jpTypingDisplay').textContent = typingValue || '　';
+  };
+  $('#jpKeyboard').innerHTML = JP_KANA_ROWS.map(([kana]) =>
+    `<div class="jp-key-row">${[...kana].map(ch =>
+      `<button type="button" class="jp-key" data-jp-key="${esc(ch)}">${esc(ch)}</button>`).join('')}</div>`).join('') +
+    `<div class="jp-key-row">${[...'ゃゅょっー'].map(ch =>
+      `<button type="button" class="jp-key" data-jp-key="${esc(ch)}">${esc(ch)}</button>`).join('')}</div>`;
+  $$('[data-jp-key]').forEach(btn => btn.addEventListener('click', () => { typingValue += btn.dataset.jpKey; renderTyping(); }));
+  $('#jpTypingBack')?.addEventListener('click', () => { typingValue = [...typingValue].slice(0, -1).join(''); renderTyping(); });
+  $('#jpTypingClear')?.addEventListener('click', () => { typingValue = ''; renderTyping(); });
+  $('#jpTypingNext')?.addEventListener('click', () => { typingIdx++; typingValue = ''; $('#jpTypingFeedback').textContent = ''; renderTyping(); });
+  $('#jpTypingCheck')?.addEventListener('click', () => {
+    const target = typingWords[typingIdx % typingWords.length][0];
+    const ok = typingValue === target;
+    $('#jpTypingFeedback').textContent = ok ? ui.correct : ui.wrong + target;
+    if(ok) addXp(5, 'Japanese typing');
+  });
+  renderTyping();
+
+  // ---- level test ----
+  let testIdx = -1, testScore = 0;
+  const renderTest = () => {
+    const box = $('#jpTest'); if(!box) return;
+    if(testIdx < 0){
+      box.innerHTML = `<button type="button" class="btn pink" id="jpTestStart">${esc(ui.testStart)}</button>`;
+      $('#jpTestStart')?.addEventListener('click', () => { testIdx = 0; testScore = 0; renderTest(); });
+      return;
+    }
+    if(testIdx >= JP_TEST_QUESTIONS.length){
+      const level = testScore >= 5 ? 'N4' : testScore >= 3 ? 'N5' : 'N5-';
+      box.innerHTML = `<p><strong>${esc(ui.score)} ${testScore}/${JP_TEST_QUESTIONS.length} ・ ${level}</strong></p>
+        <button type="button" class="btn pink" id="jpTestAgain">${esc(ui.testStart)}</button>`;
+      $('#jpTestAgain')?.addEventListener('click', () => { testIdx = 0; testScore = 0; renderTest(); });
+      return;
+    }
+    const item = JP_TEST_QUESTIONS[testIdx];
+    box.innerHTML = `<p class="muted small" style="margin-top:0">${testIdx + 1}/${JP_TEST_QUESTIONS.length}</p>
+      <p class="jp-preview-jp" style="font-size:19px">${esc(item.q)}</p>
+      <div class="jp-preview-choices">${item.choices.map((c,i) =>
+        `<button type="button" class="btn secondary" data-jp-test="${i}">${esc(c)}</button>`).join('')}</div>`;
+    box.querySelectorAll('[data-jp-test]').forEach(btn => btn.addEventListener('click', () => {
+      if(Number(btn.dataset.jpTest) === item.answer) testScore++;
+      testIdx++;
+      if(testIdx >= JP_TEST_QUESTIONS.length) addXp(15, 'Japanese level test');
+      renderTest();
+    }));
+  };
+  renderTest();
+
+  // ---- fan letter helper ----
+  $('#jpLetterMake')?.addEventListener('click', () => {
+    const to = $('#jpLetterName').value.trim() || name || '推し';
+    const msg = $('#jpLetterMsg').value.trim() || 'いつも応援しています';
+    $('#jpLetterOut').value =
+`${to}へ
+
+こんにちは。いつも素敵な歌と笑顔をありがとうございます。
+${msg}。
+日本語を勉強しながら、あなたの言葉をもっと理解できるようになりたいです。
+これからもずっと応援しています。体に気をつけてください。
+
+大好きです。`;
+  });
+  $('#jpLetterCopy')?.addEventListener('click', async () => {
+    const text = $('#jpLetterOut').value;
+    if(!text) return;
+    try{ await navigator.clipboard.writeText(text); toast(ui.copied); }
+    catch{ $('#jpLetterOut').select(); document.execCommand?.('copy'); toast(ui.copied); }
+  });
+
+  // ---- search ----
+  const searchItems = [...JP_PREVIEW_GREETINGS, ...JP_PREVIEW_WORDS, ...JP_PREVIEW_NATIVE];
+  const renderSearch = q => {
+    const query = String(q || '').trim().toLowerCase();
+    const hits = query ? searchItems.filter(item =>
+      item.join(' ').toLowerCase().includes(query)) : searchItems.slice(0, 6);
+    $('#jpSearchResults').innerHTML = hits.length
+      ? `<div class="grid">${hits.map(card).join('')}</div>` : `<p class="muted">${esc(ui.searchPh)}</p>`;
+    $$('#jpSearchResults [data-jp-speak]').forEach(btn => btn.addEventListener('click', () =>
+      speak(btn.dataset.jpSpeak, 0.92, state.ttsVoice, 'ja')));
+  };
+  $('#jpSearchInput')?.addEventListener('input', e => renderSearch(e.target.value));
+  renderSearch('');
+
+  // ---- oshi talk: scripted turns grow with level, free talk capped ----
   const chat = $('#jpOshiChat');
   const bubble = (text, me) => {
     const d = document.createElement('div');
@@ -397,6 +904,20 @@ function viewJapanesePreview(){
     chat.appendChild(d);
     d.scrollIntoView?.({block:'nearest', behavior:'smooth'});
   };
+  const script = [
+    'こんにちは！今日は一緒に日本語を勉強しよう。',
+    '最近覚えた日本語、教えてくれる？',
+    '歌の歌詞で好きな言葉はある？',
+    '少しずつで大丈夫だよ。声に出して読むと覚えやすいよ。',
+    'いつか日本語で長く話そうね。楽しみにしてる。',
+    '今日も来てくれてありがとう。また明日も一緒に頑張ろう。'
+  ].slice(0, info.maxTurns);
+  let scriptIdx = 0, freeUsed = 0;
+  const updateFreeLeft = () => {
+    $('#jpFreeLeft').textContent = info.freeLimit === Infinity
+      ? `${ui.freeTalk}: ${ui.unlimited}`
+      : `${ui.remaining}: ${Math.max(0, info.freeLimit - freeUsed)}/${info.freeLimit}`;
+  };
   const replyFor = text => {
     const t = String(text || '');
     if(/だいすき|大好き|すき/.test(t)) return 'えっ…ありがとう。照れるけど、すごく嬉しい。俺も応援してるよ。';
@@ -404,14 +925,27 @@ function viewJapanesePreview(){
     if(/こんにちは|おはよう|こんばんは/.test(t)) return 'こんにちは！今日も日本語、頑張ろうね。';
     if(/勉強/.test(t)) return 'すごいね。少しずつで大丈夫だよ。声に出して読んでみて。';
     if(/歌|うた/.test(t)) return '歌が好きなんだね。好きな歌で覚えると、言葉が残るよ。';
+    if(/夢|ゆめ/.test(t)) return '夢の話、いいね。日本語で言えると、もっと近づく気がするよ。';
     return 'うん、聞いてるよ。その気持ち、日本語で言えたね。';
   };
-  bubble('こんにちは！今日は一緒に日本語を勉強しよう。', false);
+  bubble(script[0], false); scriptIdx = 1;
+  updateFreeLeft();
   const sendTalk = text => {
     const clean = String(text || '').trim();
     if(!clean) return;
+    if(info.freeLimit !== Infinity && freeUsed >= info.freeLimit){
+      bubble('今日の自由トークはここまで。レベルが上がると、もっと長く話せるようになるよ。', false);
+      return;
+    }
+    freeUsed++; updateFreeLeft();
     bubble(clean, true);
-    setTimeout(() => { bubble(replyFor(clean), false); }, 450);
+    setTimeout(() => {
+      bubble(replyFor(clean), false);
+      if(scriptIdx < script.length){
+        const nextLine = script[scriptIdx++];
+        setTimeout(() => bubble(nextLine, false), 500);
+      }
+    }, 450);
   };
   $$('[data-jp-talk]').forEach(btn => btn.addEventListener('click', () => sendTalk(btn.dataset.jpTalk)));
   $('#jpTalkSend')?.addEventListener('click', () => { sendTalk($('#jpTalkInput').value); $('#jpTalkInput').value = ''; });
@@ -991,7 +1525,7 @@ function speakViaAudioElement(text, rate, token, chunks, voiceId, lang='ko'){
     const q = encodeURIComponent(chunks[idx++]);
     // Same-origin proxy: Google returns 404 to requests carrying this
     // site's Referer, so direct streaming never produced audio.
-    el.src = `/api/tts?q=${q}` + (lang === 'ja' ? '&lang=ja' : '') + (voiceId && voiceId !== 'default' && lang !== 'ja' ? `&voice=${encodeURIComponent(voiceId)}` : '');
+    el.src = `/api/tts?q=${q}` + (lang === 'ja' ? '&lang=ja' : '') + (voiceId && voiceId !== 'default' ? `&voice=${encodeURIComponent(voiceId)}` : '');
     const p = el.play();
     if(p && p.catch) p.then(() => { started = true; }).catch(err => {
       if(token !== speakToken) return;
@@ -1360,7 +1894,7 @@ function viewHome(){
     state.boardPromoSeen = true; save();
     $('#boardIntro')?.remove();
   });
-  setTimeout(() => fetch('/api/board').then(r => r.json()).then(data => {
+  setTimeout(() => fetch('/api/board?limit=2&preview=1').then(r => r.json()).then(data => {
     const el = $('#boardBannerPreview');
     if(!el || currentView !== 'home') return;
     const posts = (data.posts || []).slice(0, 2);
@@ -1895,16 +2429,16 @@ function loadLocalTranscriber(onProgress, modelKey){
 // implement prompt_ids, so the init tokens are built by hand:
 // <|startofprev|> prompt <|sot|> <|ko|> <|transcribe|> <|notimestamps|>
 // The prompt text comes back at the head of the result and is stripped.
-function asrPrompt(transcriber, target){
+function asrPrompt(transcriber, target, lang = 'ko'){
   const words = [...new Set(String(target || '').replace(/[.!?。！？…,"'“”‘’()]/g, ' ').split(/\s+/).filter(w => w.length >= 2))]
     .sort((a, b) => b.length - a.length).slice(0, 12);
-  const promptText = '한국어 발음 연습입니다.' + (words.length ? ' ' + words.join(', ') : '');
+  const promptText = (lang === 'ja' ? '日本語の発音練習です。' : '한국어 발음 연습입니다.') + (words.length ? ' ' + words.join(', ') : '');
   try{
     const gc = transcriber.model.generation_config;
     const startOfPrev = transcriber.tokenizer.model.convert_tokens_to_ids(['<|startofprev|>'])[0];
     const promptIds = transcriber.tokenizer.encode(promptText, {add_special_tokens: false});
     const init = [startOfPrev, ...promptIds, gc.decoder_start_token_id,
-      gc.lang_to_id['<|ko|>'], gc.task_to_id['transcribe'], gc.no_timestamps_token_id]
+      gc.lang_to_id[lang === 'ja' ? '<|ja|>' : '<|ko|>'], gc.task_to_id['transcribe'], gc.no_timestamps_token_id]
       .filter(t => typeof t === 'number');
     if(init.length < 6) return {promptText, init: null};
     return {promptText, init};
@@ -1912,12 +2446,12 @@ function asrPrompt(transcriber, target){
     return {promptText, init: null};
   }
 }
-async function transcribeWithModel(samples, onProgress, modelKey, target){
+async function transcribeWithModel(samples, onProgress, modelKey, target, lang = 'ko'){
   const transcriber = await loadLocalTranscriber(onProgress, modelKey);
-  const {promptText, init} = asrPrompt(transcriber, target);
+  const {promptText, init} = asrPrompt(transcriber, target, lang);
   const targetLen = String(target || '').length;
   const options = {
-    language: 'korean',
+    language: lang === 'ja' ? 'japanese' : 'korean',
     task: 'transcribe',
     do_sample: false,
     num_beams: ASR_MODELS[modelKey].beams,
@@ -1933,13 +2467,13 @@ async function transcribeWithModel(samples, onProgress, modelKey, target){
   if(text.startsWith(promptText)) text = text.slice(promptText.length).trim();
   return {text, modelKey, elapsedMs};
 }
-async function transcribeOnDevice(samples, onProgress, target){
+async function transcribeOnDevice(samples, onProgress, target, lang = 'ko'){
   if(localTranscribeBusy) throw new Error('busy');
   localTranscribeBusy = true;
   try{
     const modelKey = resolveAsrModelKey();
     try{
-      const result = await transcribeWithModel(samples, onProgress, modelKey, target);
+      const result = await transcribeWithModel(samples, onProgress, modelKey, target, lang);
       // Base took very long on this device: use tiny from next time
       // (only in auto mode; an explicit choice is respected).
       if(modelKey === 'base' && state.asrModel === 'auto' && result.elapsedMs > 75000){
@@ -1954,7 +2488,7 @@ async function transcribeOnDevice(samples, onProgress, target){
         try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
       }
       onProgress?.({percent: null, status: 'fallback', modelKey: 'tiny'});
-      return await transcribeWithModel(samples, onProgress, 'tiny', target);
+      return await transcribeWithModel(samples, onProgress, 'tiny', target, lang);
     }
   } finally {
     localTranscribeBusy = false;
@@ -2180,7 +2714,7 @@ function mountAiPronunciation(area, opts = {}){
     try{
       const controller = new AbortController();
       const abortTimer = setTimeout(()=>controller.abort(), 240000);
-      const res = await fetch('/api/transcribe', {method:'POST', headers:{'Content-Type':'audio/wav'}, body:wav, signal:controller.signal});
+      const res = await fetch('/api/transcribe' + (opts.lang === 'ja' ? '?lang=ja' : ''), {method:'POST', headers:{'Content-Type':'audio/wav'}, body:wav, signal:controller.signal});
       clearTimeout(abortTimer);
       const data = await res.json().catch(()=>({}));
       clearInterval(ticker);
@@ -2248,7 +2782,7 @@ function mountAiPronunciation(area, opts = {}){
           phase = '端末内のAIが聞き取って採点しています…';
         }
         tick();
-      }, targetText());
+      }, targetText(), opts.lang || 'ko');
       clearInterval(ticker);
       if(!text){
         // Empty transcription: show the diff view (all missing) plus
@@ -6450,6 +6984,16 @@ function viewBoard(){
       const data = await r.json();
       if(!r.ok) throw new Error('読み込めませんでした');
       posts = data.posts || [];
+      // Photo icons arrive de-duplicated in data.icons (by authorId)
+      // instead of repeated on every post/reply; restore them here.
+      try{
+        const icons = data.icons || {};
+        const restore = list => list.forEach(p => {
+          if(!p.icon && icons[p.authorId]) p.icon = icons[p.authorId];
+          restore(p.replies || []);
+        });
+        restore(posts);
+      }catch{}
       try{
         const likedIds = new Set(JSON.parse(localStorage.getItem('hangul-life-liked') || '[]'));
         const mark = list => list.forEach(p => { if(likedIds.has(p.id)) p.liked = true; mark(p.replies || []); });
@@ -6560,7 +7104,7 @@ function viewBoardSetup(isEdit){
       const file = e.target.files?.[0];
       if(!file) return;
       try{
-        photo = await shrinkImageToDataUrl(file, 256);
+        photo = await shrinkImageToDataUrl(file, 128); // small avatar: keep board payloads light
         render();
       }catch{ toast('写真を読み込めませんでした'); }
     });
