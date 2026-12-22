@@ -1,12 +1,12 @@
 {
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "name": "hangul-life",
   "private": true,
   "scripts": {
     "check": "node --check server.mjs && node --check public/data.js && node --check public/app.js && node --check public/oshi-chat-data.js && node --check public/oshi-music-data.js && node --check public/oshi-lyrics-data.js && node --check public/i18n-data.js && node --check public/i18n.js && node --check public/sw.js",
-    "start": "node server.mjs",
+    "start": "node --max-old-space-size=384 --expose-gc server.mjs",
     "smoke": "node scripts/smoke.mjs",
     "verify": "npm run check && npm run audit-questions && npm run smoke",
     "audit-questions": "node scripts/audit-questions.mjs"
@@ -14,9 +14,11 @@
   "type": "module",
   "version": "1.0.0",
   "dependencies": {
-    "@huggingface/transformers": "^3.0.0",
     "https-proxy-agent": "^9.1.0",
     "msedge-tts": "^2.1.1",
     "web-push": "^3.6.7"
+  },
+  "optionalDependencies": {
+    "@huggingface/transformers": "^3.0.0"
   }
 }

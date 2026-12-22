@@ -1355,7 +1355,7 @@ const statsMemoryVisitors = new Set();       // hashed visitor ids (memory fallb
 const statsMemoryDaily = new Map();          // day (JST) -> Set of hashes (memory fallback)
 const statsPingedToday = new Set();          // day|hash already counted (dedupe)
 const onlineVisitors = new Map();            // hash -> last ping (ms), realtime only
-const ONLINE_WINDOW_MS = 180_000;            // pinged within the last 3 minutes = online
+const ONLINE_WINDOW_MS = 300_000;            // pinged within the last 5 minutes = online (client pings every 4 min)
 let statsTablesReady = false;
 let statsLoaded = false;                     // counters loaded from D1
 let statsLoadInFlight = null;
@@ -1876,7 +1876,7 @@ async function handleBoard(req, res, url){
   if(req.method === 'GET' && url.pathname === '/api/board'){
     const group = url.searchParams.get('group') || '';
     const preview = url.searchParams.get('preview') === '1';
-    const limit = Math.max(1, Math.min(100, Math.floor(Number(url.searchParams.get('limit'))) || (preview ? 2 : 100)));
+    const limit = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('limit'))) || (preview ? 2 : 50)));
     // Shared cache per group+shape (not per client): with thousands of
     // users a per-client cache meant re-serializing for everyone.
     // "liked" is tracked client-side in localStorage instead.

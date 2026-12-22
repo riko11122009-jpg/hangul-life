@@ -1,0 +1,8 @@
+node_modules
+scripts/.smoke-deps
+.git
+*-src
+preview3d
+preview-*.html
+*.md
+render.yaml
