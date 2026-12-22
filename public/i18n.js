@@ -53,9 +53,63 @@
       queue.push(child);
     }
   }
+  // Dynamic sentences with names / numbers embedded cannot be dictionary
+  // keys, so handle the known templates with patterns. Captured names are
+  // translated recursively (e.g. ハングルうさぎ) but user input such as
+  // nicknames passes through unchanged.
+  const LABELS = {
+    '高精度': ['high-accuracy', '高精度'],
+    '軽量': ['lightweight', '轻量']
+  };
+  const label = s => (LABELS[s] ? LABELS[s][idx] : translateText(s));
+  const PATTERNS = [
+    [/^(.+)から通知を受け取る$/, m => idx === 0 ? `Get notifications from ${translateText(m[1])}` : `接收来自${translateText(m[1])}的通知`],
+    [/^(.+)からメッセージ$/, m => idx === 0 ? `Message from ${translateText(m[1])}` : `来自${translateText(m[1])}的消息`],
+    [/^(.+)のプロフィール$/, m => idx === 0 ? `${translateText(m[1])}'s profile` : `${translateText(m[1])}的资料`],
+    [/^(.+)を書くキャンバス$/, m => idx === 0 ? `Canvas for writing ${m[1]}` : `书写 ${m[1]} 的画布`],
+    [/^今 (\d+) 人が勉強中$/, m => idx === 0 ? `${m[1]} people studying now` : `现在有 ${m[1]} 人在学习`],
+    [/^今は(.+)モデル（初回のみ約(\d+)MBダウンロード）で聞き取ります。録音は端末の外に出ません。$/,
+      m => idx === 0
+        ? `Listening with the ${label(m[1])} model (about ${m[2]}MB download, first time only). Your recording never leaves your device.`
+        : `使用${label(m[1])}模型听取（仅首次下载约 ${m[2]}MB）。录音不会离开你的设备。`],
+    [/^端末内のAI（(.+)モデル）が聞き取って採点しています…$/,
+      m => idx === 0 ? `The on-device AI (${label(m[1])} model) is listening and scoring…`
+        : `设备内 AI（${label(m[1])}模型）正在听取并评分…`],
+    [/^AIモデル（(.+)・初回のみ約(\d+)MB）をダウンロードしています。Wi-Fi推奨です。次回から速くなります…$/,
+      m => idx === 0
+        ? `Downloading the AI model (${label(m[1])}, about ${m[2]}MB, first time only). Wi-Fi recommended. It will be faster next time…`
+        : `正在下载 AI 模型（${label(m[1])}，仅首次约 ${m[2]}MB）。建议使用 Wi-Fi。下次会更快…`],
+    [/^AIモデルをダウンロードしています (\d+)%(.*?)（初回のみ。Wi-Fi推奨、次回から速くなります）…$/,
+      m => idx === 0
+        ? `Downloading the AI model ${m[1]}%${m[2]} (first time only. Wi-Fi recommended, faster next time)…`
+        : `正在下载 AI 模型 ${m[1]}%${m[2]}（仅首次。建议使用 Wi-Fi，下次会更快）…`],
+    [/^端末内AI（(.+)モデル）の聞き取り結果$/,
+      m => idx === 0 ? `On-device AI (${label(m[1])} model) result` : `设备内 AI（${label(m[1])}模型）的听取结果`],
+    [/^サーバーが聞き取って採点しています…（(\d+)秒）$/,
+      m => idx === 0 ? `The server is listening and scoring… (${m[1]}s)` : `服务器正在听取并评分…（${m[1]}秒）`],
+    [/^今日のレッスン、5分だけでも一緒にやろう。(.+)が見てるよ$/,
+      m => idx === 0 ? `Let's do today's lesson together, even just 5 minutes. ${translateText(m[1])} is watching.`
+        : `今天的课程，哪怕只学5分钟也一起学吧。${translateText(m[1])}在看着你哦。`],
+    [/^発音チェック、今日は1文だけ声に出してみて。(.+)に聞かせるつもりで$/,
+      m => idx === 0 ? `Pronunciation check: read just one sentence out loud today, as if ${translateText(m[1])} were listening.`
+        : `发音检查：今天只大声读一句就好，就当是读给${translateText(m[1])}听。`],
+    [/^完了したレッスン：(\d+)回。これまでに見た言葉：(\d+)件（見た言葉は次回から復習問題になります）。発音採点は端末内のAIで行い、録音は端末の外に出ません。初回だけAIモデルのダウンロードがあります（Wi-Fi推奨）。$/,
+      m => idx === 0
+        ? `Lessons completed: ${m[1]}. Words seen so far: ${m[2]} (seen words become review questions next time). Pronunciation scoring runs on-device and recordings never leave your device. The AI model downloads only the first time (Wi-Fi recommended).`
+        : `已完成课程：${m[1]}次。至今看过的词语：${m[2]}个（看过的词语下次会变成复习题）。发音评分在设备内进行，录音不会离开你的设备。AI 模型仅首次需要下载（建议使用 Wi-Fi）。`]
+  ];
   function translateText(text) {
     if (!/[ぁ-んァ-ヶ一-龥]/.test(text)) return text;
     const trimmed = text.trim();
+    for (const [re, fn] of PATTERNS) {
+      const m = trimmed.match(re);
+      if (m) return text.replace(trimmed, fn(m));
+    }
+    // Standalone katakana readings (e.g. シムァドェダ) must be romanized
+    // whole; dictionary substring matches would mangle them first.
+    if (/^[ァ-ヶー・\s]+$/.test(trimmed) && trimmed.length >= 2) {
+      return romanizeKana(text);
+    }
     if (dict[trimmed] && dict[trimmed][idx]) {
       return text.replace(trimmed, dict[trimmed][idx]);
     }
@@ -156,6 +210,15 @@
       const two = chars.slice(i, i + 2).join('');
       if (KANA[two]) { out += KANA[two]; i += 2; continue; }
       const ch = chars[i];
+      // Small vowels (ァィゥェォ) after a consonant kana: ドェ -> dwe,
+      // ムァ -> mwa, クィ -> kwi. Replace the previous vowel, inserting
+      // w when the previous kana was in the u/o row.
+      if ('ァィゥェォ'.includes(ch) && /[aiueo]$/.test(out)) {
+        const small = { 'ァ': 'a', 'ィ': 'i', 'ゥ': 'u', 'ェ': 'e', 'ォ': 'o' }[ch];
+        const prevVowel = out[out.length - 1];
+        out = out.slice(0, -1) + ((prevVowel === 'u' || prevVowel === 'o') && small !== 'u' ? 'w' : '') + small;
+        i++; continue;
+      }
       if (ch === 'ッ' || ch === 'っ') {
         const next = KANA[chars.slice(i + 1, i + 3).join('')] || KANA[chars[i + 1]] || '';
         out += next ? next[0] : '';
@@ -179,13 +242,23 @@
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
-    if (node.closest && node.closest(SKIP_SELECTOR) && !node.matches('body')) {
-      // Still translate UI chrome around board posts, but not post bodies.
-      if (node.matches('.board-post, .board-reply, .board-preview-post')) return;
+    // Translate attributes on this element AND all descendants: the
+    // static header/search/tabs and innerHTML-inserted subtrees would
+    // otherwise keep Japanese placeholders, titles and aria-labels.
+    // Attributes are UI chrome even inside board posts (like button,
+    // profile button, compose placeholder); only opt-outs are skipped.
+    const attrEls = [node, ...node.querySelectorAll('[placeholder], [title], [aria-label]')];
+    for (const el of attrEls) {
+      if (el.closest && el.closest('[data-no-i18n]')) continue;
+      for (const attr of ['placeholder', 'title', 'aria-label']) {
+        const v = el.getAttribute && el.getAttribute(attr);
+        if (v && /[ぁ-んァ-ヶ一-龥]/.test(v)) el.setAttribute(attr, translateText(v));
+      }
     }
-    for (const attr of ['placeholder', 'title', 'aria-label']) {
-      const v = node.getAttribute && node.getAttribute(attr);
-      if (v && /[ぁ-んァ-ヶ一-龥]/.test(v)) node.setAttribute(attr, translateText(v));
+    if (node.closest && node.closest(SKIP_SELECTOR) && !node.matches('body')) {
+      // Post bodies themselves stay untranslated (board auto-translation
+      // handles them); only their UI chrome attributes above are done.
+      if (node.matches('.board-post, .board-reply, .board-preview-post')) return;
     }
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     const texts = [];

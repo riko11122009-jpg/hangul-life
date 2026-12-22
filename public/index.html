@@ -18,7 +18,7 @@
 // query does not reliably bust that, which once shipped a new index
 // (with a 推しニュース tab) together with a stale app.js that had no
 // news view, so tapping the tab fell back to home.
-window.__HL_VERSION = "20261222-13";
+window.__HL_VERSION = "20261222-15";
 window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   ? "" : "https://cdn.jsdelivr.net/gh/riko11122009-jpg/hangul-life@main/public";
 </script>
@@ -120,15 +120,28 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
       location.replace(u.toString());
     }catch(e){ location.reload(); }
   }
+  function bootLang(){
+    try{
+      var l = localStorage.getItem('hangul-life-lang') || '';
+      if(l === 'en' || l === 'zh' || l === 'ja') return l;
+    }catch(e){}
+    var nav = (navigator.language || 'ja').toLowerCase();
+    return nav.indexOf('zh') === 0 ? 'zh' : nav.indexOf('en') === 0 ? 'en' : 'ja';
+  }
   function showRetry(){
     var app = document.getElementById('app');
     if(!app || rendered()) return;
+    var l = bootLang();
+    var msg = l === 'en' ? 'Loading is taking a while.<br>Please check your connection and try again.'
+      : l === 'zh' ? '加载时间较长。<br>请检查网络环境后重试。'
+      : '読み込みに時間がかかっています。<br>通信環境を確認して、もう一度お試しください。';
+    var btnLabel = l === 'en' ? 'Reload' : l === 'zh' ? '重新加载' : '再読み込み';
     app.innerHTML =
       '<div class="hl-boot" id="bootLoading">' +
       '<span class="hl-boot-mark">한</span>' +
       '<span class="hl-boot-name">HANGUL LIFE</span>' +
-      '<p class="hl-boot-text">読み込みに時間がかかっています。<br>通信環境を確認して、もう一度お試しください。</p>' +
-      '<button type="button" class="hl-boot-retry" id="hlBootRetry">再読み込み</button>' +
+      '<p class="hl-boot-text">' + msg + '</p>' +
+      '<button type="button" class="hl-boot-retry" id="hlBootRetry">' + btnLabel + '</button>' +
       '</div>';
     var btn = document.getElementById('hlBootRetry');
     if(btn) btn.onclick = function(){
@@ -147,7 +160,8 @@ window.__HL_ASSET_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
     }catch(e){}
     if(!tried){
       var el = document.getElementById('bootLoadingText');
-      if(el) el.textContent = 'もう一度読み込み中…';
+      var l = bootLang();
+      if(el) el.textContent = l === 'en' ? 'Loading again…' : l === 'zh' ? '正在重新加载…' : 'もう一度読み込み中…';
       setTimeout(cacheBustReload, 600);
     }else{
       showRetry();

@@ -37,8 +37,8 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
-  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, ttsVoice:['default','male1','male2','female1','female2'].includes(s.ttsVoice)?s.ttsVoice:'default', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, ttsVoice:'default', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); }
 function renderTop(){ $('#xpTop').textContent = state.xp; $('#streakTop').textContent = state.streak; const nb=$('#boardTabNew'); if(nb) nb.style.display = state.boardSetupDone ? 'none' : ''; }
@@ -235,7 +235,7 @@ function ensureTtsElement(){
   ttsAudioEl.volume = 1;
   return ttsAudioEl;
 }
-function speak(text, rate=0.92){
+function speak(text, rate=0.92, voiceId){
   // Everything up to playback runs synchronously inside the tap
   // handler: iOS blocks media playback whose user-gesture chain was
   // broken by an await / setTimeout. Playback goes through the
@@ -249,9 +249,9 @@ function speak(text, rate=0.92){
   const chunks = ttsChunks(text);
   if(!chunks.length) return;
   startSilentLoop();
-  speakViaAudioElement(text, rate, token, chunks);
+  speakViaAudioElement(text, rate, token, chunks, voiceId || state.ttsVoice || 'default');
 }
-function speakViaAudioElement(text, rate, token, chunks){
+function speakViaAudioElement(text, rate, token, chunks, voiceId){
   const el = ensureTtsElement();
   try{ el.pause(); }catch{}
   // Existing callers pass speechSynthesis rates (0.68 slow / 0.92
@@ -269,7 +269,7 @@ function speakViaAudioElement(text, rate, token, chunks){
     const q = encodeURIComponent(chunks[idx++]);
     // Same-origin proxy: Google returns 404 to requests carrying this
     // site's Referer, so direct streaming never produced audio.
-    el.src = `/api/tts?q=${q}`;
+    el.src = `/api/tts?q=${q}` + (voiceId && voiceId !== 'default' ? `&voice=${encodeURIComponent(voiceId)}` : '');
     const p = el.play();
     if(p && p.catch) p.then(() => { started = true; }).catch(err => {
       if(token !== speakToken) return;
@@ -285,6 +285,30 @@ function speakViaAudioElement(text, rate, token, chunks){
   playNext();
 }
 if('speechSynthesis' in window){ speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices()); }
+// ---- 読み上げの声 (4 different people, not pitch-shifted copies) ----
+const TTS_VOICE_OPTIONS = [
+  ['default', 'デフォルト', '今までの声'],
+  ['male1', '男性1', '明るく若い爽やかな声'],
+  ['male2', '男性2', '低くて少しハスキーな声'],
+  ['female1', '女性1', '軽くてふわっとした声'],
+  ['female2', '女性2', '高くて可愛い声']
+];
+function ttsVoiceCardHtml(){
+  return `<section class="card voice-card">
+    <h3>読み上げの声</h3>
+    <p class="muted small">韓国語の読み上げの声を選べます。押すと試し聞きできます。</p>
+    <div class="chips tts-voice-select">${TTS_VOICE_OPTIONS.map(([id, label, desc]) =>
+      `<button class="chip ${state.ttsVoice === id ? 'active' : ''}" data-tts-voice="${id}" title="${esc(desc)}">${esc(label)}</button>`).join('')}</div>
+  </section>`;
+}
+function bindTtsVoiceCard(){
+  $$('[data-tts-voice]').forEach(btn => btn.addEventListener('click', () => {
+    state.ttsVoice = btn.dataset.ttsVoice;
+    save();
+    $$('[data-tts-voice]').forEach(b => b.classList.toggle('active', b.dataset.ttsVoice === state.ttsVoice));
+    speak('안녕하세요. 오늘도 같이 한국어 공부해요.', 0.92, state.ttsVoice);
+  }));
+}
 
 let currentView = 'home';
 function nav(view){
@@ -535,7 +559,7 @@ function viewHome(){
 
   ${notifyCardHtml()}
 
-
+  ${ttsVoiceCardHtml()}
 
   <h2>今日の学習</h2>
   <div class="grid">
@@ -591,6 +615,7 @@ function viewHome(){
     if(el) el.innerHTML = '<p class="muted small" style="margin:0">掲示板で同じ推しの人と話せます。</p>';
   }), 2500);
   bindNotifyCard();
+  bindTtsVoiceCard();
   loadHomeNews();
   loadHomeRanking();
   $('#missionDone')?.addEventListener('click', () => {
@@ -1200,6 +1225,7 @@ function viewSpeak(){
   $('#app').innerHTML = `
   <div class="eyebrow">Pronunciation</div><h1>発音チェック</h1>
   <p class="lead">お手本を聞いて、シャドーイングしてから声に出してください。ブラウザの音声認識か、録音して端末内のAIが聞き取る方法で、スマホでもPCでも採点できます。</p>
+  ${ttsVoiceCardHtml()}
   <div class="chips" id="speakLevels">${levels.map((l,i)=>`<button class="chip ${i===0?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
     <label class="field">練習文<select id="practiceSelect"></select></label>
@@ -1249,6 +1275,7 @@ function viewSpeak(){
     $$('#speakLevels .chip').forEach(x=>x.classList.remove('active')); ch.classList.add('active'); fill(ch.dataset.level);
   }));
   fill('すべて');
+  bindTtsVoiceCard();
   // 上級文はTOPIK聞き取りに近い自然な速度で聞く
   const practiceRate = normal => {
     const p = D.practice[+$('#practiceSelect').value || 0];
