@@ -827,7 +827,8 @@ function startJapaneseSpecialConversation(level, dataTried = false){
 // ---- Japanese-mode lesson: same shape as the Korean lesson ----
 // Start screen (level chips + sentence length + new/speak cards),
 // 3 new items introduced with meaning first, then listen / speak /
-// word / grammar-or-native / write / typing / dictation steps with
+// word / grammar-or-native / typing / dictation steps with
+// (no tracing inside lessons; writing practice is keyboard typing)
 // pronunciation interleaved. Speak steps must reach 60 points to
 // advance (unlimited retries), exactly like the Korean lesson.
 // Only the learned content is Japanese; body text follows the
