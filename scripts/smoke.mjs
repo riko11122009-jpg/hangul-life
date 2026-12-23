@@ -119,6 +119,30 @@ const SCENARIOS = [
       boardName: 'テスト', boardSetupDone: true, boardPromoSeen: true
     },
     expectXp: '1234', lang: 'ja', music: true
+  },
+  {
+    // 推しの歌詞カードはテストプレイ専用。?preview=lyrics の
+    // 特別リンクでのみ、レッスン完了時に表示されること。
+    name: 'プレビュー lyrics (JUNGKOOK)',
+    state: {
+      xp: 1234, streak: 3, lessonsDone: 5,
+      oshi: { name: 'JUNGKOOK', nameKo: '정국', group: 'BTS', groupId: 'bts', presetId: 'jungkook' },
+      seenItems: { 'g:-지만': 1700000000000 },
+      boardName: 'テスト', boardSetupDone: true, boardPromoSeen: true
+    },
+    expectXp: '1234', lang: 'ja', previewLyrics: true
+  },
+  {
+    // 推しの歌詞カードは全体実装。通常アクセスでもレッスン完了時に
+    // 表示され、テストボタンだけが出ないこと。
+    name: '歌詞カード全体実装・通常アクセス (JUNGKOOK)',
+    state: {
+      xp: 1234, streak: 3, lessonsDone: 5,
+      oshi: { name: 'JUNGKOOK', nameKo: '정국', group: 'BTS', groupId: 'bts', presetId: 'jungkook' },
+      seenItems: { 'g:-지만': 1700000000000 },
+      boardName: 'テスト', boardSetupDone: true, boardPromoSeen: true
+    },
+    expectXp: '1234', lang: 'ja', lyricsLive: true
   }
 ];
 
@@ -138,7 +162,7 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
   });
   vc.on('error', (...args) => errors.push(`console.error: ${args.join(' ')}`));
 
-  const pagePath = scenario.preview ? '/?preview=leveltalk' : scenario.previewJapanese ? '/?preview=japanese' : '/';
+  const pagePath = scenario.preview ? '/?preview=leveltalk' : scenario.previewJapanese ? '/?preview=japanese' : scenario.previewLyrics ? '/?preview=lyrics' : '/';
   const html = await (await fetch(base + pagePath)).text();
   const dom = new JSDOM(html, {
     url: base + pagePath,
@@ -442,15 +466,19 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
     check(advIntroStages.length > 0 && advIntroStages.every(stage => stage === 1) &&
       advSpeakStages.length > 0 && advSpeakStages.every(stage => stage === 1),
       '上級レッスンの最初は入口レベルから始まる');
+    // レッスン内になぞり書きはなく、書き問題はキーボード打ち込み2問
+    check(!advLesson.some(x => x.type === 'write') &&
+      advLesson.filter(x => x.type === 'typing').length === 2,
+      'レッスン内はなぞり書きなしでキーボード打ち込みになる');
     const advPicked = window.eval("pickStageQuestions(HL_DATA.levelTestStages.find(x => x.id === 'advanced'))");
     check(advPicked.length === 8 &&
       advPicked.slice(0, 4).every(x => x.advStage === 1) &&
       advPicked.slice(4).every(x => x.advStage === 3),
       '上級レベル判定は前半が入口、後半が終盤になる');
     // 空欄補充は訳に沿って答えが1つに決まる形にする
-    check(window.HL_DATA.grammar.length === 64 &&
+    check(window.HL_DATA.grammar.length === 68 &&
       window.HL_DATA.grammar.every(g => g.quizJa && g.quiz.includes('___')),
-      '文法64項目すべての空欄補充に文の訳がある');
+      '文法68項目すべての空欄補充に文の訳がある');
     check(window.HL_DATA.levelTestStages.every(stage =>
       stage.questions.filter(q => q.field === '文法' && q.q.includes('___'))
         .every(q => /（[^）]+）/.test(q.q))),
@@ -487,7 +515,7 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       check((document.querySelector('#musicFrame')?.getAttribute('src') || '')
           .includes('youtube-nocookie.com/embed/gdZLi9oWNZg'),
         '推し（BTS）の公式MVがプレーヤーに入る');
-      check(document.querySelectorAll('#musicGroup option').length >= 26,
+      check(document.querySelectorAll('#musicGroup option').length >= 27,
         `全グループから曲を選べる (${document.querySelectorAll('#musicGroup option').length}グループ)`);
       check(document.querySelectorAll('#musicSong option').length >= 40,
         `推し（BTS）の公式MVが全部入っている (${document.querySelectorAll('#musicSong option').length}曲)`);
@@ -565,6 +593,118 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       check(window.eval('typeof OSHI_MUSIC') === 'undefined',
         '開くまでは曲データを読み込んでいない（軽量化）');
     }
+    // 推しの歌詞カードは全体実装。通常アクセスでもレッスン完了時に出る。
+    // ランダム単語＋文法のテストボタンだけ ?preview=lyrics 限定。
+    if (scenario.previewLyrics) {
+      check(!document.querySelector('.lyrics-card'),
+        '歌詞プレビューでもホームには歌詞カードが出ない');
+      check(window.eval('typeof OSHI_LYRICS') === 'undefined',
+        'ホーム表示では歌詞データを読み込んでいない（軽量化）');
+      // テストプレイ専用: ランダム単語＋文法を覚えたことにするボタン
+      const testBtn = document.querySelector('#lyricsTestLearnBtn');
+      check(!!testBtn &&
+        (testBtn.textContent || '').includes('ランダムな単語＋文法を覚えたことにする'),
+        'プレビューではランダム単語＋文法ボタンが出る');
+      const stateBefore = window.localStorage.getItem('hangul-life-v1');
+      testBtn?.click();
+      await sleep(600);
+      const testMount = document.querySelector('#lyricsTestMount');
+      const testCard = testMount?.querySelector('.lyrics-card');
+      check(!!testCard &&
+        (testCard.textContent || '').includes('この曲のこの歌詞がわかるようになったよ！') &&
+        !!(testCard.querySelector('.lyrics-line .lyrics-hl')?.textContent || '').trim(),
+        'ボタンを押すと歌詞カードがその場で確認できる');
+      check((testMount?.textContent || '').includes('単語：') &&
+        (testMount?.textContent || '').includes('文法：'),
+        'ランダムな単語と文法の両方が覚えたことになる');
+      const previewLearned = JSON.parse(
+        window.localStorage.getItem('hangul-life-preview-lyrics-learned') || '[]');
+      check(previewLearned.some(id => id.startsWith('w:')) &&
+        previewLearned.some(id => id.startsWith('g:')),
+        'テストで覚えた単語・文法はプレビュー専用に記録される');
+      check(window.localStorage.getItem('hangul-life-v1') === stateBefore &&
+        document.querySelector('#xpTop')?.textContent === scenario.expectXp,
+        'テストボタンは本番XP・学習記録に影響しない');
+      check(await window.loadOshiLyricsData?.() === true &&
+        window.eval('typeof OSHI_LYRICS') === 'object',
+        '歌詞データが遅延読み込みできる');
+      const lyricGroups = window.eval('Object.keys(OSHI_LYRICS)') || [];
+      const lyricCounts = window.eval(
+        'Object.values(OSHI_LYRICS).map(list => list.length)') || [];
+      check(lyricGroups.length === 27 && lyricCounts.every(n => n >= 6),
+        `全27グループ分の歌詞がある (${lyricGroups.length}グループ / 最少${Math.min(...lyricCounts)}件)`);
+      // 韓国語の歌詞だけ: 英語・日本語曲の同じ意味方式は出さない
+      check(await window.loadOshiMusicData?.() === true,
+        '曲データが遅延読み込みできる');
+      const coverage = window.eval(`(() => {
+        let total = 0, covered = 0, entries = 0;
+        for (const [g, songs] of Object.entries(OSHI_MUSIC)) {
+          const have = new Set((OSHI_LYRICS[g] || []).map(e => e.song));
+          entries += (OSHI_LYRICS[g] || []).length;
+          for (const [song] of songs) { total++; if (have.has(song)) covered++; }
+        }
+        return { total, covered, entries };
+      })()`);
+      check(coverage && coverage.covered >= 570 && coverage.entries >= 700,
+        `韓国語曲対応: ${coverage?.covered}/${coverage?.total}曲・${coverage?.entries}件の歌詞エントリ`);
+      const nonKorean = window.eval(`Object.values(OSHI_LYRICS).flat()
+        .filter(e => e.equiv || !/[\\uAC00-\\uD7A3]/.test(e.line)).length`);
+      check(nonKorean === 0,
+        `歌詞は韓国語だけ（英語・日本語の同じ意味方式なし: ${nonKorean}件）`);
+      const illitPick = window.pickOshiLyric?.('illit', [], ['g:-지만']);
+      check(illitPick?.entry?.song === "You're Under Arrest" &&
+        illitPick?.key?.hl === '지만' &&
+        illitPick.entry.line.includes('약속은 안 했지만'),
+        'ILLITは-지만習得で「You\'re Under Arrest」の歌詞が出る');
+      const btsPick = window.pickOshiLyric?.('bts', ['w:보고 싶다'], []);
+      check(!!btsPick && btsPick.entry.line.includes('보고 싶다'),
+        `BTSは보고 싶다習得でその歌詞が出る (${btsPick?.entry?.song || ''})`);
+      // レッスン完了画面へのマウント（新出アイテム優先・色付け・訳）
+      document.querySelector('#app').innerHTML =
+        '<div id="lessonLyricsMount"></div>';
+      window.mountLessonLyrics?.([{ itemId: 'w:보고 싶다' }]);
+      await sleep(400);
+      const lyricCard = document.querySelector('.lyrics-card');
+      check(!!lyricCard &&
+        (lyricCard.textContent || '').includes('この曲のこの歌詞がわかるようになったよ！') &&
+        (lyricCard.textContent || '').includes('BTS／'),
+        'レッスン完了時に推しの曲名つきで歌詞カードが出る');
+      check((lyricCard?.querySelector('.lyrics-line .lyrics-hl')?.textContent || '')
+          .includes('보고 싶다') &&
+        !!(lyricCard?.querySelector('.lyrics-trans')?.textContent || '').trim(),
+        '習得した部分だけ色が変わり、歌詞の訳も出る');
+      document.querySelector('.tabs button[data-nav="home"]')?.click();
+      await sleep(300);
+    } else if (scenario.lyricsLive) {
+      check(!document.querySelector('.lyrics-card') &&
+        !document.querySelector('#lyricsTestLearnBtn'),
+        '通常アクセスのホームには歌詞カードもテストボタンも出ない');
+      check(window.eval('typeof OSHI_LYRICS') === 'undefined',
+        '通常アクセスでもホームでは歌詞データを読み込んでいない（軽量化）');
+      document.querySelector('#app').innerHTML =
+        '<div id="lessonLyricsMount"></div>';
+      window.mountLessonLyrics?.([{ itemId: 'w:보고 싶다' }]);
+      await sleep(600);
+      const liveCard = document.querySelector('.lyrics-card');
+      check(!!liveCard &&
+        (liveCard.textContent || '').includes('この曲のこの歌詞がわかるようになったよ！') &&
+        (liveCard.textContent || '').includes('BTS／') &&
+        !(liveCard.textContent || '').includes('テストプレイ'),
+        '通常アクセスでもレッスン完了時に曲名つき歌詞カードが出る');
+      check((liveCard?.querySelector('.lyrics-line .lyrics-hl')?.textContent || '')
+          .includes('보고 싶다') &&
+        !!(liveCard?.querySelector('.lyrics-trans')?.textContent || '').trim(),
+        '全体実装でも習得部分だけ色が変わり、訳も出る');
+      check(!document.querySelector('#lyricsTestLearnBtn'),
+        '通常アクセスではテストボタンが出ない');
+      document.querySelector('.tabs button[data-nav="home"]')?.click();
+      await sleep(300);
+    } else {
+      check(!document.querySelector('.lyrics-card') &&
+        !document.querySelector('#lyricsTestLearnBtn') &&
+        window.eval('typeof OSHI_LYRICS') === 'undefined',
+        '通常アクセスのホームには歌詞カードもテストボタンも出ず、歌詞データも読み込んでいない');
+    }
     // レベル連動テストプレイは ?preview=leveltalk のときだけ表示され、
     // 通常アクセスでは一切出ないこと
     if (scenario.preview) {
@@ -633,24 +773,24 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         'AIプロフィールに一人称とメンバー小ネタが入る');
       const personaMap = window.eval('typeof OSHI_PERSONA === "object" ? OSHI_PERSONA : {}') || {};
       const personaIds = Object.keys(personaMap);
-      check(personaIds.length === 167 &&
+      check(personaIds.length === 171 &&
         personaIds.every(id => (personaMap[id] || '').length >= 180) &&
-        new Set(Object.values(personaMap)).size === 167,
-        `自由トークAI用に全167人の本人プロフィールがある (${personaIds.length}人)`);
+        new Set(Object.values(personaMap)).size === 171,
+        `自由トークAI用に全171人の本人プロフィールがある (${personaIds.length}人)`);
       check((aiProfile.persona || '').length >= 180 && !!aiProfile.style,
         'AIプロフィールに性格・口調・関係の厚い情報が入る');
-      // Zeta風: 全167人に専用AIカード（核/声/話題/聞き返し/回避/
+      // Zeta風: 全171人に専用AIカード（核/声/話題/聞き返し/回避/
       // 状況別サンプル6件）があり、サンプルは全員分重複なし
       const cardMap = window.eval('typeof OSHI_AI_CARD === "object" ? OSHI_AI_CARD : {}') || {};
       const cardIds = Object.keys(cardMap);
       const cardSamples = cardIds.flatMap(id => (cardMap[id]?.samples || []).map(x => x[0]));
-      check(cardIds.length === 167 &&
+      check(cardIds.length === 171 &&
         cardIds.every(id => ['core','voice','topics','ask','avoid']
           .every(f => (cardMap[id]?.[f] || '').length >= 30) &&
           (cardMap[id]?.samples || []).length === 6) &&
-        cardSamples.length === 1002 &&
+        cardSamples.length === 1026 &&
         new Set(cardSamples).size === cardSamples.length,
-        `全167人に専用AIカードと状況別サンプル6件がある (${cardIds.length}人)`);
+        `全171人に専用AIカードと状況別サンプル6件がある (${cardIds.length}人)`);
       const tillCard = window.freeTalkAiProfile?.('alien-stage-till') || {};
       const jkCard = window.freeTalkAiProfile?.('jungkook') || {};
       check(!!tillCard.card?.core && !!jkCard.card?.core &&
@@ -658,16 +798,16 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         tillCard.samples.length >= 10 && jkCard.samples.length >= 10 &&
         !JSON.stringify(cardMap['alien-stage-ivan'] || {}).includes('甘いもの'),
         'ティルとグクのAIカード・口調サンプルが別人で厚い');
-      // タメ口への反応は全167人メンバー固有（3パターン定型の廃止。
+      // タメ口への反応は全171人メンバー固有（3パターン定型の廃止。
       // ティルがグクと同じ優しいアイドル口調にならないこと）
       const casualMap = window.eval('typeof OSHI_CASUAL_REACTIONS === "object" ? OSHI_CASUAL_REACTIONS : {}') || {};
       const casualIds = Object.keys(casualMap);
       const casualLines = casualIds.flatMap(id =>
         ['meal','thanks','where'].map(k => casualMap[id]?.[k]?.[0]));
-      check(casualIds.length === 167 &&
+      check(casualIds.length === 171 &&
         casualLines.every(l => !!l) &&
         new Set(casualLines).size === casualLines.length,
-        `タメ口反応が全167人×3場面メンバー固有 (${casualIds.length}人)`);
+        `タメ口反応が全171人×3場面メンバー固有 (${casualIds.length}人)`);
       const tillCasual = window.mockCasualReply?.('alien-stage-till', {ko:'밥 먹었어?'}) || [];
       const jkCasual = window.mockCasualReply?.('jungkook', {ko:'밥 먹었어?'}) || [];
       check(!!tillCasual[0] && tillCasual[0] !== jkCasual[0] &&
@@ -675,15 +815,15 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         !tillCasual[1].includes('親しみを感じます'),
         `ティルのタメ口反応が定型文でなくグクと違う (${tillCasual[0] || ''})`);
       // 会話全体の見直し: 挨拶・締め・発音・自由トーク導入・大好き／
-      // 慰め／汎用の返事まで全167人メンバー固有（枠セリフ）
+      // 慰め／汎用の返事まで全171人メンバー固有（枠セリフ）
       const frameMap = window.eval('typeof OSHI_FRAME_LINES === "object" ? OSHI_FRAME_LINES : {}') || {};
       const frameKeys = ['open','greetReply','close','closeReply','speakAsk','speakAck','freeIntro','love','comfort','generic'];
       const frameIds = Object.keys(frameMap);
       const frameLines = frameIds.flatMap(id => frameKeys.map(k => frameMap[id]?.[k]?.[0]));
-      check(frameIds.length === 167 &&
+      check(frameIds.length === 171 &&
         frameLines.every(l => !!l) &&
         new Set(frameLines).size === frameLines.length,
-        `枠セリフが全167人×10場面メンバー固有 (${frameIds.length}人)`);
+        `枠セリフが全171人×10場面メンバー固有 (${frameIds.length}人)`);
       const mockTill = window.buildMockConversation?.('yonton', {presetId:'alien-stage-till', allWords:[], learnedWords:[]});
       const mockJk = window.buildMockConversation?.('yonton', {presetId:'jungkook', allWords:[], learnedWords:[]});
       const frameText = m => (m?.turns || []).map(t => t.oshiKo).join(' ') + (m?.scenario?.freeIntro?.[0] || '');
@@ -791,11 +931,11 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         return jk[0] && till[0] && jk[0] !== till[0] &&
           !jk[0].includes('핵심만') && !till[0].includes('핵심만');
       }), '短い感情表現が汎用フォールバックに落ちずグクとティルで分かれる');
-      // 全167人: 「好き」は本人のlove返事、「疲れた」は本人のcomfort
+      // 全171人: 「好き」は本人のlove返事、「疲れた」は本人のcomfort
       // 返事になり、否定形はlove返事にならず、どれも場面
       // フォールバック「核心だけ…」に落ちないこと。選択肢会話も
       // 全員分、返事が空・重複・場面フォールバックでないこと。
-      check(frameIds.length === 167 && frameIds.every(id => {
+      check(frameIds.length === 171 && frameIds.every(id => {
         const love = window.freeTalkReply?.('好き', id, 0, 'yonton') || [];
         const tired = window.freeTalkReply?.('疲れた', id, 0, 'yonton') || [];
         const neg = window.freeTalkReply?.('大好きじゃない', id, 0, 'yonton') || [];
@@ -804,7 +944,7 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
           neg[0] && neg[0] !== frameMap[id].love[0] &&
           ![love, tired, neg].some(r => (r[0] || '').includes('핵심만') ||
             (r[1] || '').includes('核心だけ'));
-      }), '全167人で好き/疲れた/否定形が本人返事になり場面フォールバックに落ちない');
+      }), '全171人で好き/疲れた/否定形が本人返事になり場面フォールバックに落ちない');
       check(frameIds.every(id => {
         const m = window.buildMockConversation?.('yonton',
           {presetId:id, allWords:[], learnedWords:[]});
@@ -812,7 +952,7 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
           (turn.options.length >= 2 && turn.options.every(o =>
             o.tag === 'casual' || (o.reply?.[0] && o.reply?.[1] &&
               !o.reply[0].includes('핵심만')))));
-      }), '全167人の選択肢会話の返事が空・場面フォールバックでない');
+      }), '全171人の選択肢会話の返事が空・場面フォールバックでない');
       const aiSource = String(window.freeTalkAiReply || '');
       check(aiSource.includes('nvidia/nemotron-3-ultra-550b-a55b:free') &&
         aiSource.includes('reflection/beam-contributor') &&
@@ -828,7 +968,7 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         'AI送信前に個人情報を落とす');
       // DANIELLE追加でNewJeans 5人、MONSTA X追加で全体147人
       const presets = window.eval('OSHI_PRESETS') || [];
-      check(presets.length === 167, `メンバー総数が167人 (${presets.length}人)`);
+      check(presets.length === 171, `メンバー総数が171人 (${presets.length}人)`);
       check(presets.filter(p => p.groupId === 'monsta-x').length === 6,
         'MONSTA Xが6人体制');
       check(!!window.oshiPresetById?.('monsta-x-jooheon') &&
@@ -849,6 +989,13 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         '&TEAMが9人体制');
       check(presets.filter(p => p.groupId === 'cortis').length === 5,
         'CORTISが5人体制');
+      check(presets.filter(p => p.groupId === 'astro').length === 4,
+        'ASTROが現行4人体制');
+      check(!!window.oshiPresetById?.('astro-mj') &&
+        (window.memberAsidePool?.('astro-mj') || []).length >= 7,
+        'MJの一言プールが複数ある');
+      const astroReply = window.freeTalkReply?.('아로하', 'astro-yoon-sanha', 0, 'daily') || [];
+      check(!!astroReply[0], 'ASTROのキーワード反応がある');
       check(!!window.oshiPresetById?.('andteam-k') &&
         (window.memberAsidePool?.('andteam-k') || []).length >= 7,
         'Kの一言プールが複数ある');
