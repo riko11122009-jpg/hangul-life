@@ -8147,6 +8147,8 @@ const LYRICS_UI = {
     noOshi:'推しを登録すると、推しの曲の歌詞で表示されるよ。',
     register:'推しを登録する', loading:'推しの曲の歌詞を探し中…',
     note:'※歌詞は公式曲から1文だけ表示しています。',
+    playPart:'▶ この歌詞の部分だけ聞く', replayPart:'↻ もう一度この部分を聞く',
+    closePlayer:'閉じる', playNote:'※公式MVの該当部分だけ再生します。広告が入ることがあります。',
     testTitle:'歌詞カード テストプレイ',
     testLead:'押すとランダムな単語と文法を覚えたことになって、レッスン最後の歌詞カードをその場で確認できるよ。',
     testButton:'ランダムな単語＋文法を覚えたことにする',
@@ -8159,6 +8161,8 @@ const LYRICS_UI = {
     noOshi:'Register a bias and this will show lyrics from their songs.',
     register:'Register your bias', loading:'Looking for a lyric from your bias’s songs…',
     note:'* Only one line from the official song is shown.',
+    playPart:'▶ Play just this lyric part', replayPart:'↻ Play this part again',
+    closePlayer:'Close', playNote:'* Plays only this part of the official MV. Ads may appear.',
     testTitle:'Lyric card test play',
     testLead:'Tap to mark a random word and grammar point as learned and preview the lesson-end lyric card right away.',
     testButton:'Mark a random word + grammar as learned',
@@ -8171,6 +8175,8 @@ const LYRICS_UI = {
     noOshi:'登记推之后，这里会显示推的歌曲歌词。',
     register:'去登记推', loading:'正在查找推的歌曲歌词…',
     note:'※只显示官方歌曲中的一句歌词。',
+    playPart:'▶ 只听这句歌词的部分', replayPart:'↻ 再听一次这部分',
+    closePlayer:'关闭', playNote:'※只播放官方MV中对应的部分，可能会出现广告。',
     testTitle:'歌词卡测试版',
     testLead:'点击后会把随机单词和语法记为已学会，并立即预览课程结束时的歌词卡。',
     testButton:'把随机单词＋语法记为已学会',
@@ -8244,9 +8250,10 @@ function pickOshiLyric(groupId, newIds, learnedIds){
     .filter(isKoreanLyricEntry);
   if(!entries.length) return null;
   const shown = lyricsShownSet();
-  const find = (ids, skipShown) => {
+  const find = (ids, skipShown, playableOnly) => {
     for(const id of ids){
       for(const entry of entries){
+        if(playableOnly && !(entry.vid && Number.isFinite(entry.start))) continue;
         const key = (entry.keys || []).find(k => k.id === id && /[\uAC00-\uD7A3]/.test(k.hl || ''));
         if(!key) continue;
         if(skipShown && shown.has(`${groupId}|${entry.song}|${entry.line}`)) continue;
@@ -8255,6 +8262,14 @@ function pickOshiLyric(groupId, newIds, learnedIds){
     }
     return null;
   };
+  // Test play (?preview=lyrics) prefers a card whose lyric part
+  // can actually be played, so the segment button can be checked
+  // on every press. Normal access is unchanged.
+  if(HL_PREVIEW_LYRICS){
+    const playable = find(newIds, true, true) || find(learnedIds, true, true) ||
+      find(newIds, false, true) || find(learnedIds, false, true);
+    if(playable) return playable;
+  }
   return find(newIds, true) || find(newIds, false) || find(learnedIds, true) || null;
 }
 function lyricsHighlightHtml(text, hl){
@@ -8273,15 +8288,71 @@ function lyricsCardHtml(pick, group){
   const transHtml = entry.keys && entry.keys[0] && entry.keys[0].id === key.id
     ? `${esc(parts[0] || '')}<mark class="lyrics-hl">${esc(parts[1] || '')}</mark>${esc(parts[2] || '')}`
     : esc(parts.join(''));
+  // Segment playback is test-play only for now: the play button
+  // appears solely behind the ?preview=lyrics link, never on
+  // normal access. It needs a verified position (vid/start/end
+  // from the official MV's own captions) on the entry.
+  const canPlay = HL_PREVIEW_LYRICS && entry.vid &&
+    Number.isFinite(entry.start) && Number.isFinite(entry.end) &&
+    entry.end > entry.start;
+  const playHtml = canPlay ? `
+    <p style="margin:12px 0 0"><button type="button" class="btn pink big-btn lyrics-play-btn"
+      data-vid="${esc(entry.vid)}" data-start="${entry.start}" data-end="${entry.end}"
+      data-song="${esc((group ? group.name + ' ' : '') + entry.song)}">${esc(ui.playPart)}</button></p>
+    <div class="lyrics-player-mount"></div>
+    <p class="muted small" style="margin:6px 0 0">${esc(ui.playNote)}</p>` : '';
   return `<section class="card lyrics-card" data-no-i18n>
     <div class="lyrics-head"><span class="lyrics-badge">${esc(ui.badge)}</span>
     <span class="lyrics-song">${esc(group ? group.name : '')}／${esc(entry.song)}</span></div>
     <h3 class="lyrics-title">${esc(ui.title)}</h3>
     <p class="ko lyrics-line">${lyricsHighlightHtml(entry.line, key.hl)}</p>
     <p class="lyrics-trans">${transHtml}</p>
-    <p class="muted small" style="margin:8px 0 0">${esc(ui.learned(label))}</p>
+    <p class="muted small" style="margin:8px 0 0">${esc(ui.learned(label))}</p>${playHtml}
     <p class="muted small" style="margin:4px 0 0">${esc(ui.note)}</p>
   </section>`;
+}
+
+
+// Wire the preview-only segment play button inside a lyric card.
+// Playback uses the official YouTube embed, kept fully visible
+// inside the card, with start/end so only the lyric's part of the
+// official MV plays and then stops. Nothing is fetched until the
+// button is tapped, so the home screen stays light.
+function bindLyricsPlayButtons(root){
+  if(!HL_PREVIEW_LYRICS || !root) return;
+  const ui = lyricsUi();
+  root.querySelectorAll('.lyrics-play-btn').forEach(btn => {
+    if(btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.lyrics-card');
+      const mount = card ? card.querySelector('.lyrics-player-mount') : null;
+      if(!mount) return;
+      // Do not overlap the study-with-music player.
+      if(typeof musicState !== 'undefined' && musicState.playing){
+        musicCommand('pauseVideo');
+        musicState.playing = false;
+        musicApplyLayout();
+      }
+      const start = Math.max(0, Math.floor(Number(btn.dataset.start) || 0));
+      const end = Math.max(start + 1, Math.ceil(Number(btn.dataset.end) || 0));
+      mount.innerHTML = `<div class="lyrics-frame-wrap">
+          <iframe title="${esc(btn.dataset.song || '')} (Official MV)"
+            src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(btn.dataset.vid)}?rel=0&playsinline=1&enablejsapi=1&autoplay=1&start=${start}&end=${end}"
+            allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+        <p style="margin:8px 0 0;text-align:right"><button type="button"
+          class="btn secondary lyrics-player-close">${esc(ui.closePlayer)}</button></p>`;
+      btn.textContent = ui.replayPart;
+      const close = mount.querySelector('.lyrics-player-close');
+      if(close) close.addEventListener('click', () => {
+        mount.innerHTML = '';
+        btn.textContent = ui.playPart;
+      });
+      if(mount.scrollIntoView) mount.scrollIntoView({behavior:'smooth', block:'nearest'});
+    });
+  });
 }
 
 // ---- Test-play random-learn button (preview link only) ----
@@ -8353,7 +8424,9 @@ function bindLyricsTestPanel(){
     }
     const groupId = lyricsGroupId();
     const entries = groupId ? (OSHI_LYRICS[groupId] || []).filter(isKoreanLyricEntry) : [];
-    const catalogIds = prefix => [...new Set(entries.flatMap(e =>
+    const playableEntries = entries.filter(e => e.vid && Number.isFinite(e.start));
+    const drawEntries = playableEntries.length ? playableEntries : entries;
+    const catalogIds = prefix => [...new Set(drawEntries.flatMap(e =>
       (e.keys || []).map(k => k.id).filter(id => id.startsWith(prefix))))];
     const wordIds = catalogIds('w:').filter(id =>
       D.words.some(w => `w:${w.ko}` === id));
@@ -8388,6 +8461,7 @@ function bindLyricsTestPanel(){
     }
     const group = OSHI_GROUPS.find(g => g.id === groupId);
     mount.innerHTML = learnedHtml + lyricsCardHtml(pick, group);
+    bindLyricsPlayButtons(mount);
     lyricsMarkShown(groupId, pick.entry);
     if(mount.scrollIntoView) mount.scrollIntoView({behavior:'smooth', block:'nearest'});
   });
@@ -8424,6 +8498,7 @@ function mountLessonLyrics(newItems){
     if(!pick){ mount.innerHTML = ''; return; }
     const group = OSHI_GROUPS.find(g => g.id === groupId);
     mount.innerHTML = lyricsCardHtml(pick, group);
+    bindLyricsPlayButtons(mount);
     lyricsMarkShown(groupId, pick.entry);
   });
 }
