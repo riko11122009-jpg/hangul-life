@@ -8166,29 +8166,29 @@ function startMockConversation(scenarioId, isJaShown){
   renderTurn();
 }
 
-// ---- Oshi lyric reward (TEST PLAY ONLY: ?preview=lyrics) ----
+// ---- Oshi lyric reward (live for everyone) ----
 // At the end of a lesson, if a word / grammar point the learner has
 // picked up (in this lesson, or in an earlier one -- word lessons
 // and grammar lessons both count) appears in a song by the
 // registered oshi's group, show that one lyric line with the learned
 // part highlighted, the song title, and the translation of the line.
-// This is a test-play feature: it exists only behind the special
-// ?preview=lyrics link and never renders on normal access. The
-// catalog covers (nearly) every song in the music catalog with
-// one verified line per song; Japanese/English songs match via
-// a word meaning the same as the learned Korean word ("equiv").
+// Live for everyone on normal access. Only the random-learn test
+// button stays behind the special ?preview=lyrics link. The
+// catalog holds one verified Korean lyric line per Korean song;
+// all-English and Japanese songs are excluded, because the card
+// celebrates Korean the learner just picked up.
 // The lyric catalog (oshi-lyrics-data.js, one verified line per entry)
-// loads lazily only in preview, so the home screen stays light.
+// loads lazily at lesson completion (or from the test button), so
+// the home screen stays light and no lyric data is fetched there.
 const HL_PREVIEW_LYRICS = (() => {
   try{ return new URLSearchParams(window.location.search).get('preview') === 'lyrics'; }
   catch{ return false; }
 })();
-const HL_PREVIEW_LYRICS_SHOWN_KEY = 'hangul-life-preview-lyrics-shown';
+const HL_LYRICS_SHOWN_KEY = 'hangul-life-preview-lyrics-shown';
 const HL_PREVIEW_LYRICS_LEARNED_KEY = 'hangul-life-preview-lyrics-learned';
 const LYRICS_UI = {
-  ja: {badge:'テストプレイ', title:'この曲のこの歌詞がわかるようになったよ！',
+  ja: {badge:'推しの曲', testBadge:'テストプレイ', title:'この曲のこの歌詞がわかるようになったよ！',
     learned:label => `覚えた「${label}」が入っているよ`,
-    learnedEquiv:(label, hl) => `覚えた「${label}」と同じ意味の「${hl}」が入っているよ`,
     noOshi:'推しを登録すると、推しの曲の歌詞で表示されるよ。',
     register:'推しを登録する', loading:'推しの曲の歌詞を探し中…',
     note:'※歌詞は公式曲から1文だけ表示しています。',
@@ -8199,9 +8199,8 @@ const LYRICS_UI = {
     testWord:'単語', testGrammar:'文法',
     testNote:'※テストプレイ専用。本番XP・ランキング・学習記録には影響しません。',
     testFail:'歌詞データを読み込めませんでした。もう一度押してみてね。'},
-  en: {badge:'Test play', title:'Now you can understand this lyric from this song!',
+  en: {badge:'Your bias’s song', testBadge:'Test play', title:'Now you can understand this lyric from this song!',
     learned:label => `It contains “${label}”, which you just learned`,
-    learnedEquiv:(label, hl) => `It contains “${hl}”, which means the same as “${label}”`,
     noOshi:'Register a bias and this will show lyrics from their songs.',
     register:'Register your bias', loading:'Looking for a lyric from your bias’s songs…',
     note:'* Only one line from the official song is shown.',
@@ -8212,9 +8211,8 @@ const LYRICS_UI = {
     testWord:'Word', testGrammar:'Grammar',
     testNote:'* Test play only. This does not affect your real XP, ranking, or study records.',
     testFail:'Could not load the lyric data. Please tap again.'},
-  zh: {badge:'测试版', title:'这首歌的这句歌词你已经能看懂了！',
+  zh: {badge:'推的歌', testBadge:'测试版', title:'这首歌的这句歌词你已经能看懂了！',
     learned:label => `里面有你刚学会的「${label}」`,
-    learnedEquiv:(label, hl) => `里面有和你学会的「${label}」意思相同的「${hl}」`,
     noOshi:'登记推之后，这里会显示推的歌曲歌词。',
     register:'去登记推', loading:'正在查找推的歌曲歌词…',
     note:'※只显示官方歌曲中的一句歌词。',
@@ -8267,7 +8265,7 @@ function lyricsGroupId(){
 }
 function lyricsShownSet(){
   try{
-    const saved = JSON.parse(localStorage.getItem(HL_PREVIEW_LYRICS_SHOWN_KEY) || '[]');
+    const saved = JSON.parse(localStorage.getItem(HL_LYRICS_SHOWN_KEY) || '[]');
     return new Set(Array.isArray(saved) ? saved : []);
   }catch{ return new Set(); }
 }
@@ -8275,21 +8273,26 @@ function lyricsMarkShown(groupId, entry){
   try{
     const shown = lyricsShownSet();
     shown.add(`${groupId}|${entry.song}|${entry.line}`);
-    localStorage.setItem(HL_PREVIEW_LYRICS_SHOWN_KEY, JSON.stringify([...shown].slice(-1000)));
+    localStorage.setItem(HL_LYRICS_SHOWN_KEY, JSON.stringify([...shown].slice(-1000)));
   }catch{}
 }
 // Pick the lyric to celebrate: items newly introduced in this lesson
 // first, then anything learned in earlier lessons (word or grammar)
 // that has not been shown yet. Returns {entry, key} or null.
+// Korean lyrics only: never show an all-English / Japanese line
+// or a same-meaning match for a Korean lesson.
+function isKoreanLyricEntry(entry){
+  return !!entry && !entry.equiv && /[\uAC00-\uD7A3]/.test(entry.line || '');
+}
 function pickOshiLyric(groupId, newIds, learnedIds){
-  if(!HL_PREVIEW_LYRICS) return null;
-  const entries = (typeof OSHI_LYRICS !== 'undefined' && OSHI_LYRICS && OSHI_LYRICS[groupId]) || [];
+  const entries = ((typeof OSHI_LYRICS !== 'undefined' && OSHI_LYRICS && OSHI_LYRICS[groupId]) || [])
+    .filter(isKoreanLyricEntry);
   if(!entries.length) return null;
   const shown = lyricsShownSet();
   const find = (ids, skipShown) => {
     for(const id of ids){
       for(const entry of entries){
-        const key = (entry.keys || []).find(k => k.id === id);
+        const key = (entry.keys || []).find(k => k.id === id && /[\uAC00-\uD7A3]/.test(k.hl || ''));
         if(!key) continue;
         if(skipShown && shown.has(`${groupId}|${entry.song}|${entry.line}`)) continue;
         return {entry, key};
@@ -8321,7 +8324,7 @@ function lyricsCardHtml(pick, group){
     <h3 class="lyrics-title">${esc(ui.title)}</h3>
     <p class="ko lyrics-line">${lyricsHighlightHtml(entry.line, key.hl)}</p>
     <p class="lyrics-trans">${transHtml}</p>
-    <p class="muted small" style="margin:8px 0 0">${esc(entry.equiv ? ui.learnedEquiv(label, key.hl) : ui.learned(label))}</p>
+    <p class="muted small" style="margin:8px 0 0">${esc(ui.learned(label))}</p>
     <p class="muted small" style="margin:4px 0 0">${esc(ui.note)}</p>
   </section>`;
 }
@@ -8367,7 +8370,7 @@ function lyricsTestPanelHtml(){
   if(!HL_PREVIEW_LYRICS) return '';
   const ui = lyricsUi();
   return `<section class="card lyrics-test-card" data-no-i18n>
-    <div class="lyrics-head"><span class="lyrics-badge">${esc(ui.badge)}</span>
+    <div class="lyrics-head"><span class="lyrics-badge">${esc(ui.testBadge)}</span>
     <strong>${esc(ui.testTitle)}</strong></div>
     <p class="muted small" style="margin:8px 0">${esc(ui.testLead)}</p>
     <button type="button" class="btn pink big-btn" id="lyricsTestLearnBtn">${esc(ui.testButton)}</button>
@@ -8394,7 +8397,7 @@ function bindLyricsTestPanel(){
       return;
     }
     const groupId = lyricsGroupId();
-    const entries = groupId ? (OSHI_LYRICS[groupId] || []) : [];
+    const entries = groupId ? (OSHI_LYRICS[groupId] || []).filter(isKoreanLyricEntry) : [];
     const catalogIds = prefix => [...new Set(entries.flatMap(e =>
       (e.keys || []).map(k => k.id).filter(id => id.startsWith(prefix))))];
     const wordIds = catalogIds('w:').filter(id =>
@@ -8435,9 +8438,8 @@ function bindLyricsTestPanel(){
   });
 }
 
-// Mounted on the lesson-complete screen (preview link only).
+// Mounted on the lesson-complete screen for everyone.
 function mountLessonLyrics(newItems){
-  if(!HL_PREVIEW_LYRICS) return;
   const mount = $('#lessonLyricsMount');
   if(!mount) return;
   const ui = lyricsUi();
@@ -8461,7 +8463,7 @@ function mountLessonLyrics(newItems){
     const learnedIds = [...new Set([
       ...seenIds,
       ...Object.keys(state.learned || {}).map(ko => `w:${ko}`),
-      ...lyricsPreviewLearnedIds()
+      ...(HL_PREVIEW_LYRICS ? lyricsPreviewLearnedIds() : [])
     ])];
     const pick = pickOshiLyric(groupId, newIds, learnedIds);
     if(!pick){ mount.innerHTML = ''; return; }
@@ -8507,7 +8509,6 @@ function viewLesson(){
     // 単語カードで「覚えた」単語も既出として扱う
     Object.keys(state.learned || {}).forEach(ko=>{ if(!seen[`w:${ko}`]) seen[`w:${ko}`] = Date.now(); });
     questions = buildLesson(level, {seen, lessonsDone: state.lessonsDone || 0});
-    if(HL_PREVIEW_LYRICS) loadOshiLyricsData();
     idx = 0; correct = 0; xpEarned = 0; speakBest = {}; speakPassed = {}; finished = false;
     state.lastLessonLevel = level; save();
     renderQ();
