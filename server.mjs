@@ -2035,7 +2035,7 @@ async function handleTranslate(req, res){
   const attempts = [
     async () => {
       const api = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + from + '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
-      const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+      const r = await fetch(api, {signal: AbortSignal.timeout(5000), headers:{'User-Agent':'Mozilla/5.0'}});
       const data = await r.json();
       const translated = Array.isArray(data?.[0]) ? data[0].map(seg => seg?.[0] || '').join('').trim() : '';
       if(!translated) throw new Error('empty');
@@ -2043,7 +2043,7 @@ async function handleTranslate(req, res){
     },
     async () => {
       const api = 'https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=' + from + '&tl=' + to + '&q=' + encodeURIComponent(text);
-      const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+      const r = await fetch(api, {signal: AbortSignal.timeout(5000), headers:{'User-Agent':'Mozilla/5.0'}});
       const data = await r.json();
       const translated = Array.isArray(data) ? String(data[0] || '').trim() : '';
       if(!translated) throw new Error('empty');
@@ -2051,7 +2051,7 @@ async function handleTranslate(req, res){
     },
     async () => {
       const api = 'https://lingva.ml/api/v1/' + from + '/' + to + '/' + encodeURIComponent(text);
-      const r = await fetch(api, {signal: AbortSignal.timeout(8000), headers:{'User-Agent':'Mozilla/5.0'}});
+      const r = await fetch(api, {signal: AbortSignal.timeout(5000), headers:{'User-Agent':'Mozilla/5.0'}});
       const data = await r.json();
       const translated = String(data?.translation || '').trim();
       if(!translated) throw new Error('empty');
@@ -2059,21 +2059,22 @@ async function handleTranslate(req, res){
     },
     async () => {
       const api = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=' + from + '|' + to;
-      const r = await fetch(api, {signal: AbortSignal.timeout(8000)});
+      const r = await fetch(api, {signal: AbortSignal.timeout(5000)});
       const data = await r.json();
       const translated = String(data?.responseData?.translatedText || '').trim();
       if(!translated || /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(translated)) throw new Error('quota');
       return translated;
     }
   ];
-  for(const attempt of attempts){
-    try{
-      const translated = await attempt();
-      if(translateCache.size > 500) translateCache.clear();
-      translateCache.set(key, translated);
-      return sendJson(res, 200, {translated});
-    }catch{ /* try next provider */ }
-  }
+  // Race all providers in parallel: sequential 8s timeouts could stack
+  // past 40s in production. Each provider now times out at 5s, so the
+  // first success wins and total failure returns 502 within ~5-6s.
+  try{
+    const translated = await Promise.any(attempts.map(attempt => attempt()));
+    if(translateCache.size > 500) translateCache.clear();
+    translateCache.set(key, translated);
+    return sendJson(res, 200, {translated});
+  }catch{ /* every provider failed */ }
   return sendJson(res, 502, {error:'translate_failed', message:'翻訳に失敗しました。少し待って再試行してください。'});
 }
 
