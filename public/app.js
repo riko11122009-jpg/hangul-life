@@ -1052,10 +1052,10 @@ const JP_LESSON_UI = {
     newWord:'새 단어', newGrammar:'새 문법', newNative:'새 표현', remind:'기억해 보자',
     introPrompt:'먼저 뜻을 외우자', remindPrompt:'오랜만의 말이에요. 뜻을 기억해 봐요',
     wordQuiz:'단어 퀴즈', listenQuiz:'듣고 고르기', grammarQuiz:'문법 퀴즈', nativeQuiz:'네이티브 표현 퀴즈',
-    writeQuiz:'쓰기 레슨', typingQuiz:'키보드 입력', speakLabel:'발음',
+    typingQuiz:'키보드 입력', speakLabel:'발음',
     meaningQ:'이 단어의 뜻은?', reverseQ:m=>`「${m}」는 일본어로?`, listenPrompt:'들린 단어의 뜻은?',
     grammarPrompt:'번역에 맞게 빈칸에 들어가는 것은?', nativePrompt:'이 표현의 뜻은?', nativeSub:'쓰는 장면에 주의',
-    writePrompt:'손가락으로 따라 써 보세요', typingPrompt:'히라가나 키보드로 입력해 보세요',
+    typingPrompt:'히라가나 키보드로 입력해 보세요',
     speakPrompt:'소리 내어 읽어 보세요', listenWord:'단어 듣기', listenExample:'예문 듣기', listenPron:'발음 듣기',
     slow:'천천히 듣기', normal:'보통으로 듣기', model:'모범 듣기', usage:'쓰는 장면', caution:'주의: 장면에 맞게 써 보세요.',
     optionalSpeak:'소리 내어 보기 (선택)', record:'녹음해서 AI 채점', gotIt:'외웠어요, 다음으로', remembered:'기억났어요, 다음으로',
@@ -1067,7 +1067,7 @@ const JP_LESSON_UI = {
     speakFail:(rem,score,best)=>`앞으로 ${rem}점이면 합격이에요 (이번 ${score}점 / 최고 ${best}점). 합격할 때까지 다음으로 못 가니까, 모범을 듣고 다시 도전해 보세요. 몇 번이든 도전할 수 있어요.`,
     hint:'힌트', hintBody:'「천천히 듣기」→ 단어별 버튼으로 한 단어씩 → 전체를 이어서 읽는 순서로 연습해 보세요. 위 피드백의 조언도 봐 보세요.',
     wordByWord:'단어별로 듣고 연습할 수 있어요 (누르면 천천히 재생)',
-    dictExplain:(jp,m)=>`정답: ${jp} (${m})`, writeOk:'예쁘게 썼어요!', writeFirst:'먼저 가이드를 따라 써 보세요.',
+    dictExplain:(jp,m)=>`정답: ${jp} (${m})`,
     typingOk:'정확히 입력했어요!', typingWrong:(jp,acc)=>`아쉬워요. 정답: ${jp} / 정확도 ${acc}%`,
     clear:'지우기', check:'확인하기', back:'⌫',
     finishTitle:'레슨 완료!', finishLead:'수고하셨어요!',
@@ -1083,10 +1083,10 @@ const JP_LESSON_UI = {
     newWord:'New word', newGrammar:'New grammar', newNative:'New phrase', remind:'Remember this?',
     introPrompt:'First, learn the meaning', remindPrompt:'It has been a while. Try to recall the meaning',
     wordQuiz:'Word quiz', listenQuiz:'Listen and choose', grammarQuiz:'Grammar quiz', nativeQuiz:'Native phrase quiz',
-    writeQuiz:'Writing lesson', typingQuiz:'Keyboard typing', speakLabel:'Pronunciation',
+    typingQuiz:'Keyboard typing', speakLabel:'Pronunciation',
     meaningQ:'What does this word mean?', reverseQ:m=>`How do you say “${m}” in Japanese?`, listenPrompt:'What does the word you heard mean?',
     grammarPrompt:'What goes in the blank to match the translation?', nativePrompt:'What does this phrase mean?', nativeSub:'Mind the situation',
-    writePrompt:'Trace it with your finger', typingPrompt:'Type it with the hiragana keyboard',
+    typingPrompt:'Type it with the hiragana keyboard',
     speakPrompt:'Read it out loud', listenWord:'Listen to the word', listenExample:'Listen to the example', listenPron:'Listen to pronunciation',
     slow:'Listen slowly', normal:'Listen normally', model:'Listen to the model', usage:'When to use it', caution:'Note: use it in the right situation.',
     optionalSpeak:'Try saying it (optional)', record:'Record & AI score', gotIt:'Got it, next', remembered:'Remembered, next',
@@ -1098,7 +1098,7 @@ const JP_LESSON_UI = {
     speakFail:(rem,score,best)=>`${rem} more points to pass (this time ${score} pts / best ${best} pts). You cannot move on until you pass, so listen to the model and try again. Unlimited retries.`,
     hint:'Hint', hintBody:'Practise in this order: “Listen slowly” → each word button one by one → read the whole sentence. Check the advice in the feedback above too.',
     wordByWord:'Listen word by word to practise (tap for slow playback)',
-    dictExplain:(jp,m)=>`Answer: ${jp} (${m})`, writeOk:'Beautifully written!', writeFirst:'Trace the guide first.',
+    dictExplain:(jp,m)=>`Answer: ${jp} (${m})`,
     typingOk:'Typed it correctly!', typingWrong:(jp,acc)=>`Not quite. Answer: ${jp} / Accuracy ${acc}%`,
     clear:'Clear', check:'Check', back:'⌫',
     finishTitle:'Lesson complete!', finishLead:'Great work!',
@@ -1114,10 +1114,10 @@ const JP_LESSON_UI = {
     newWord:'新单词', newGrammar:'新语法', newNative:'新表达', remind:'回忆一下',
     introPrompt:'先记住意思', remindPrompt:'好久不见的词，回忆一下意思',
     wordQuiz:'单词测验', listenQuiz:'听后选择', grammarQuiz:'语法测验', nativeQuiz:'地道表达测验',
-    writeQuiz:'书写课程', typingQuiz:'键盘输入', speakLabel:'发音',
+    typingQuiz:'键盘输入', speakLabel:'发音',
     meaningQ:'这个单词是什么意思？', reverseQ:m=>`“${m}”用日语怎么说？`, listenPrompt:'听到的单词是什么意思？',
     grammarPrompt:'根据翻译，空格里填什么？', nativePrompt:'这个表达是什么意思？', nativeSub:'注意使用场合',
-    writePrompt:'用手指描着写', typingPrompt:'用平假名键盘输入',
+    typingPrompt:'用平假名键盘输入',
     speakPrompt:'出声读出来', listenWord:'听单词', listenExample:'听例句', listenPron:'听发音',
     slow:'慢速听', normal:'正常速度听', model:'听示范', usage:'使用场合', caution:'注意：在合适的场合使用。',
     optionalSpeak:'出声试试（可选）', record:'录音AI评分', gotIt:'记住了，下一个', remembered:'想起来了，下一个',
@@ -1129,7 +1129,7 @@ const JP_LESSON_UI = {
     speakFail:(rem,score,best)=>`还差${rem}分合格（这次${score}分 / 最高${best}分）。合格之前不能继续，听示范再挑战一次吧。可以无限次挑战。`,
     hint:'提示', hintBody:'按这个顺序练习：「慢速听」→ 逐个点单词按钮 → 通读整句。也看看上面反馈的建议。',
     wordByWord:'可以逐词听着练习（点击慢速播放）',
-    dictExplain:(jp,m)=>`正确答案：${jp}（${m}）`, writeOk:'写得很漂亮！', writeFirst:'先跟着指南写一写。',
+    dictExplain:(jp,m)=>`正确答案：${jp}（${m}）`,
     typingOk:'输入正确！', typingWrong:(jp,acc)=>`差一点。正确答案：${jp} / 准确率 ${acc}%`,
     clear:'清除', check:'确认', back:'⌫',
     finishTitle:'课程完成！', finishLead:'辛苦了！',
@@ -1275,8 +1275,6 @@ function mountJapaneseLesson(root){
       options:choices(n.meaning, P.native.map(x => x.meaning), P.allNative.filter(x => x.tier <= n.tier + 1).map(x => x.meaning)),
       explain:`${n.jp}（${n.reading}）＝ ${n.meaning}。${L.caution}`});
     const otherQ = x => x.kind === 'grammar' ? grammarQ(x.item) : nativeQ(x.item);
-    const writeQ = w => ({type:'write', scored:true, kind:'word', item:w, itemId:itemId('word',w),
-      label:L.writeQuiz, prompt:L.writePrompt, sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning});
     const typeQ = w => ({type:'typing', scored:true, kind:'word', item:w, itemId:itemId('word',w),
       label:L.typingQuiz, prompt:L.typingPrompt, sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning, kana:w.kana});
     const dictQ = w => ({type:'dictation', scored:true, kind:'word', item:w, itemId:itemId('word',w),
@@ -1307,7 +1305,7 @@ function mountJapaneseLesson(root){
       newOther ? otherQ(newOther) : (reviewOther ? otherQ(reviewOther) : listenQ(w2)),
       (newOther && reviewOther) ? otherQ(reviewOther) : listenQ(w2),
       speakPracticeQ(practices[1] || practices[0]),
-      writeQ(w1),
+      typeQ(w1),
       typeQ(w2),
       dictQ(w2)
     ];
@@ -1463,13 +1461,6 @@ function mountJapaneseLesson(root){
       body = `<div class="row">${speakBtn(q.jp, L.slow, 0.68, 'btn blue big-btn')}${speakBtn(q.jp, L.normal, 0.95, 'btn big-btn')}</div>
         <label class="field">${esc(L.dictLabel)}<textarea id="jpLessonDictInput" placeholder="${esc(L.dictPlaceholder)}"></textarea></label>
         <button type="button" class="btn pink big-btn" id="jpLessonDictCheck">${esc(L.grade)}</button>`;
-    }else if(q.type === 'write'){
-      const guide = [...q.jp][0] || 'あ';
-      body = `<p class="ko lesson-target">${esc(q.jp)}</p><p class="muted">${esc(q.meaning)}</p>
-        <div class="jp-write-wrap"><span id="jpLessonWriteGuide">${esc(guide)}</span><canvas id="jpLessonWriteCanvas" width="320" height="320"></canvas></div>
-        <div class="row"><button type="button" class="btn secondary" id="jpLessonWriteClear">${esc(L.clear)}</button>
-        <button type="button" class="btn pink" id="jpLessonWriteDone">${esc(L.check)}</button></div>
-        <p id="jpLessonWriteFeedback" class="muted" style="margin:12px 0 0"></p>`;
     }else if(q.type === 'typing'){
       const rows = [...JP_KANA_ROWS.map(([kana]) => [...kana]),
         [...'ゃゅょっー'], [...'がぎぐげござじずぜぞ'], [...'だぢづでどばびぶべぼぱぴぷぺぽ']];
@@ -1571,42 +1562,6 @@ function mountJapaneseLesson(root){
         root.querySelector('#jpLessonDictCheck').disabled = true;
         feedback(ok, `<div class="score">${score}<span class="small">${esc(L.points)}</span></div>
           <p>${esc(q.explain)}</p>`);
-      });
-    }
-    if(q.type === 'write'){
-      const canvas = root.querySelector('#jpLessonWriteCanvas');
-      const ctx = canvas.getContext('2d');
-      ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#e83a4f';
-      let drawing = false, drew = false;
-      const pos = e => {
-        const r = canvas.getBoundingClientRect();
-        return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
-      };
-      canvas.addEventListener('pointerdown', e => {
-        drawing = true; drew = true;
-        const [x,y] = pos(e); ctx.beginPath(); ctx.moveTo(x,y);
-        canvas.setPointerCapture?.(e.pointerId);
-      });
-      canvas.addEventListener('pointermove', e => {
-        if(!drawing) return;
-        const [x,y] = pos(e); ctx.lineTo(x,y); ctx.stroke();
-      });
-      const stop = () => { drawing = false; };
-      canvas.addEventListener('pointerup', stop);
-      canvas.addEventListener('pointercancel', stop);
-      root.querySelector('#jpLessonWriteClear').addEventListener('click', () => {
-        ctx.clearRect(0, 0, canvas.width, canvas.height); drew = false;
-      });
-      root.querySelector('#jpLessonWriteDone').addEventListener('click', () => {
-        if(answered) return;
-        if(!drew){
-          root.querySelector('#jpLessonWriteFeedback').textContent = L.writeFirst;
-          return;
-        }
-        answered = true;
-        markSeen(q);
-        correct++; gain(10);
-        feedback(true, `<p>${esc(L.writeOk)} ${esc(q.jp)}（${esc(q.meaning)}）</p>`);
       });
     }
     if(q.type === 'typing'){
@@ -3533,9 +3488,9 @@ function viewHome(){
     ['学ぶ', [
       ['lesson','レッスン','新しい言葉は解説してから出題、合間に発音チェック'],
       ['hangul','ハングル特訓','母音・子音・パッチム、文字組み立て、発音変化'],
-      ['words','単語','320語のカード・検索・4択クイズ'],
-      ['grammar','文法','64項目を例文と穴埋めクイズで'],
-      ['native','ネイティブ表現','スラングと推し活用語70表現'],
+      ['words','単語','340語のカード・検索・4択クイズ'],
+      ['grammar','文法','68項目を例文と穴埋めクイズで'],
+      ['native','ネイティブ表現','スラングと推し活用語80表現'],
       ['test','レベル判定','今のレベルを判定して、おすすめ順を知る']
     ]],
     ['話す・聞く', [
@@ -6749,11 +6704,11 @@ function buildLesson(level, opts = {}){
   const conf = {
     '入門': {cats:['挨拶・基本','推し活・K-POP'], grammar:['入門'], native:[0,16], practice:['入門']},
     '初級': {cats:['日常','食べ物','旅行','推し活・K-POP','挨拶・基本'], grammar:['初級（TOPIK1-2）','入門'], native:[0,36], practice:['初級','入門']},
-    '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','推し活・K-POP','挨拶・基本'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,70], practice:['中級','初級']},
+    '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','推し活・K-POP','挨拶・基本'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,80], practice:['中級','初級']},
     // 上級は中級以下を混ぜず、入口→中盤→終盤（TOPIK5-6）へ段階的に上げる
     '上級': {cats:['上級表現'], grammar:['上級（TOPIK5-6）'], native:[36,60], practice:['上級']},
-    'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,70], practice:null}
-  }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,70], practice:null};
+    'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,80], practice:null}
+  }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,80], practice:null};
   // 学習順序を意識した並び（カテゴリ順→上級段階→データ順）。
   // 上級の新出は入口から取り、進むにつれて終盤（TOPIK5-6）へ上がる。
   const ordered = (pool, rank) => pool.map((item,i)=>({item,i}))
@@ -6835,7 +6790,6 @@ function buildLesson(level, opts = {}){
     options:choices(n.meaning, [...(advStageOf(n)>=2 ? nearNative(n).map(x=>x.meaning) : []), ...nativePool.filter(x=>advStageOf(x)<=advStageOf(n)).map(x=>x.meaning)], nativePool.filter(x=>advStageOf(x)<=advStageOf(n)).map(x=>x.meaning), advStageOf(n)),
     explain:`${n.expr}（${n.kana}）＝ ${n.meaning}。${n.nuance} 注意：${n.caution}`});
   const otherQ = x => x.kind==='grammar' ? grammarQ(x.item) : nativeQ(x.item);
-  const writeQ = w => ({type:'write', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書きレッスン', prompt:'指でなぞって書いてください', sub:rampSub(w,w.cat), ko:w.ko, ja:w.ja});
   const typeQ = w => ({type:'typing', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'キーボード打ち込み', prompt:'韓国語キーボードで打ち込んでください', sub:rampSub(w,w.cat), ko:w.ko, ja:w.ja});
   const dictQ = w => { const ex = wordExample(w); return {type:'dictation', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:rampSub(w,w.cat), ko:ex.ko, ja:ex.ja,
     explain:`正解：${ex.ko}（${ex.ja}）`}; };
@@ -6875,7 +6829,7 @@ function buildLesson(level, opts = {}){
     newOther ? otherQ(newOther) : (reviewOther ? otherQ(reviewOther) : listenQ(w2)),
     (newOther && reviewOther) ? otherQ(reviewOther) : listenQ(w2),
     speakPracticeQ(practices[1] || practices[0]),
-    writeQ(w1),
+    typeQ(w1),
     typeQ(w2),
     dictQ(w2)
   ];
@@ -8581,8 +8535,6 @@ function viewLesson(){
         <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?advancedRate(q.item,true):'0.95'}">普通に聞く</button></div>
         <label class="field">聞き取った韓国語<textarea id="lessonDictInput" placeholder="ここに韓国語で入力"></textarea></label>
         <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
-    }else if(q.type === 'write'){
-      body = `<p class="ko lesson-target">${esc(q.ko)}</p><p class="muted">${esc(q.ja)}（なぞり書き→自由書きに切り替えられます）</p><div id="lessonWriteMount"></div>`;
     }else if(q.type === 'typing'){
       body = `<p class="ko lesson-target">${esc(q.ko)}</p><p class="muted">${esc(q.ja)}</p><div id="lessonTypeMount"></div>`;
     }else if(q.type === 'speak'){
@@ -8657,9 +8609,6 @@ function viewLesson(){
           <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
           <p>${esc(q.explain)}</p>`);
       });
-    }
-    if(q.type === 'write'){
-      mountWriting($('#lessonWriteMount'), {target:q.ko, ja:q.ja, onResult:(score,ok)=>{ if(answered) return; answered=true; markSeen(q); if(ok){correct++; gain(10);} else gain(2); feedback(ok, `<div class="score">${score}<span class="small">点</span></div><p>${ok?'きれいに書けました！':'お手本の形をよく見て、もう一度なぞってみましょう。'} ${esc(q.ko)}（${esc(q.ja)}）</p>`); }});
     }
     if(q.type === 'typing'){
       mountTyping($('#lessonTypeMount'), {target:q.ko, ja:q.ja, onResult:(res)=>{ if(answered) return; answered=true; markSeen(q); if(res.ok){correct++; gain(10);} else gain(2); feedback(res.ok, `<p>${res.ok?'正しく打てました！':'おしいです。'} 正解：<span class="ko">${esc(q.ko)}</span>（${esc(q.ja)}）／ 正確さ ${res.accuracy}% ／ 速度 ${res.cpm}字/分</p>`); }});
