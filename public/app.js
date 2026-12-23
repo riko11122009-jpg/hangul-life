@@ -8148,7 +8148,9 @@ const LYRICS_UI = {
     register:'推しを登録する', loading:'推しの曲の歌詞を探し中…',
     note:'※歌詞は公式曲から1文だけ表示しています。',
     playPart:'▶ この歌詞の部分だけ聞く', replayPart:'↻ もう一度この部分を聞く',
-    closePlayer:'閉じる', playNote:'※公式MVの該当部分だけ再生します。広告が入ることがあります。',
+    playingPart:'この部分だけ再生中…終わったら自動で止まるよ。',
+    stoppedPart:'ここまで！この歌詞の部分だけ再生したよ。',
+    closePlayer:'閉じる', playNote:'※公式MVの該当部分だけ再生して、終わったら止まります。広告が入ることがあります。',
     testTitle:'歌詞カード テストプレイ',
     testLead:'押すとランダムな単語と文法を覚えたことになって、レッスン最後の歌詞カードをその場で確認できるよ。',
     testButton:'ランダムな単語＋文法を覚えたことにする',
@@ -8162,7 +8164,9 @@ const LYRICS_UI = {
     register:'Register your bias', loading:'Looking for a lyric from your bias’s songs…',
     note:'* Only one line from the official song is shown.',
     playPart:'▶ Play just this lyric part', replayPart:'↻ Play this part again',
-    closePlayer:'Close', playNote:'* Plays only this part of the official MV. Ads may appear.',
+    playingPart:'Playing just this part… it stops automatically at the end.',
+    stoppedPart:'That’s the end of this lyric part.',
+    closePlayer:'Close', playNote:'* Plays only this part of the official MV, then stops. Ads may appear.',
     testTitle:'Lyric card test play',
     testLead:'Tap to mark a random word and grammar point as learned and preview the lesson-end lyric card right away.',
     testButton:'Mark a random word + grammar as learned',
@@ -8176,7 +8180,9 @@ const LYRICS_UI = {
     register:'去登记推', loading:'正在查找推的歌曲歌词…',
     note:'※只显示官方歌曲中的一句歌词。',
     playPart:'▶ 只听这句歌词的部分', replayPart:'↻ 再听一次这部分',
-    closePlayer:'关闭', playNote:'※只播放官方MV中对应的部分，可能会出现广告。',
+    playingPart:'只播放这部分…结束后会自动停止。',
+    stoppedPart:'到这里为止！只播放了这句歌词的部分。',
+    closePlayer:'关闭', playNote:'※只播放官方MV中对应的部分，结束后会停止，可能会出现广告。',
     testTitle:'歌词卡测试版',
     testLead:'点击后会把随机单词和语法记为已学会，并立即预览课程结束时的歌词卡。',
     testButton:'把随机单词＋语法记为已学会',
@@ -8315,9 +8321,121 @@ function lyricsCardHtml(pick, group){
 
 // Wire the preview-only segment play button inside a lyric card.
 // Playback uses the official YouTube embed, kept fully visible
-// inside the card, with start/end so only the lyric's part of the
-// official MV plays and then stops. Nothing is fetched until the
-// button is tapped, so the home screen stays light.
+// inside the card. The embed's start/end parameters alone did not
+// reliably stop playback (the MV kept flowing past the lyric on
+// the phone), so the segment end is enforced here as well: the
+// player's own reported position is watched via the IFrame API
+// postMessage channel, a stop timer is armed from that position
+// while playing, and pauseVideo is sent the moment the lyric
+// part ends. Resuming inside the player past the end pauses
+// again; seeking back into the part plays until the end again.
+// Nothing is fetched until the button is tapped, so the home
+// screen stays light.
+let lyricsSegmentSession = null;
+let lyricsSegmentSeq = 0;
+function lyricsSegmentPost(session, payload){
+  try{
+    session.frame?.contentWindow?.postMessage(
+      JSON.stringify(payload), 'https://www.youtube-nocookie.com');
+  }catch{}
+}
+function lyricsSegmentCommand(session, func, args = []){
+  lyricsSegmentPost(session, {event:'command', func, args});
+}
+function clearLyricsSegmentTimer(session){
+  if(session.timer){ clearTimeout(session.timer); session.timer = null; }
+}
+function disposeLyricsSegment(session){
+  if(!session) return;
+  clearLyricsSegmentTimer(session);
+  if(session.poll){ clearInterval(session.poll); session.poll = null; }
+  if(session.stopRetry){ clearTimeout(session.stopRetry); session.stopRetry = null; }
+  if(lyricsSegmentSession === session) lyricsSegmentSession = null;
+}
+function stopLyricsSegment(session){
+  if(!session || session !== lyricsSegmentSession) return;
+  clearLyricsSegmentTimer(session);
+  session.stopped = true;
+  lyricsSegmentCommand(session, 'pauseVideo');
+  // A pause sent while the player is still settling can be lost;
+  // send it once more shortly after, but only if the position is
+  // still at/past the end (not if the user seeked back inside).
+  if(session.stopRetry) clearTimeout(session.stopRetry);
+  session.stopRetry = setTimeout(() => {
+    session.stopRetry = null;
+    if(session === lyricsSegmentSession && session.stopped &&
+       session.lastCurrentTime >= session.end - 0.35){
+      lyricsSegmentCommand(session, 'pauseVideo');
+    }
+  }, 400);
+  if(session.statusEl) session.statusEl.textContent = session.ui.stoppedPart;
+  if(session.btn) session.btn.textContent = session.ui.replayPart;
+}
+function handleLyricsSegmentInfo(session, info){
+  if(!session || session !== lyricsSegmentSession || !info) return;
+  // During an ad the reported position belongs to the ad, not the
+  // MV; never let it arm or trigger the segment stop.
+  const reportedVid = info.videoData && info.videoData.video_id;
+  if(reportedVid && reportedVid !== session.vid) return;
+  const state = Number(info.playerState);
+  if(Number.isFinite(state)) session.lastState = state;
+  const t = Number(info.currentTime);
+  if(Number.isFinite(t)){
+    session.lastCurrentTime = t;
+    if(t >= session.start - 1.5 && t < session.end) session.seenSegment = true;
+    if(session.seenSegment && t >= session.end - 0.08){
+      stopLyricsSegment(session);
+      return;
+    }
+    if(session.seenSegment && t < session.end - 0.08) session.stopped = false;
+    // If the embed ignored the start position and the MV itself
+    // (not an ad: its duration runs well past the segment end) is
+    // playing outside the lyric part before we have seen the part,
+    // jump to the part once instead of letting it flow from
+    // somewhere else.
+    const duration = Number(info.duration);
+    if(!session.seenSegment && !session.startCorrected &&
+       session.lastState === 1 && Number.isFinite(duration) &&
+       duration > session.end + 2 &&
+       (t < session.start - 2 || t >= session.end)){
+      session.startCorrected = true;
+      lyricsSegmentCommand(session, 'seekTo', [session.start, true]);
+    }
+  }
+  if(session.lastState === 2 || session.lastState === 3){
+    // Paused or buffering: the position is not advancing, so the
+    // stop timer must not fire early.
+    clearLyricsSegmentTimer(session);
+    return;
+  }
+  if(session.lastState === 0){
+    clearLyricsSegmentTimer(session);
+    if(session.seenSegment) stopLyricsSegment(session);
+    return;
+  }
+  if(session.lastState === 1 && session.seenSegment &&
+     Number.isFinite(t) && t < session.end){
+    if(session.statusEl) session.statusEl.textContent = session.ui.playingPart;
+    // Arm (or re-arm) the stop from the player's own position.
+    // Even if position messages stop arriving, this timer pauses
+    // playback exactly when the lyric part ends.
+    clearLyricsSegmentTimer(session);
+    session.timer = setTimeout(
+      () => stopLyricsSegment(session),
+      Math.max(0, (session.end - t) * 1000));
+  }
+}
+window.addEventListener('message', e => {
+  const session = lyricsSegmentSession;
+  if(!session) return;
+  if(!String(e.origin || '').includes('youtube')) return;
+  if(session.frame && e.source &&
+     e.source !== session.frame.contentWindow) return;
+  try{
+    const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    handleLyricsSegmentInfo(session, (data && data.info) || {});
+  }catch{}
+});
 function bindLyricsPlayButtons(root){
   if(!HL_PREVIEW_LYRICS || !root) return;
   const ui = lyricsUi();
@@ -8334,19 +8452,52 @@ function bindLyricsPlayButtons(root){
         musicState.playing = false;
         musicApplyLayout();
       }
-      const start = Math.max(0, Math.floor(Number(btn.dataset.start) || 0));
-      const end = Math.max(start + 1, Math.ceil(Number(btn.dataset.end) || 0));
+      disposeLyricsSegment(lyricsSegmentSession);
+      // Exact verified positions; the embed parameters only take
+      // whole seconds, so the JS enforcement above stops at the
+      // precise end.
+      const start = Math.max(0, Number(btn.dataset.start) || 0);
+      const end = Math.max(start + 1, Number(btn.dataset.end) || 0);
+      const frameId = `lyricsFrame-${++lyricsSegmentSeq}`;
+      const origin = /^https?:$/.test(window.location.protocol)
+        ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
       mount.innerHTML = `<div class="lyrics-frame-wrap">
-          <iframe title="${esc(btn.dataset.song || '')} (Official MV)"
-            src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(btn.dataset.vid)}?rel=0&playsinline=1&enablejsapi=1&autoplay=1&start=${start}&end=${end}"
+          <iframe id="${frameId}" title="${esc(btn.dataset.song || '')} (Official MV)"
+            src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(btn.dataset.vid)}?rel=0&playsinline=1&enablejsapi=1&autoplay=1&start=${Math.floor(start)}&end=${Math.ceil(end)}${origin}"
             allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
             referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
         </div>
+        <p class="muted small lyrics-player-status" aria-live="polite">${esc(ui.playingPart)}</p>
         <p style="margin:8px 0 0;text-align:right"><button type="button"
           class="btn secondary lyrics-player-close">${esc(ui.closePlayer)}</button></p>`;
       btn.textContent = ui.replayPart;
+      const session = {
+        vid: btn.dataset.vid, start, end, ui, btn,
+        frame: mount.querySelector('iframe'),
+        statusEl: mount.querySelector('.lyrics-player-status'),
+        timer: null, poll: null, stopRetry: null,
+        lastState: -1, lastCurrentTime: 0,
+        seenSegment: false, startCorrected: false, stopped: false
+      };
+      lyricsSegmentSession = session;
+      const listen = () => {
+        if(session === lyricsSegmentSession){
+          lyricsSegmentPost(session, {event:'listening', id: frameId});
+        }
+      };
+      if(session.frame) session.frame.addEventListener('load', listen);
+      // The handshake can race the player boot; repeat it, and keep
+      // asking for the position so the end check stays fed even if
+      // periodic position messages do not arrive.
+      [300, 1000, 2500].forEach(ms => setTimeout(listen, ms));
+      session.poll = setInterval(() => {
+        if(session !== lyricsSegmentSession) return;
+        listen();
+        lyricsSegmentCommand(session, 'getCurrentTime');
+      }, 500);
       const close = mount.querySelector('.lyrics-player-close');
       if(close) close.addEventListener('click', () => {
+        disposeLyricsSegment(session);
         mount.innerHTML = '';
         btn.textContent = ui.playPart;
       });
