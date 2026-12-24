@@ -1072,14 +1072,26 @@ function runScrypt(job){
     });
 }
 
+let authTablesRetryAt = 0;
 async function authEnsureTables(){
   if(!boardPersistEnabled) return;
   if(!authTablesReady){
+    // Best-effort only (2026-12-24 login report): CREATE TABLE is a
+    // D1 *write*, so when the daily write quota was exhausted this
+    // threw before the login SELECT ever ran and nobody could log
+    // in, even though the tables already existed. Never let table
+    // setup block auth: on failure, cool down and let the caller's
+    // own query decide (it errors only if the table is truly gone).
+    if(Date.now() < authTablesRetryAt) return;
     authTablesReady = (async () => {
       await d1Query('CREATE TABLE IF NOT EXISTS auth_users (user_id TEXT PRIMARY KEY, display_id TEXT NOT NULL, pw_salt TEXT NOT NULL, pw_hash TEXT NOT NULL, data TEXT NOT NULL DEFAULT \'{}\', data_updated_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)');
       await d1Query('CREATE TABLE IF NOT EXISTS auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)');
       await d1Query('CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions (user_id)');
-    })().catch(e => { authTablesReady = null; throw e; });
+    })().catch(e => {
+      authTablesReady = null;
+      authTablesRetryAt = Date.now() + 60_000;
+      console.error('[auth] table setup deferred:', e.message);
+    });
   }
   return authTablesReady;
 }
@@ -1192,7 +1204,11 @@ async function authDeleteSession(token){
 }
 function authSessionCookie(req, token){
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const secure = proto === 'https' ? '; Secure' : '';
+  const origin = String(req.headers.origin || '');
+  const host = String(req.headers.host || '');
+  const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+  const secure = (proto === 'https' || origin.startsWith('https://') || !isLocal)
+    ? '; Secure' : '';
   const maxAge = token ? Math.floor(AUTH_SESSION_TTL_MS / 1000) : 0;
   return `${AUTH_SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
@@ -1252,15 +1268,25 @@ async function handleAuth(req, res, url){
     catch{ return sendJson(res, 400, {error:'bad_body', message:'保存できませんでした。'}); }
     const json = authCleanData(body.data);
     if(json === null) return sendJson(res, 400, {error:'bad_data', message:'保存できませんでした。'});
-    const updatedAt = await authSaveUserData(userId, json);
+    let updatedAt;
+    try{ updatedAt = await authSaveUserData(userId, json); }
+    catch(e){
+      console.error('[auth] data save failed:', e.message);
+      return sendJson(res, 503, {error:'server', message:'今保存できませんでした。少し待ってからもう一度試してください。'});
+    }
     return sendJson(res, 200, {ok: true, dataUpdatedAt: updatedAt});
   }
   if(req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')){
     let body; try{ body = await readJsonBody(req, 1024 * 1024); }
     catch{ return sendJson(res, 400, {error:'bad_body', message:'受け取れませんでした。'}); }
-    const displayId = String(body.id || '').trim();
+    // Phone keyboards happily produce full-width IDs/passwords
+    // (ｒｉｋｏ / ｐａｓｓ１２３). NFKC folds those to the half-width
+    // forms accounts were registered with, instead of rejecting the
+    // ID or reporting a wrong password (2026-12-24 login report).
+    const displayId = String(body.id || '').normalize('NFKC').trim();
     const idLower = displayId.toLowerCase();
-    const password = String(body.password || '');
+    const passwordRaw = String(body.password || '');
+    const password = passwordRaw.normalize('NFKC');
     if(!/^[A-Za-z0-9_-]{3,20}$/.test(displayId)){
       return sendJson(res, 400, {error:'bad_id', message:'IDは半角英数字・-・_で3〜20文字にしてください。'});
     }
@@ -1280,7 +1306,15 @@ async function handleAuth(req, res, url){
       authRateFail(regKey);
       const json = authCleanData(body.data ?? {});
       if(json === null) return sendJson(res, 400, {error:'bad_data', message:'保存できませんでした。'});
-      const existing = await authGetUser(idLower).catch(() => null);
+      // A storage failure must not look like "no such user" (that
+      // used to fall through to a confusing 500 / wrong-password
+      // message). Say so plainly and let them retry.
+      let existing;
+      try{ existing = await authGetUser(idLower); }
+      catch(e){
+        console.error('[auth] register lookup failed:', e.message);
+        return sendJson(res, 503, {error:'server', message:'今ログインできませんでした。少し待ってからもう一度試してください。'});
+      }
       if(existing){
         authRateFail(rateKey);
         return sendJson(res, 409, {error:'id_taken', message:'そのIDはもう使われています。別のIDにしてください。'});
@@ -1300,31 +1334,56 @@ async function handleAuth(req, res, url){
           authRateFail(rateKey);
           return sendJson(res, 409, {error:'id_taken', message:'そのIDはもう使われています。別のIDにしてください。'});
         }
-        throw e;
+        console.error('[auth] register create failed:', e.message);
+        return sendJson(res, 503, {error:'server', message:'今登録できませんでした。少し待ってからもう一度試してください。'});
       }
-      const token = await authCreateSession(idLower);
+      let token;
+      try{ token = await authCreateSession(idLower); }
+      catch(e){
+        console.error('[auth] register session failed:', e.message);
+        return sendJson(res, 503, {error:'server', message:'登録はできましたがログインできませんでした。少し待ってからログインしてください。'});
+      }
       return sendJson(res, 201, authPublicUser(user), req,
         {'Set-Cookie': authSessionCookie(req, token)});
     }
     // login
-    const user = await authGetUser(idLower).catch(() => null);
+    let user;
+    try{ user = await authGetUser(idLower); }
+    catch(e){
+      // Storage failure (e.g. D1 daily quota) is not a wrong
+      // password: do not count it toward the rate brake and do not
+      // tell the user their credentials are wrong.
+      console.error('[auth] login lookup failed:', e.message);
+      return sendJson(res, 503, {error:'server', message:'今ログインできませんでした。少し待ってからもう一度試してください。'});
+    }
     // Hash even for unknown IDs so timing does not reveal which IDs exist.
     const salt = user ? user.pwSalt : 'hangul-life-dummy-salt';
-    let candidate;
-    try{ candidate = await scryptP(password, salt); }
-    catch(e){
-      if(e.message === 'auth_busy') return sendJson(res, 503, {error:'busy', message:'今混み合っています。少し待ってからもう一度試してください。'});
-      throw e;
-    }
     const expected = user ? Buffer.from(user.pwHash, 'hex') : Buffer.alloc(64);
-    const ok = Boolean(user) && expected.length === candidate.length &&
-      timingSafeEqual(candidate, expected);
+    // Try the password as typed first (accounts registered before
+    // NFKC folding may hold a full-width password), then the folded
+    // form, so either keyboard mode logs in.
+    let ok = false;
+    for(const attempt of [...new Set([passwordRaw, password])]){
+      let candidate;
+      try{ candidate = await scryptP(attempt, salt); }
+      catch(e){
+        if(e.message === 'auth_busy') return sendJson(res, 503, {error:'busy', message:'今混み合っています。少し待ってからもう一度試してください。'});
+        throw e;
+      }
+      if(user && expected.length === candidate.length &&
+          timingSafeEqual(candidate, expected)){ ok = true; break; }
+    }
     if(!ok){
       authRateFail(rateKey);
       return sendJson(res, 401, {error:'bad_credentials', message:'IDかパスワードが違います。'});
     }
     authRate.delete(rateKey);
-    const token = await authCreateSession(idLower);
+    let token;
+    try{ token = await authCreateSession(idLower); }
+    catch(e){
+      console.error('[auth] login session failed:', e.message);
+      return sendJson(res, 503, {error:'server', message:'今ログインできませんでした。少し待ってからもう一度試してください。'});
+    }
     return sendJson(res, 200, authPublicUser(user), req,
       {'Set-Cookie': authSessionCookie(req, token)});
   }
