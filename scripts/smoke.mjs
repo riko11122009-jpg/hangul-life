@@ -476,9 +476,9 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       advPicked.slice(4).every(x => x.advStage === 3),
       '上級レベル判定は前半が入口、後半が終盤になる');
     // 空欄補充は訳に沿って答えが1つに決まる形にする
-    check(window.HL_DATA.grammar.length === 68 &&
+    check(window.HL_DATA.grammar.length === 72 &&
       window.HL_DATA.grammar.every(g => g.quizJa && g.quiz.includes('___')),
-      '文法68項目すべての空欄補充に文の訳がある');
+      '文法72項目すべての空欄補充に文の訳がある');
     check(window.HL_DATA.levelTestStages.every(stage =>
       stage.questions.filter(q => q.field === '文法' && q.q.includes('___'))
         .every(q => /（[^）]+）/.test(q.q))),
@@ -660,6 +660,9 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       check(!!btsPick && btsPick.entry.line.includes('보고 싶다'),
         `BTSは보고 싶다習得でその歌詞が出る (${btsPick?.entry?.song || ''})`);
       // レッスン完了画面へのマウント（新出アイテム優先・色付け・訳）
+      // ランダムテストで表示済みになった歌詞に左右されないよう、
+      // 表示済み記録だけを消してから確認する（決定的にする）。
+      window.localStorage.removeItem('hangul-life-preview-lyrics-shown');
       document.querySelector('#app').innerHTML =
         '<div id="lessonLyricsMount"></div>';
       window.mountLessonLyrics?.([{ itemId: 'w:보고 싶다' }]);
@@ -673,6 +676,55 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
           .includes('보고 싶다') &&
         !!(lyricCard?.querySelector('.lyrics-trans')?.textContent || '').trim(),
         '習得した部分だけ色が変わり、歌詞の訳も出る');
+      // 再生ボタンはテストプレイ (?preview=lyrics) だけ。
+      // 押すと公式MVの該当歌詞部分だけ (start/end付き) が
+      // カード内に表示される。
+      const playBtn = lyricCard?.querySelector('.lyrics-play-btn');
+      check(!!playBtn &&
+        (playBtn.textContent || '').includes('この歌詞の部分だけ聞く'),
+        'テストプレイでは歌詞部分だけ聞く再生ボタンが出る');
+      playBtn?.click();
+      await sleep(200);
+      const playFrame = lyricCard?.querySelector('.lyrics-frame-wrap iframe');
+      check(!!playFrame &&
+        (playFrame.getAttribute('src') || '').includes('youtube-nocookie.com/embed/') &&
+        (playFrame.getAttribute('src') || '').includes('start=') &&
+        (playFrame.getAttribute('src') || '').includes('end=') &&
+        (playFrame.getAttribute('src') || '').includes('enablejsapi=1'),
+        '再生ボタンを押すと公式MVの該当部分だけが表示される');
+      // 終わり位置を過ぎたら必ず止まること (embedのend指定だけに
+      // 頼らず、再生位置を見てpauseVideoを送る)。そのまま
+      // 流れ続ける回帰を防ぐ。
+      const segSession = window.eval('lyricsSegmentSession');
+      check(!!segSession &&
+        (lyricCard?.querySelector('.lyrics-player-status')?.textContent || '')
+          .includes('自動で止まる'),
+        '再生中は「終わったら自動で止まる」と表示される');
+      if (segSession) {
+        const sent = [];
+        segSession.frame = { contentWindow: {
+          postMessage: msg => sent.push(String(msg)) } };
+        window.handleLyricsSegmentInfo?.(segSession, {
+          playerState: 1, currentTime: segSession.start + 0.1,
+          duration: segSession.end + 60,
+          videoData: { video_id: segSession.vid } });
+        check(segSession.seenSegment && !!segSession.timer,
+          '歌詞部分の再生位置から停止タイマーが張られる');
+        window.handleLyricsSegmentInfo?.(segSession, {
+          playerState: 1, currentTime: segSession.end + 0.5,
+          duration: segSession.end + 60,
+          videoData: { video_id: segSession.vid } });
+        check(segSession.stopped && !segSession.timer &&
+          sent.some(m => m.includes('pauseVideo')) &&
+          (lyricCard?.querySelector('.lyrics-player-status')?.textContent || '')
+            .includes('ここまで'),
+          '歌詞部分が終わったらpauseVideoで必ず止まる（流れ続けない）');
+        window.eval('disposeLyricsSegment(lyricsSegmentSession)');
+      }
+      const playableCount = window.eval(
+        'Object.values(OSHI_LYRICS).flat().filter(e => e.vid && Number.isFinite(e.start) && Number.isFinite(e.end) && e.end > e.start).length');
+      check(playableCount >= 100,
+        `再生位置が確認できた歌詞エントリがある (${playableCount}件)`);
       document.querySelector('.tabs button[data-nav="home"]')?.click();
       await sleep(300);
     } else if (scenario.lyricsLive) {
@@ -697,6 +749,8 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         '全体実装でも習得部分だけ色が変わり、訳も出る');
       check(!document.querySelector('#lyricsTestLearnBtn'),
         '通常アクセスではテストボタンが出ない');
+      check(!liveCard?.querySelector('.lyrics-play-btn'),
+        '通常アクセスでは歌詞部分の再生ボタンが出ない');
       document.querySelector('.tabs button[data-nav="home"]')?.click();
       await sleep(300);
     } else {
