@@ -5379,7 +5379,7 @@ const OSHI_GROUPS = [
       ["astro-mj", "MJ", "엠제이", "/oshi/astro-mj.jpg", "/oshi/mini-astro-mj.png"],
       ["astro-jinjin", "JINJIN", "진진", "/oshi/astro-jinjin.jpg", "/oshi/mini-astro-jinjin.png"],
       ["astro-cha-eunwoo", "CHA EUNWOO", "차은우", "/oshi/astro-cha-eunwoo.jpg", "/oshi/mini-astro-cha-eunwoo.png"],
-      ["astro-moonbin", "MOONBIN", "문빈", "/oshi/astro-moonbin.jpg", "/oshi/mini-astro-moonbin.png"],
+      ["astro-moonbin", "MOONBIN", "문빈", "/oshi/astro-moonbin-v2.jpg", "/oshi/mini-astro-moonbin.png"],
        ["astro-yoon-sanha", "YOON SANHA", "윤산하", "/oshi/astro-yoon-sanha.jpg", "/oshi/mini-astro-yoon-sanha.png"]
   ]},
 ];
