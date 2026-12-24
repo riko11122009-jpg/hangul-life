@@ -2175,10 +2175,22 @@ function viewJapanesePreview(section = 'home'){
   $('#jpRecogBtn')?.addEventListener('click', () => {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const out = $('#jpRecogResult');
+    const btn = $('#jpRecogBtn');
     if(!Recognition){ out.innerHTML = `<div class="feedback">${esc(ui.speakLead)}</div>`; return; }
     const rec = new Recognition();
     rec.lang = 'ja-JP'; rec.interimResults = false; rec.maxAlternatives = 3;
     out.innerHTML = `<div class="feedback">…</div>`;
+    if(btn) btn.disabled = true;
+    let finished = false;
+    const stopRec = () => { try{ rec.stop(); }catch{} };
+    const timer = setTimeout(stopRec, 12000);
+    const finish = () => {
+      if(finished) return; finished = true;
+      clearTimeout(timer);
+      clearActiveMicStop(stopRec);
+      restorePlaybackAfterMicrophone();
+      if(btn) btn.disabled = false;
+    };
     rec.onresult = e => {
       const heard = e.results[0][0].transcript;
       const target = $('#jpSpeakTarget').textContent;
@@ -2187,7 +2199,15 @@ function viewJapanesePreview(section = 'home'){
       addXp(score >= 70 ? 15 : 5, 'Japanese pronunciation');
     };
     rec.onerror = () => { out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`; };
-    try{ rec.start(); }catch{ out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`; }
+    rec.onend = finish;
+    // 'playback' (set by every tap for TTS) makes recognition fail
+    // on iOS; switch to the mic session first, like the other paths.
+    prepareForMicrophone();
+    registerActiveMicStop(stopRec);
+    try{ rec.start(); }catch{
+      out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`;
+      finish();
+    }
   });
 
   // ---- dictation (staged: N5 choose / N4-N3 blank / N2-N1 full) ----
@@ -3043,6 +3063,17 @@ function restorePlaybackAfterMicrophone(){
   micActive = false;
   setAudioSessionType('playback');
 }
+// If the page is hidden / left while the mic is live (app switch,
+// screen lock, tab change), iOS can suspend the recorder or the
+// recognition session and leave micActive stuck on, after which
+// later checks capture silence or fail to start until a reload.
+// Whatever is currently using the mic registers a stop callback
+// here so hiding the page always releases it cleanly.
+let activeMicStop = null;
+function registerActiveMicStop(fn){ activeMicStop = fn; }
+function clearActiveMicStop(fn){ if(activeMicStop === fn) activeMicStop = null; }
+document.addEventListener('visibilitychange', () => { if(document.hidden) activeMicStop?.(); });
+window.addEventListener('pagehide', () => activeMicStop?.());
 // Every tap re-asserts the playback session (iOS can drop it after
 // backgrounding / interruptions). Skipped while the mic is live so a
 // tap on "stop" never kills the recording track.
@@ -3113,6 +3144,11 @@ function ensureTtsElement(){
   return ttsAudioEl;
 }
 function speak(text, rate=0.92, voiceId, lang='ko'){
+  // Never flip the session back to output-only 'playback' while the
+  // mic is live: tapping an example mid-recording used to kill the
+  // capture on iOS, so that check (and sometimes the next ones)
+  // heard nothing.
+  if(micActive) return;
   // Everything up to playback runs synchronously inside the tap
   // handler: iOS blocks media playback whose user-gesture chain was
   // broken by an await / setTimeout. Playback goes through the
@@ -4520,7 +4556,12 @@ async function blobToSamples16k(blob){
     const rendered = await offline.startRendering();
     // Copy: the rendered buffer's channel data may be detached/reused later.
     return new Float32Array(rendered.getChannelData(0));
-  } finally { ctx.close?.(); }
+  } finally {
+    // Await the close: creating a fresh AudioContext per check and
+    // leaving closes pending piles contexts up until iOS starts
+    // refusing / silencing new ones after several checks.
+    try{ await ctx.close?.(); }catch{}
+  }
 }
 async function blobToWav16k(blob){
   return encodeWav16k(await blobToSamples16k(blob));
@@ -4546,6 +4587,8 @@ async function importTransformers(){
 function asrErrorInfo(err){
   const raw = String(err?.message || err || '');
   if(raw === 'busy') return {kind:'busy', message:'ほかの発音採点が終わるのを待ってから、もう一度試してください。'};
+  if(raw === 'asr_timeout' || raw === 'asr_load_timeout')
+    return {kind:'timeout', message:'AIの聞き取りが止まってしまったので、立て直しました。もう一度録音して試してください。'};
   if(/memory|allocation|out of bounds|wasm|onnx|session|abort/i.test(raw))
     return {kind:'memory', message:'この端末ではAIモデルが重くて聞き取れませんでした。軽量モデルで再採点するか、ブラウザ音声認識で読み直してください。'};
   if(/fetch|network|load|download|404|403|429|5\d\d|import/i.test(raw))
@@ -4563,6 +4606,21 @@ let localTranscriberPromise = null;
 let localTranscriberKey = '';
 let localTranscriberReady = false;
 let localTranscribeBusy = false;
+// Inference count on the current WASM session. On mobile Safari a
+// long-lived Whisper session gradually degrades (memory pressure):
+// after a number of checks it starts returning empty text or hangs,
+// and every later check fails the same way until the page is
+// reloaded — the "periodically stops recognizing" symptom. The
+// session is therefore recycled proactively, and immediately when
+// a check comes back empty or times out.
+let localTranscriberUses = 0;
+const ASR_RECYCLE_AFTER_USES = 10;
+function withAsrTimeout(promise, ms, label){
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
+  ]);
+}
 function resolveAsrModelKey(){
   if(state.asrModel === 'base' || state.asrModel === 'tiny') return state.asrModel;
   try{ if(localStorage.getItem(ASR_FALLBACK_KEY) === '1') return 'tiny'; }catch{}
@@ -4614,7 +4672,7 @@ function loadLocalTranscriber(onProgress, modelKey){
         }
       }
     );
-    if(localTranscriberKey === modelKey) localTranscriberReady = true;
+    if(localTranscriberKey === modelKey){ localTranscriberReady = true; localTranscriberUses = 0; }
     return transcriber;
   })().catch(err => {
     // Allow a retry (e.g. transient network failure during download).
@@ -4650,7 +4708,11 @@ function asrPrompt(transcriber, target, lang = 'ko'){
   }
 }
 async function transcribeWithModel(samples, onProgress, modelKey, target, lang = 'ko', variant = {}){
-  const transcriber = await loadLocalTranscriber(onProgress, modelKey);
+  // Timeouts keep one hung load/inference from wedging every later
+  // check behind the busy flag until a manual reload. On timeout
+  // the caller drops the session and tries the next route.
+  const transcriber = await withAsrTimeout(
+    loadLocalTranscriber(onProgress, modelKey), 180000, 'asr_load_timeout');
   const {promptText, init} = variant.noPrompt ? {promptText: '', init: null} : asrPrompt(transcriber, target, lang);
   const targetLen = String(target || '').length;
   const options = {
@@ -4667,7 +4729,7 @@ async function transcribeWithModel(samples, onProgress, modelKey, target, lang =
   };
   if(init) options.decoder_input_ids = init;
   const startedAt = Date.now();
-  const output = await transcriber(samples, options);
+  const output = await withAsrTimeout(transcriber(samples, options), 120000, 'asr_timeout');
   const elapsedMs = Date.now() - startedAt;
   let text = String(output?.text || '').trim();
   // Strip the vocabulary prompt if Whisper echoes it back (exact or
@@ -4693,12 +4755,18 @@ async function resetLocalTranscriber(){
   localTranscriberPromise = null;
   localTranscriberKey = '';
   localTranscriberReady = false;
+  localTranscriberUses = 0;
   if(prev){ try{ const old = await prev; await old?.dispose?.(); }catch{} }
 }
 async function transcribeOnDevice(samples, onProgress, target, lang = 'ko', variant = {}){
   if(localTranscribeBusy) throw new Error('busy');
   localTranscribeBusy = true;
   try{
+    // Proactively recycle a well-used session before it degrades
+    // into empty results / hangs (see localTranscriberUses).
+    if(localTranscriberReady && localTranscriberUses >= ASR_RECYCLE_AFTER_USES){
+      await resetLocalTranscriber();
+    }
     const modelKey = resolveAsrModelKey();
     // Fallback chain so one failure never ends the check:
     // chosen model -> tiny -> tiny with the simplest decoding
@@ -4710,24 +4778,43 @@ async function transcribeOnDevice(samples, onProgress, target, lang = 'ko', vari
     let lastErr;
     for(let i = 0; i < attempts.length; i++){
       const attempt = attempts[i];
-      try{
-        if(attempt.reset) await resetLocalTranscriber();
-        if(i > 0){
-          if(state.asrModel === 'auto'){
+      // An empty hearing used to count as success, so a degraded
+      // session stayed loaded and every following check also came
+      // back empty. Now an empty result drops the session and the
+      // same recording is heard once more on a fresh one; if it is
+      // still empty, the session is dropped anyway so the next
+      // recording starts clean instead of inheriting the bad state.
+      let emptyRetried = false;
+      while(true){
+        try{
+          if(attempt.reset && !emptyRetried) await resetLocalTranscriber();
+          if(i > 0 && !emptyRetried){
+            if(state.asrModel === 'auto'){
+              try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
+            }
+            onProgress?.({percent: null, status: 'fallback', modelKey: 'tiny'});
+          }
+          const result = await transcribeWithModel(samples, onProgress, attempt.key, target, lang, attempt.variant);
+          localTranscriberUses++;
+          if(attempt.key === 'base' && state.asrModel === 'auto' && result.elapsedMs > 75000){
             try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
           }
-          onProgress?.({percent: null, status: 'fallback', modelKey: 'tiny'});
+          if(!result.text){
+            await resetLocalTranscriber();
+            if(!emptyRetried){
+              emptyRetried = true;
+              onProgress?.({percent: null, status: 'retry', modelKey: attempt.key});
+              continue;
+            }
+          }
+          return result;
+        }catch(err){
+          lastErr = err;
+          // A failed / timed-out session can poison later attempts
+          // on mobile Safari; drop it before trying the next route.
+          await resetLocalTranscriber();
+          break;
         }
-        const result = await transcribeWithModel(samples, onProgress, attempt.key, target, lang, attempt.variant);
-        if(attempt.key === 'base' && state.asrModel === 'auto' && result.elapsedMs > 75000){
-          try{ localStorage.setItem(ASR_FALLBACK_KEY, '1'); }catch{}
-        }
-        return result;
-      }catch(err){
-        lastErr = err;
-        // A failed session can poison later attempts on mobile
-        // Safari; drop it before trying the next route.
-        await resetLocalTranscriber();
       }
     }
     throw lastErr || new Error('asr_failed');
@@ -4836,9 +4923,11 @@ function viewSpeak(){
     const btn = $('#startRecog'); btn.disabled = true;
     $('#speakResult').innerHTML='<div class="feedback">聞き取っています… 韓国語で読んでください。</div>';
     let bestHeard = '', bestScore = -1, interimHeard = '', finished = false, errored = false;
-    const timer = setTimeout(()=>{ try{ rec.stop(); }catch{} }, 12000);
+    const stopRec = () => { try{ rec.stop(); }catch{} };
+    const timer = setTimeout(stopRec, 12000);
     const finish = () => {
       if(finished) return; finished = true;
+      clearActiveMicStop(stopRec);
       restorePlaybackAfterMicrophone();
       clearTimeout(timer); btn.disabled = false;
       const heard = bestHeard || interimHeard;
@@ -4881,6 +4970,7 @@ function viewSpeak(){
     };
     rec.onend = finish;
     prepareForMicrophone();
+    registerActiveMicStop(stopRec);
     try{ rec.start(); }catch{
       errored = true;
       $('#speakResult').innerHTML=`<div class="feedback bad">音声認識を開始できませんでした。AI採点を使ってください。${aiGuideButton}</div>`;
@@ -4909,8 +4999,10 @@ function mountAiPronunciation(area, opts = {}){
   const result = area.querySelector('.ai-result');
   const targetText = () => typeof opts.target === 'function' ? opts.target() : (opts.target || '');
   let recorder = null, chunks = [], recordTimer = null, recordStartedAt = 0;
-  let meterTimer = null, meterCtx = null, levelPeakHold = 0;
+  let meterTimer = null, meterSource = null, levelPeakHold = 0;
+  let lastPlayerUrl = null;
   const setButtons = recording => { recordBtn.disabled = recording; stopBtn.disabled = !recording; };
+  const stopRecording = () => { if(recorder?.state === 'recording') recorder.stop(); };
   const volumeNote = (analysis, gain) => {
     if(!analysis) return '';
     const label = volumeLevelLabel(analysis);
@@ -4953,7 +5045,14 @@ function mountAiPronunciation(area, opts = {}){
       rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 3;
       result.innerHTML = `<div class="feedback">聞き取っています… もう一度読んでください。</div>${player}`;
       let done = false;
-      const finish = () => { if(!done){ done = true; restorePlaybackAfterMicrophone(); } };
+      const stopRec = () => { try{ rec.stop(); }catch{} };
+      const timer = setTimeout(stopRec, 12000);
+      const finish = () => {
+        if(done) return; done = true;
+        clearTimeout(timer);
+        clearActiveMicStop(stopRec);
+        restorePlaybackAfterMicrophone();
+      };
       rec.onresult = e => {
         finish();
         let best = '', bestScore = -1;
@@ -4977,6 +5076,7 @@ function mountAiPronunciation(area, opts = {}){
       };
       rec.onend = finish;
       prepareForMicrophone();
+      registerActiveMicStop(stopRec);
       try{ rec.start(); }catch{
         finish();
         result.innerHTML = `<div class="feedback bad">ブラウザ音声認識を開始できませんでした。録音してAI採点をもう一度試してください。${fallbackButtonsHtml()}</div>${player}`;
@@ -4986,7 +5086,11 @@ function mountAiPronunciation(area, opts = {}){
     });
   };
   const aiScore = async (blob, scoreOpts = {}) => {
+    // Revoke the previous recording's URL so repeated checks do
+    // not accumulate live blobs in memory.
+    if(lastPlayerUrl) URL.revokeObjectURL(lastPlayerUrl);
     const url = URL.createObjectURL(blob);
+    lastPlayerUrl = url;
     const player = `<audio controls src="${url}" style="width:100%;margin-top:10px"></audio><p class="small muted">自分の録音です。お手本と交互に再生して聞き比べもできます。</p>`;
     result.innerHTML = `<div class="feedback ai-status">音声を準備しています…</div>${player}`;
     let samples;
@@ -5027,6 +5131,8 @@ function mountAiPronunciation(area, opts = {}){
       let {text, modelKey: usedModel, elapsedMs: firstElapsedMs} = await transcribeOnDevice(normalized.samples, p => {
         if(p.status === 'fallback'){
           phase = '高精度モデルが重かったので、軽量モデルで聞き取っています…';
+        } else if(p.status === 'retry'){
+          phase = '聞き取れなかったので、AIを立て直してもう一度聞き直しています…';
         } else if(p.percent !== null && p.percent !== undefined){
           const mb = p.total ? ` ${(p.loaded/1048576).toFixed(1)} / ${(p.total/1048576).toFixed(1)}MB` : '';
           phase = `AIモデルをダウンロードしています ${p.percent}%${mb}（初回のみ。Wi-Fi推奨、次回から速くなります）…`;
@@ -5093,17 +5199,23 @@ function mountAiPronunciation(area, opts = {}){
   };
   const stopMeter = () => {
     if(meterTimer){ clearInterval(meterTimer); meterTimer = null; }
-    if(meterCtx){ meterCtx.close?.().catch?.(()=>{}); meterCtx = null; }
+    if(meterSource){ try{ meterSource.disconnect(); }catch{} meterSource = null; }
   };
   const startMeter = stream => {
     levelPeakHold = 0;
     try{
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if(!AudioCtx) return;
-      meterCtx = new AudioCtx();
-      meterCtx.resume?.();
-      const source = meterCtx.createMediaStreamSource(stream);
-      const analyser = meterCtx.createAnalyser();
+      // Reuse the shared context instead of creating (and closing)
+      // a new AudioContext for every recording: iOS limits how
+      // many can exist, and piling them up made later recordings
+      // come back silent after several checks.
+      if(!sharedAudioCtx || sharedAudioCtx.state === 'closed') sharedAudioCtx = new AudioCtx();
+      const ctx = sharedAudioCtx;
+      ctx.resume?.().catch?.(()=>{});
+      const source = ctx.createMediaStreamSource(stream);
+      meterSource = source;
+      const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
       const buf = new Float32Array(analyser.fftSize);
@@ -5135,14 +5247,18 @@ function mountAiPronunciation(area, opts = {}){
       opts.onError?.();
       return;
     }
+    // Disable immediately: getUserMedia is async, and a second tap
+    // in that window used to start a second stream/recorder whose
+    // first copy was orphaned holding the mic.
+    setButtons(true);
     // 'playback' session rejects mic capture on iOS: switch first.
     prepareForMicrophone();
+    let stream = null;
     try{
       // No browser noise suppression / echo cancellation / auto gain:
       // they are tuned for calls and can eat a low or quiet voice
       // (raising the tone made scores jump). We clean up and level
       // the audio ourselves on-device instead.
-      let stream;
       try{
         stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
       }catch(constraintErr){
@@ -5159,6 +5275,7 @@ function mountAiPronunciation(area, opts = {}){
       recorder.onerror = () => {
         clearInterval(recordTimer);
         stopMeter();
+        clearActiveMicStop(stopRecording);
         stream.getTracks().forEach(t=>t.stop());
         restorePlaybackAfterMicrophone();
         setButtons(false);
@@ -5168,6 +5285,7 @@ function mountAiPronunciation(area, opts = {}){
       recorder.onstop = () => {
         clearInterval(recordTimer);
         stopMeter();
+        clearActiveMicStop(stopRecording);
         stream.getTracks().forEach(t=>t.stop());
         restorePlaybackAfterMicrophone();
         setButtons(false);
@@ -5180,9 +5298,9 @@ function mountAiPronunciation(area, opts = {}){
         aiScore(blob);
       };
       recorder.start(250);
+      registerActiveMicStop(stopRecording);
       recordStartedAt = Date.now();
       const recordLimitSec = Math.max(15, Math.min(30, Math.ceil([...targetText()].filter(ch => ch >= '가' && ch <= '힣').length / 2.2)));
-      setButtons(true);
       result.innerHTML = `<div class="feedback">
         <div>録音中です… <span class="ai-rec-sec">0</span>秒 / ${recordLimitSec}秒。読み終わったら「停止して採点」を押してください。</div>
         <div class="ai-level" aria-hidden="true"><i class="ai-level-fill"></i></div>
@@ -5195,6 +5313,10 @@ function mountAiPronunciation(area, opts = {}){
         if(Date.now()-recordStartedAt >= recordLimitSec * 1000 && recorder?.state === 'recording') recorder.stop();
       }, 500);
     }catch(err){
+      // If the stream was already granted but recorder setup threw,
+      // release the mic instead of leaving it held invisibly.
+      try{ stream?.getTracks().forEach(t=>t.stop()); }catch{}
+      clearActiveMicStop(stopRecording);
       stopMeter();
       restorePlaybackAfterMicrophone();
       setButtons(false);
@@ -5209,7 +5331,7 @@ function mountAiPronunciation(area, opts = {}){
       opts.onError?.();
     }
   });
-  stopBtn.addEventListener('click', ()=>{ if(recorder?.state==='recording') recorder.stop(); });
+  stopBtn.addEventListener('click', stopRecording);
 }
 
 // ---- Lesson speak gate (pure logic) ----

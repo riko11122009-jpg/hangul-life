@@ -10,5 +10,12 @@ Object.assign(window.HL_I18N, {
 "空欄に入る単語を入力": ["Type the missing word", "输入空格里的单词"],
 "選ぶだけ": ["Choose only", "只选择"],
 "穴あき1単語": ["One-word blank", "空格1个词"],
-"全文入力": ["Type the whole sentence", "输入整句"]
+"全文入力": ["Type the whole sentence", "输入整句"],
+"AIの聞き取りが止まってしまったので、立て直しました。もう一度録音して試してください。": ["The AI listening froze, so it was restarted. Please record again and try once more.", "AI识别卡住了，已重新启动。请重新录音再试一次。"],
+"聞き取れなかったので、AIを立て直してもう一度聞き直しています…": ["It couldn't hear that, so the AI was restarted and is listening again…", "没能听清，已重启AI重新识别…"],
+"ほかの発音採点が終わるのを待ってから、もう一度試してください。": ["Please wait for the other pronunciation check to finish, then try again.", "请等另一个发音评分结束后再试一次。"],
+"この端末ではAIモデルが重くて聞き取れませんでした。軽量モデルで再採点するか、ブラウザ音声認識で読み直してください。": ["The AI model is too heavy for this device. Re-score with the light model, or read again with browser speech recognition.", "此设备上AI模型太重，无法识别。请用轻量模型重新评分，或用浏览器语音识别重新朗读。"],
+"AIモデルのダウンロードに失敗しました。通信環境を確認して、もう一度試してください（Wi-Fi推奨）。": ["Downloading the AI model failed. Check your connection and try again (Wi-Fi recommended).", "AI模型下载失败。请检查网络后重试（推荐Wi-Fi）。"],
+"録音データを読み取れませんでした。もう一度録音してください。": ["The recording could not be read. Please record again.", "无法读取录音数据。请重新录音。"],
+"端末内AI採点でエラーが起きました。軽量モデルで再採点するか、ブラウザ音声認識で読み直してください。": ["On-device AI scoring ran into an error. Re-score with the light model, or read again with browser speech recognition.", "设备内AI评分出错。请用轻量模型重新评分，或用浏览器语音识别重新朗读。"]
 });
