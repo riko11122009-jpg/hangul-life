@@ -33,6 +33,72 @@ const todayKey = () => new Date().toLocaleDateString('sv-SE');
 const shuffle = a => { const r=[...a]; for(let i=r.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [r[i],r[j]]=[r[j],r[i]]; } return r; };
 const sample = (a,n) => shuffle(a).slice(0,n);
 
+// ---- リスニング段階式（選ぶだけ → 穴あき1単語 → 全文入力） ----
+// 初心者がいきなり全文を聞いてキーボード入力するのは難しいので、
+// レベルが上がるにつれて少しずつ難しくする。
+// 韓国語: 入門=聞こえた文を選ぶだけ / 初級=空欄の1単語だけ入力 /
+//         中級・上級=全文入力（ミックスは中間の穴あき）
+// 日本語: JLPT N5=選ぶだけ / N4・N3=穴あき1単語 / N2・N1=全文入力
+const dictationModeForKoLevel = level =>
+  level === '入門' ? 'choice' : level === '初級' || level === 'ミックス' ? 'blank' : 'full';
+const dictationModeForJpLevel = idx =>
+  idx <= 0 ? 'choice' : idx <= 2 ? 'blank' : 'full';
+const DICTATION_STAGE_LABEL = {choice:'選ぶだけ', blank:'穴あき1単語', full:'全文入力'};
+const dictationNorm = text => String(text || '').normalize('NFKC')
+  .replace(/[\s。、！？!?.,~〜・「」『』()（）]/g, '').toLowerCase();
+// 文を単語（韓国語は分かち書き単位、日本語は助詞で区切った塊）に分ける
+function dictationChunks(text){
+  const t = String(text || '').trim();
+  if(!t) return [];
+  if(/\s/.test(t)) return t.split(/\s+/).filter(Boolean);
+  // 日本語は単語単位で区切る（「ありがとう」を途中で割らないため）
+  try{
+    if(typeof Intl !== 'undefined' && Intl.Segmenter){
+      const parts = [...new Intl.Segmenter('ja', {granularity:'word'}).segment(t)]
+        .map(x => x.segment).filter(Boolean);
+      if(parts.length > 1) return parts;
+    }
+  }catch{ /* fall through to the regex split */ }
+  const parts = t.match(/[^はがをにへともでや、。！？]+[はがをにへともでや]?|[、。！？]/g);
+  return (parts && parts.length > 1) ? parts : [t];
+}
+// 空欄を1つ作る。preferred（覚えた単語など）が文にあればそこを空欄にする。
+function makeDictationBlank(text, preferred){
+  const t = String(text || '').trim();
+  if(preferred && t.includes(preferred)){
+    return {display:t.replace(preferred, '＿＿＿'), answer:preferred};
+  }
+  const chunks = dictationChunks(t);
+  const joiner = /\s/.test(t) ? ' ' : '';
+  const candidates = chunks
+    .map((chunk, i) => ({chunk, i, len:dictationNorm(chunk).length}))
+    .filter(x => x.len >= 2);
+  if(!candidates.length) return {display:'＿＿＿', answer:t};
+  // 一番長い単語（内容語）を空欄にする。助詞や語尾だけを
+  // 空欄にすると聞き取りの練習にならないため。同点はランダム。
+  const maxLen = Math.max(...candidates.map(x => x.len));
+  const ranked = candidates.filter(x => x.len === maxLen);
+  const pick = ranked[Math.floor(Math.random() * ranked.length)];
+  const display = chunks.map((chunk, i) => i === pick.i ? '＿＿＿' : chunk).join(joiner);
+  return {display, answer:pick.chunk.replace(/[。、！？!?.,]+$/g, '')};
+}
+// 聞こえた文の選択肢。正解と長さの近い文をダミーにして、
+// 句読点だけ違う文は並べない（答えが1つに決まるように）。
+function dictationChoices(correct, poolTexts){
+  const seen = new Set([dictationNorm(correct)]);
+  const uniq = [];
+  for(const text of poolTexts || []){
+    const key = dictationNorm(text);
+    if(!text || !key || seen.has(key)) continue;
+    seen.add(key); uniq.push(text);
+  }
+  const near = uniq
+    .sort((a,b) => Math.abs(a.length - correct.length) - Math.abs(b.length - correct.length))
+    .slice(0, 8);
+  const distractors = sample(near, Math.min(3, near.length));
+  return shuffle([{text:correct, ok:true}, ...distractors.map(text => ({text, ok:false}))]);
+}
+
 // ---- Lazy oshi-conversation data ----
 // The per-member chat data (mock turns / keyword reactions / flavor
 // asides / scenarios for all 172 members, ~700KB) lives in
@@ -1004,6 +1070,14 @@ const JP_JLPT_NATIVE = [
 ];
 // [level, short, long, meaning ko, en, zh]
 const JP_JLPT_SPEAK = [
+  [0,'今日はいい天気ですね。','今日はいい天気ですね。外を散歩しましょう。','오늘은 날씨가 좋네요.','The weather is nice today, isn’t it?','今天天气真好啊。'],
+  [0,'水をください。','すみません、水を一杯ください。','물을 주세요.','Water, please.','请给我水。'],
+  [0,'明日友達に会います。','明日、友達と一緒に映画を見ます。','내일 친구를 만나요.','I will meet my friend tomorrow.','明天见朋友。'],
+  [0,'この本は面白いです。','この本はとても面白いです。','이 책은 재미있어요.','This book is interesting.','这本书很有趣。'],
+  [1,'コンサートのチケットを買いました。','先週、コンサートのチケットを買いました。','콘서트 티켓을 샀어요.','I bought a concert ticket.','我买了演唱会门票。'],
+  [1,'電車で学校へ行きます。','毎朝、電車で学校へ行きます。','전철로 학교에 가요.','I go to school by train.','我坐电车去学校。'],
+  [1,'この歌を聞くと元気になります。','この歌を聞くと、いつも元気になります。','이 노래를 들으면 힘이 나요.','Listening to this song cheers me up.','听这首歌就会有精神。'],
+  [1,'写真を撮ってもいいですか。','ここで写真を撮ってもいいですか。','사진을 찍어도 돼요?','May I take a photo?','可以拍照吗？'],
   [2,'経験が大切だと思います。','言葉だけではなく、実際に経験することが大切だと思います。','경험이 중요하다고 생각해요.','I think experience is important.','我认为经验很重要。'],
   [2,'準備ができたら連絡してください。','準備ができたら、忘れずに連絡してください。待っています。','준비가 되면 연락해 주세요.','Please contact me when you are ready.','准备好了请联系我。'],
   [2,'場合によっては中止になります。','雨の場合によっては、イベントは中止になるかもしれません。','경우에 따라서는 중지돼요.','Depending on the case, it may be cancelled.','根据情况可能会取消。'],
@@ -1098,6 +1172,7 @@ const JP_LESSON_UI = {
     optionalSpeak:'소리 내어 보기 (선택)', record:'녹음해서 AI 채점', gotIt:'외웠어요, 다음으로', remembered:'기억났어요, 다음으로',
     next:'다음으로', result:'결과 보기', correct:'정답이에요.', wrong:'아쉬워요.',
     dictLabel:'들은 일본어', dictPlaceholder:'여기에 일본어로 입력', grade:'채점하기', points:'점',
+    dictChoicePrompt:'들린 문장을 골라 보세요', dictBlankPrompt:'빈칸에 들어갈 말을 듣고 입력해 보세요', dictBlankLabel:'빈칸의 말', dictBlankPlaceholder:'빈칸에 들어갈 말을 입력', dictStageChoice:'고르기만', dictStageBlank:'빈칸 1단어', dictStageFull:'전문 입력',
     passLine:s=>`합격 라인 ${s}점`, speakStatus0:'합격할 때까지 다음으로 못 가요. 재도전은 몇 번이든 돼요.',
     attempts:(a,b,s,p)=>`도전 ${a}회 / 최고 <strong>${b}점</strong> / 합격 라인 ${s}점${p?' / <strong>합격 완료</strong>':''}`,
     speakPass:(score,s)=>`<strong>합격!</strong> ${score}점으로 합격 라인 (${s}점) 을 넘었어요. 피드백을 읽고 다음으로 가세요. 점수를 더 올리고 싶으면 다시 녹음해도 돼요.`,
@@ -1129,6 +1204,7 @@ const JP_LESSON_UI = {
     optionalSpeak:'Try saying it (optional)', record:'Record & AI score', gotIt:'Got it, next', remembered:'Remembered, next',
     next:'Next', result:'See results', correct:'Correct.', wrong:'Not quite.',
     dictLabel:'Japanese you heard', dictPlaceholder:'Type in Japanese here', grade:'Score it', points:'pts',
+    dictChoicePrompt:'Choose the sentence you heard', dictBlankPrompt:'Listen and type the word for the blank', dictBlankLabel:'Word for the blank', dictBlankPlaceholder:'Type the missing word', dictStageChoice:'Choose only', dictStageBlank:'One-word blank', dictStageFull:'Type the whole sentence',
     passLine:s=>`Pass line: ${s} pts`, speakStatus0:'You cannot move on until you pass. Retry as many times as you like.',
     attempts:(a,b,s,p)=>`Attempts ${a} / Best <strong>${b} pts</strong> / Pass line ${s} pts${p?' / <strong>Passed</strong>':''}`,
     speakPass:(score,s)=>`<strong>Passed!</strong> ${score} pts clears the pass line (${s} pts). Read the feedback, then move on. Record again if you want a higher score.`,
@@ -1160,6 +1236,7 @@ const JP_LESSON_UI = {
     optionalSpeak:'出声试试（可选）', record:'录音AI评分', gotIt:'记住了，下一个', remembered:'想起来了，下一个',
     next:'下一个', result:'看结果', correct:'答对了。', wrong:'差一点。',
     dictLabel:'听到的日语', dictPlaceholder:'在这里用日语输入', grade:'评分', points:'分',
+    dictChoicePrompt:'选择你听到的句子', dictBlankPrompt:'听一听，输入空格里的词', dictBlankLabel:'空格里的词', dictBlankPlaceholder:'输入空格里的词', dictStageChoice:'只选择', dictStageBlank:'空格1个词', dictStageFull:'输入整句',
     passLine:s=>`合格线 ${s}分`, speakStatus0:'合格之前不能继续，可以无限次重试。',
     attempts:(a,b,s,p)=>`挑战 ${a}次 / 最高 <strong>${b}分</strong> / 合格线 ${s}分${p?' / <strong>已合格</strong>':''}`,
     speakPass:(score,s)=>`<strong>合格！</strong> ${score}分超过了合格线（${s}分）。看完反馈再继续。想提高分数也可以再录一次。`,
@@ -1191,6 +1268,26 @@ const JP_LESSON_CHEER = [
   ['일본어로 마음을 전하려는 그 마음이 제일 멋져요.','Wanting to share your feelings in Japanese is the loveliest part.','想用日语传达心情，这份心意最动人。','日本語で気持ちを伝えようとするその心が一番素敵です。'],
   ['오늘 한 만큼이면 충분해요. 쉬어요.','What you did today is enough. Rest well.','今天做的已经足够了，好好休息。','今日やった分で十分です。休んでね。']
 ];
+// Japanese-mode dictation tab strings (body language ko/en/zh).
+// Same staged shape as Korean dictation: N5 choose only,
+// N4/N3 one-word blank, N2/N1 type the whole sentence.
+const JP_DICT_UI = {
+  ko:{lead:'레벨에 맞춰 N5는 들린 문장을 고르기만, N4·N3는 빈칸 1단어만, N2·N1은 전문을 입력해요.',
+    choicePrompt:'들린 문장을 골라 보세요', blankPrompt:'빈칸에 들어갈 말을 듣고 입력해 보세요',
+    fullPrompt:'들린 문장을 일본어로 입력해 보세요', blankLabel:'빈칸의 말',
+    blankPlaceholder:'빈칸에 들어갈 말을 입력', stageChoice:'고르기만',
+    stageBlank:'빈칸 1단어', stageFull:'전문 입력', answer:'정답'},
+  en:{lead:'By level: N5 choose the sentence you heard, N4/N3 type just the one missing word, N2/N1 type the whole sentence.',
+    choicePrompt:'Choose the sentence you heard', blankPrompt:'Listen and type the word for the blank',
+    fullPrompt:'Listen and type the sentence in Japanese', blankLabel:'Word for the blank',
+    blankPlaceholder:'Type the missing word', stageChoice:'Choose only',
+    stageBlank:'One-word blank', stageFull:'Type the whole sentence', answer:'Answer'},
+  zh:{lead:'按等级来：N5只选择听到的句子，N4·N3只输入空格里的1个词，N2·N1输入整句。',
+    choicePrompt:'选择你听到的句子', blankPrompt:'听一听，输入空格里的词',
+    fullPrompt:'听一听，用日语输入整句', blankLabel:'空格里的词',
+    blankPlaceholder:'输入空格里的词', stageChoice:'只选择',
+    stageBlank:'空格1个词', stageFull:'输入整句', answer:'正确答案'}
+};
 function mountJapaneseLesson(root){
   if(!root) return;
   const ui = JP_PREVIEW_UI[jpPreviewLang];
@@ -1314,9 +1411,23 @@ function mountJapaneseLesson(root){
     const otherQ = x => x.kind === 'grammar' ? grammarQ(x.item) : nativeQ(x.item);
     const typeQ = w => ({type:'typing', scored:true, kind:'word', item:w, itemId:itemId('word',w),
       label:L.typingQuiz, prompt:L.typingPrompt, sub:L.levels[levelIdx], jp:w.jp, meaning:w.meaning, kana:w.kana});
-    const dictQ = w => ({type:'dictation', scored:true, kind:'word', item:w, itemId:itemId('word',w),
-      label:ui.dictation, prompt:ui.dictLead, sub:L.levels[levelIdx], jp:w.ex, meaning:w.exMeaning,
-      explain:L.dictExplain(w.ex, w.exMeaning)});
+    // リスニング段階式: N5は選ぶだけ、N4・N3は穴あき1単語、
+    // N2・N1は全文入力。ミックスは単語の級で決める。
+    const dictQ = w => {
+      const mode = dictationModeForJpLevel(levelIdx >= 5 ? (w.tier || 0) : levelIdx);
+      const stage = mode === 'choice' ? L.dictStageChoice
+        : mode === 'blank' ? L.dictStageBlank : L.dictStageFull;
+      const q = {type:'dictation', scored:true, kind:'word', item:w, itemId:itemId('word',w),
+        label:ui.dictation, mode,
+        prompt:mode === 'choice' ? L.dictChoicePrompt
+          : mode === 'blank' ? L.dictBlankPrompt : ui.dictLead,
+        sub:`${L.levels[levelIdx]} ・ ${stage}`, jp:w.ex, meaning:w.exMeaning,
+        explain:L.dictExplain(w.ex, w.exMeaning)};
+      if(mode === 'choice')
+        q.options = dictationChoices(w.ex, P.words.map(x => x.ex));
+      if(mode === 'blank') q.blank = makeDictationBlank(w.ex, w.jp);
+      return q;
+    };
     const speakWordQ = w => ({type:'speak', scored:true, kind:'word', item:w, itemId:itemId('word',w),
       label:L.speakLabel, prompt:L.speakPrompt, sub:L.levels[levelIdx], target:w.ex, jp:w.ex, meaning:w.exMeaning});
     const speakPracticeQ = p => ({type:'speak', scored:true, kind:'practice', item:p, itemId:`jp:p:${p.jp}`,
@@ -1495,9 +1606,20 @@ function mountJapaneseLesson(root){
         ${q.quizMeaning ? `<p class="muted">${esc(q.quizMeaning)}</p>` : ''}
         <div class="options">${q.options.map(o => `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'dictation'){
-      body = `<div class="row">${speakBtn(q.jp, L.slow, 0.68, 'btn blue big-btn')}${speakBtn(q.jp, L.normal, 0.95, 'btn big-btn')}</div>
-        <label class="field">${esc(L.dictLabel)}<textarea id="jpLessonDictInput" placeholder="${esc(L.dictPlaceholder)}"></textarea></label>
-        <button type="button" class="btn pink big-btn" id="jpLessonDictCheck">${esc(L.grade)}</button>`;
+      const listenRow = `<div class="row">${speakBtn(q.jp, L.slow, 0.68, 'btn blue big-btn')}${speakBtn(q.jp, L.normal, 0.95, 'btn big-btn')}</div>`;
+      if(q.mode === 'choice'){
+        body = `${listenRow}
+          <div class="options">${q.options.map(o => `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+      }else if(q.mode === 'blank'){
+        body = `${listenRow}
+          <p class="ko lesson-target" style="font-size:24px">${esc(q.blank.display)}</p>
+          <label class="field">${esc(L.dictBlankLabel)}<input type="text" id="jpLessonDictInput" class="mock-free-input" placeholder="${esc(L.dictBlankPlaceholder)}"></label>
+          <button type="button" class="btn pink big-btn" id="jpLessonDictCheck">${esc(L.grade)}</button>`;
+      }else{
+        body = `${listenRow}
+          <label class="field">${esc(L.dictLabel)}<textarea id="jpLessonDictInput" placeholder="${esc(L.dictPlaceholder)}"></textarea></label>
+          <button type="button" class="btn pink big-btn" id="jpLessonDictCheck">${esc(L.grade)}</button>`;
+      }
     }else if(q.type === 'typing'){
       const rows = [...JP_KANA_ROWS.map(([kana]) => [...kana]),
         [...'ゃゅょっー'], [...'がぎぐげござじずぜぞ'], [...'だぢづでどばびぶべぼぱぴぷぺぽ']];
@@ -1581,10 +1703,18 @@ function mountJapaneseLesson(root){
         feedback(ok, `${esc(ok ? L.correct : L.wrong)} ${esc(q.explain)}`);
       }));
     }
-    if(q.type === 'dictation'){
+    if(q.type === 'dictation' && q.mode !== 'choice'){
       root.querySelector('#jpLessonDictCheck').addEventListener('click', () => {
         if(answered) return; answered = true;
         markSeen(q);
+        if(q.mode === 'blank'){
+          const ok = dictationNorm(root.querySelector('#jpLessonDictInput').value)
+            === dictationNorm(q.blank.answer);
+          if(ok){ correct++; gain(10); } else gain(2);
+          root.querySelector('#jpLessonDictCheck').disabled = true;
+          feedback(ok, `<p>${esc(ok ? L.correct : L.wrong)} ${esc(q.explain)}</p>`);
+          return;
+        }
         const input = jpNorm(root.querySelector('#jpLessonDictInput').value);
         const target = jpNorm(q.jp);
         // Longest-common-subsequence similarity, like the Korean
@@ -1739,6 +1869,7 @@ function viewJapanesePreview(section = 'home'){
   const show = (...ids) => ids.includes(jpSection);
   updateJapaneseTabLabels();
   const ui = JP_PREVIEW_UI[jpPreviewLang];
+  const dictUi = JP_DICT_UI[jpPreviewLang];
   const visual = resolveOshiVisual(state.oshi);
   const name = state.oshi?.name || '';
   const info = previewLevelTalkInfo();
@@ -1879,13 +2010,13 @@ function viewJapanesePreview(section = 'home'){
 ` : ''}
   ${show('listen') ? `<h2 id="jp-sec-dictation">${esc(ui.dictation)}</h2>
   <section class="card">
-    <p class="muted small" style="margin-top:0">${esc(ui.dictLead)}</p>
-    <div class="row"><button type="button" class="btn blue" id="jpDictPlay">${esc(ui.play)}</button>
+    <p class="muted small" style="margin-top:0">${esc(dictUi.lead)}</p>
+    <div class="chips" id="jpDictLevels">${JP_JLPT_LABELS.map((label,i) =>
+      `<button type="button" class="chip" data-jp-dict-level="${i}">${esc(label)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn blue" id="jpDictPlay">${esc(ui.play)}</button>
+    <span class="chip active" id="jpDictStage"></span>
     <button type="button" class="btn secondary" id="jpDictNext">${esc(ui.next)}</button></div>
-    <div class="row" style="margin-top:12px">
-      <input type="text" id="jpDictInput" class="mock-free-input" style="flex:1" placeholder="日本語">
-      <button type="button" class="btn pink" id="jpDictCheck">${esc(ui.check)}</button>
-    </div>
+    <div id="jpDictBody" style="margin-top:12px"></div>
     <p id="jpDictFeedback" class="muted" style="margin:12px 0 0"></p>
   </section>
 ` : ''}
@@ -2059,22 +2190,93 @@ function viewJapanesePreview(section = 'home'){
     try{ rec.start(); }catch{ out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`; }
   });
 
-  // ---- dictation ----
-  const dictItems = byJlpt(JP_ALL_SPEAK);
-  let dictIdx = Math.floor(Math.random() * dictItems.length);
-  const dictTarget = () => jpSpeakItemSentence(dictItems[dictIdx % dictItems.length]);
-  $('#jpDictPlay')?.addEventListener('click', () => speak(dictTarget(), 0.85, state.ttsVoice, 'ja'));
-  $('#jpDictNext')?.addEventListener('click', () => {
-    dictIdx = (dictIdx + 1) % dictItems.length;
-    $('#jpDictInput').value = ''; $('#jpDictFeedback').textContent = '';
-    speak(dictTarget(), 0.85, state.ttsVoice, 'ja');
-  });
-  $('#jpDictCheck')?.addEventListener('click', () => {
-    const target = dictTarget();
-    const ok = jpNorm($('#jpDictInput').value) === jpNorm(target);
-    $('#jpDictFeedback').textContent = ok ? ui.correct : ui.wrong + target;
-    if(ok) addXp(10, 'Japanese dictation');
-  });
+  // ---- dictation (staged: N5 choose / N4-N3 blank / N2-N1 full) ----
+  if($('#jpDictBody')){
+    let dictLevel = 0;
+    try{
+      const saved = Number(localStorage.getItem('hangul-life-jp-dict-level'));
+      if([0,1,2,3,4].includes(saved)) dictLevel = saved;
+    }catch{}
+    let dictPool = [], dictIdx = 0, dictAnswered = false;
+    const dictItem = () => dictPool[dictIdx % dictPool.length];
+    const dictTarget = () => jpSpeakItemSentence(dictItem());
+    const renderDict = () => {
+      dictAnswered = false;
+      const mode = dictationModeForJpLevel(dictLevel);
+      const target = dictTarget();
+      $$('#jpDictLevels .chip').forEach(ch =>
+        ch.classList.toggle('active', Number(ch.dataset.jpDictLevel) === dictLevel));
+      $('#jpDictStage').textContent = mode === 'choice' ? dictUi.stageChoice
+        : mode === 'blank' ? dictUi.stageBlank : dictUi.stageFull;
+      $('#jpDictFeedback').textContent = '';
+      const body = $('#jpDictBody');
+      if(mode === 'choice'){
+        const options = dictationChoices(target,
+          dictPool.map(item => jpSpeakItemSentence(item)));
+        body.innerHTML = `<p class="muted" style="margin-top:0">${esc(dictUi.choicePrompt)}</p>
+          <div class="options">${options.map(o =>
+            `<button type="button" class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+        body.querySelectorAll('.option').forEach(btn => btn.addEventListener('click', () => {
+          if(dictAnswered) return; dictAnswered = true;
+          const ok = btn.dataset.ok === 'true';
+          btn.classList.add(ok ? 'correct' : 'wrong');
+          body.querySelectorAll('.option').forEach(b => {
+            b.disabled = true;
+            if(b.dataset.ok === 'true') b.classList.add('correct');
+          });
+          $('#jpDictFeedback').textContent = ok ? ui.correct : ui.wrong + target;
+          if(ok) addXp(8, 'Japanese dictation');
+        }));
+      }else if(mode === 'blank'){
+        const blank = makeDictationBlank(target);
+        body.innerHTML = `<p class="muted" style="margin-top:0">${esc(dictUi.blankPrompt)}</p>
+          <p class="jp-preview-jp" style="font-size:24px">${esc(blank.display)}</p>
+          <div class="row">
+            <input type="text" id="jpDictInput" class="mock-free-input" style="flex:1" placeholder="${esc(dictUi.blankPlaceholder)}">
+            <button type="button" class="btn pink" id="jpDictCheck">${esc(ui.check)}</button>
+          </div>`;
+        $('#jpDictCheck').addEventListener('click', () => {
+          if(dictAnswered) return; dictAnswered = true;
+          const ok = dictationNorm($('#jpDictInput').value) === dictationNorm(blank.answer);
+          $('#jpDictCheck').disabled = true;
+          $('#jpDictFeedback').textContent = ok
+            ? `${ui.correct} ${dictUi.answer}: ${target}` : ui.wrong + target;
+          if(ok) addXp(10, 'Japanese dictation');
+        });
+      }else{
+        body.innerHTML = `<p class="muted" style="margin-top:0">${esc(dictUi.fullPrompt)}</p>
+          <div class="row">
+            <input type="text" id="jpDictInput" class="mock-free-input" style="flex:1" placeholder="日本語">
+            <button type="button" class="btn pink" id="jpDictCheck">${esc(ui.check)}</button>
+          </div>`;
+        $('#jpDictCheck').addEventListener('click', () => {
+          if(dictAnswered) return; dictAnswered = true;
+          const ok = jpNorm($('#jpDictInput').value) === jpNorm(target);
+          $('#jpDictCheck').disabled = true;
+          $('#jpDictFeedback').textContent = ok ? ui.correct : ui.wrong + target;
+          if(ok) addXp(10, 'Japanese dictation');
+        });
+      }
+    };
+    const resetDictPool = () => {
+      dictPool = shuffle(JP_ALL_SPEAK.filter(item => item.level === dictLevel));
+      if(!dictPool.length) dictPool = byJlpt(JP_ALL_SPEAK);
+      dictIdx = 0;
+      renderDict();
+    };
+    $('#jpDictPlay')?.addEventListener('click', () => speak(dictTarget(), 0.85, state.ttsVoice, 'ja'));
+    $('#jpDictNext')?.addEventListener('click', () => {
+      dictIdx = (dictIdx + 1) % dictPool.length;
+      renderDict();
+      speak(dictTarget(), 0.85, state.ttsVoice, 'ja');
+    });
+    $$('#jpDictLevels .chip').forEach(ch => ch.addEventListener('click', () => {
+      dictLevel = Number(ch.dataset.jpDictLevel);
+      try{ localStorage.setItem('hangul-life-jp-dict-level', String(dictLevel)); }catch{}
+      resetDictPool();
+    }));
+    resetDictPool();
+  }
 
   // ---- writing (trace canvas) ----
   const canvas = $('#jpWriteCanvas');
@@ -6830,8 +7032,23 @@ function buildLesson(level, opts = {}){
     explain:`${n.expr}（${n.kana}）＝ ${n.meaning}。${n.nuance} 注意：${n.caution}`});
   const otherQ = x => x.kind==='grammar' ? grammarQ(x.item) : nativeQ(x.item);
   const typeQ = w => ({type:'typing', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'キーボード打ち込み', prompt:'韓国語キーボードで打ち込んでください', sub:rampSub(w,w.cat), ko:w.ko, ja:w.ja});
-  const dictQ = w => { const ex = wordExample(w); return {type:'dictation', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'書き取り', prompt:'聞こえた文を韓国語で入力してください', sub:rampSub(w,w.cat), ko:ex.ko, ja:ex.ja,
-    explain:`正解：${ex.ko}（${ex.ja}）`}; };
+  // リスニング段階式: 入門は選ぶだけ、初級（とミックス）は
+  // 穴あき1単語、中級・上級は全文入力。
+  const dictQ = w => {
+    const ex = wordExample(w);
+    const mode = dictationModeForKoLevel(level);
+    const q = {type:'dictation', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w),
+      label:'書き取り', mode,
+      prompt:mode === 'choice' ? '聞こえた文を選んでください'
+        : mode === 'blank' ? '空欄に入る単語を聞き取って入力してください'
+        : '聞こえた文を韓国語で入力してください',
+      sub:`${rampSub(w,w.cat)} ・ ${DICTATION_STAGE_LABEL[mode]}`,
+      ko:ex.ko, ja:ex.ja, explain:`正解：${ex.ko}（${ex.ja}）`};
+    if(mode === 'choice')
+      q.options = dictationChoices(ex.ko, wordPool.map(x => wordExample(x).ko));
+    if(mode === 'blank') q.blank = makeDictationBlank(ex.ko, w.ko);
+    return q;
+  };
   const speakWordQ = w => { const ex = wordExample(w); return {type:'speak', scored:true, kind:'word', item:w, itemId:lessonItemId('word',w), label:'発音', prompt:'声に出して読んでください', sub:rampSub(w,w.cat), target:ex.ko, ko:ex.ko, ja:ex.ja}; };
   const speakPracticeQ = p => { const sent = practiceSentence(p); return {type:'speak', scored:true, kind:'practice', item:p, itemId:`p:${p.ko}`, label:'発音', prompt:'声に出して読んでください', sub:rampSub(p,p.level), target:sent.ko, ko:sent.ko, ja:sent.ja}; };
   // 発音文は選んだレベルの文を優先し、下のレベルは復習として後ろに回す。
@@ -8797,10 +9014,21 @@ function viewLesson(){
         ${q.quizJa ? `<p class="muted">訳：${esc(q.quizJa)}</p>` : ''}
         <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
     }else if(q.type === 'dictation'){
-      body = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?advancedRate(q.item,false):'0.68'}">ゆっくり聞く</button>
-        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?advancedRate(q.item,true):'0.95'}">普通に聞く</button></div>
-        <label class="field">聞き取った韓国語<textarea id="lessonDictInput" placeholder="ここに韓国語で入力"></textarea></label>
-        <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
+      const listenRow = `<div class="row"><button class="btn blue big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?advancedRate(q.item,false):'0.68'}">ゆっくり聞く</button>
+        <button class="btn big-btn" data-speak="${esc(q.ko)}" data-rate="${level==='上級'?advancedRate(q.item,true):'0.95'}">普通に聞く</button></div>`;
+      if(q.mode === 'choice'){
+        body = `${listenRow}
+          <div class="options">${q.options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+      }else if(q.mode === 'blank'){
+        body = `${listenRow}
+          <p class="ko lesson-target" style="font-size:24px">${esc(q.blank.display)}</p>
+          <label class="field">空欄の単語<input type="text" id="lessonDictInput" class="mock-free-input" placeholder="空欄に入る単語を入力"></label>
+          <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
+      }else{
+        body = `${listenRow}
+          <label class="field">聞き取った韓国語<textarea id="lessonDictInput" placeholder="ここに韓国語で入力"></textarea></label>
+          <button class="btn pink big-btn" id="lessonDictCheck">採点する</button>`;
+      }
     }else if(q.type === 'typing'){
       body = `<p class="ko lesson-target">${esc(q.ko)}</p><p class="muted">${esc(q.ja)}</p><div id="lessonTypeMount"></div>`;
     }else if(q.type === 'speak'){
@@ -8862,10 +9090,17 @@ function viewLesson(){
         feedback(ok, `${ok ? '正解です。' : 'おしいです。'} ${esc(q.explain)}`);
       }));
     }
-    if(q.type === 'dictation'){
+    if(q.type === 'dictation' && q.mode !== 'choice'){
       $('#lessonDictCheck').addEventListener('click',()=>{
         if(answered) return; answered = true;
         markSeen(q);
+        if(q.mode === 'blank'){
+          const ok = dictationNorm($('#lessonDictInput').value) === dictationNorm(q.blank.answer);
+          if(ok){ correct++; gain(10); } else gain(2);
+          $('#lessonDictCheck').disabled = true;
+          feedback(ok, `<p>${ok ? '正解です。' : 'おしいです。'} ${esc(q.explain)}</p>`);
+          return;
+        }
         const input = $('#lessonDictInput').value;
         const {score, marks} = scoreSpeech(q.ko, input);
         const ok = score >= 80;
@@ -9135,42 +9370,93 @@ function viewListen(){
   };
   let dictIdx=0;
   let current=level==='上級' ? poolFor()[0] : sample(poolFor(),1)[0];
+  let answered=false;
+  // 段階式: 入門は選ぶだけ、初級は穴あき1単語、中級・上級は全文入力。
+  // 「すべて」は今出ている文のレベルで決める。
+  const modeFor=()=>dictationModeForKoLevel(level==='すべて' ? current.level : level);
   $('#app').innerHTML=`
   <div class="eyebrow">Dictation</div><h1>リスニング書き取り</h1>
-  <p class="lead">レベルを選んで、TTSで文を聞いて韓国語で入力してください。句読点の違いは採点に影響しません。</p>
+  <p class="lead">レベルに合わせて少しずつ難しくなります。入門は聞こえた文を選ぶだけ、初級は空欄の1単語だけ、中級・上級は全文を入力します。句読点の違いは採点に影響しません。</p>
   ${sentenceLengthCardHtml()}
   <div class="chips" id="dictLevels">${levels.map(l=>`<button class="chip ${l===level?'active':''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}</div>
   <section class="card">
-    <div class="row"><button class="btn blue" id="dictSlow">ゆっくり聞く</button><button class="btn" id="dictNormal">普通に聞く</button><span class="chip active" id="dictLevel">${esc(current.advStage ? advStageLabel(current) : current.level)}</span></div>
-    <label class="field">聞き取った韓国語<textarea id="dictInput" placeholder="ここに韓国語で入力"></textarea></label>
-    <div class="row"><button class="btn pink" id="dictCheck">採点する</button><button class="btn secondary" id="dictNext">次の文</button></div>
+    <div class="row"><button class="btn blue" id="dictSlow">ゆっくり聞く</button><button class="btn" id="dictNormal">普通に聞く</button><span class="chip active" id="dictLevel"></span><span class="chip" id="dictStage"></span></div>
+    <div id="dictBody" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn secondary" id="dictNext">次の文</button></div>
     <div id="dictResult"></div>
   </section>`;
   // 上級の書き取りは入口では少しゆっくり、終盤でTOPIK聞き取りに近い速度にする
   $('#dictSlow').addEventListener('click',()=>speak(practiceSentence(current).ko,current.level==='上級'?advancedRate(current,false):.68));
   $('#dictNormal').addEventListener('click',()=>speak(practiceSentence(current).ko,current.level==='上級'?advancedRate(current,true):.95));
-  bindSentenceLengthCard(()=>{$('#dictInput').value='';$('#dictResult').innerHTML='';});
-  $('#dictCheck').addEventListener('click',()=>{
-    const input=$('#dictInput').value;
-    const sent=practiceSentence(current);
-    const {score,marks}=scoreSpeech(sent.ko,input);
-    $('#dictResult').innerHTML=`<div class="feedback ${score>=80?'good':''}"><div class="score">${score}<span class="small">点</span></div>
+  const showResult=(ok, sent, extraHtml='')=>{
+    $('#dictResult').innerHTML=`<div class="feedback ${ok?'good':'bad'}">
+    <p style="margin-top:0"><strong>${ok?'正解です。':'おしいです。'}</strong></p>
+    ${extraHtml}
     <p><strong>正解：</strong><span class="ko" style="font-size:18px">${esc(sent.ko)}</span></p>
-    <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>
     <p class="muted">${esc(sent.ja)}</p></div>`;
-    addXp(score>=80?15:5,'書き取り完了');
-  });
+  };
+  const renderDict=()=>{
+    answered=false;
+    const sent=practiceSentence(current);
+    const mode=modeFor();
+    $('#dictLevel').textContent=current.advStage ? advStageLabel(current) : current.level;
+    $('#dictStage').textContent=DICTATION_STAGE_LABEL[mode];
+    $('#dictResult').innerHTML='';
+    const body=$('#dictBody');
+    if(mode==='choice'){
+      const pool=D.practice.filter(p=>p.level===current.level)
+        .map(p=>practiceSentence(p).ko);
+      const options=dictationChoices(sent.ko, pool);
+      body.innerHTML=`<p class="muted" style="margin-top:0">聞こえた文を選んでください</p>
+        <div class="options">${options.map(o=>`<button class="option" data-ok="${o.ok}">${esc(o.text)}</button>`).join('')}</div>`;
+      $$('#dictBody .option').forEach(btn=>btn.addEventListener('click',()=>{
+        if(answered) return; answered=true;
+        const ok=btn.dataset.ok==='true';
+        btn.classList.add(ok?'correct':'wrong');
+        $$('#dictBody .option').forEach(b=>{ b.disabled=true; if(b.dataset.ok==='true') b.classList.add('correct'); });
+        showResult(ok, sent);
+        addXp(ok?10:3,'書き取り完了');
+      }));
+    }else if(mode==='blank'){
+      const blank=makeDictationBlank(sent.ko);
+      body.innerHTML=`<p class="muted" style="margin-top:0">空欄に入る単語を聞き取って入力してください</p>
+        <p class="ko lesson-target" style="font-size:24px">${esc(blank.display)}</p>
+        <label class="field">空欄の単語<input type="text" id="dictInput" class="mock-free-input" placeholder="空欄に入る単語を入力"></label>
+        <button class="btn pink" id="dictCheck">採点する</button>`;
+      $('#dictCheck').addEventListener('click',()=>{
+        if(answered) return; answered=true;
+        const ok=dictationNorm($('#dictInput').value)===dictationNorm(blank.answer);
+        $('#dictCheck').disabled=true;
+        showResult(ok, sent);
+        addXp(ok?12:5,'書き取り完了');
+      });
+    }else{
+      body.innerHTML=`<p class="muted" style="margin-top:0">聞こえた文を韓国語で入力してください</p>
+        <label class="field">聞き取った韓国語<textarea id="dictInput" placeholder="ここに韓国語で入力"></textarea></label>
+        <button class="btn pink" id="dictCheck">採点する</button>`;
+      $('#dictCheck').addEventListener('click',()=>{
+        if(answered) return; answered=true;
+        const {score,marks}=scoreSpeech(sent.ko,$('#dictInput').value);
+        $('#dictCheck').disabled=true;
+        showResult(score>=80, sent,
+          `<div class="score">${score}<span class="small">点</span></div>
+           <p>${marks.map(m=>`<span class="wordmark ${m.ok?'ok':'ng'}">${esc(m.word)}</span>`).join(' ')}</p>`);
+        addXp(score>=80?15:5,'書き取り完了');
+      });
+    }
+  };
+  bindSentenceLengthCard(()=>renderDict());
   const nextDict=()=>{
     const pool=poolFor();
     if(level==='上級'){ dictIdx=(dictIdx+1)%pool.length; current=pool[dictIdx]; }
     else current=sample(pool,1)[0];
-    $('#dictLevel').textContent=current.advStage ? advStageLabel(current) : current.level;
-    $('#dictInput').value='';$('#dictResult').innerHTML='';
+    renderDict();
   };
   $('#dictNext').addEventListener('click',nextDict);
   $$('#dictLevels .chip').forEach(ch=>ch.addEventListener('click',()=>{
     $$('#dictLevels .chip').forEach(x=>x.classList.remove('active'));ch.classList.add('active');level=ch.dataset.level;dictIdx=-1;nextDict();
   }));
+  renderDict();
 }
 
 // ---- レベル判定（段階式） ----
