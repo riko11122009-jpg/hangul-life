@@ -123,10 +123,12 @@ const AUTH_UI = {
     registered:'登録しました。今のデータがアカウントに保存されました。',
     loggedInMsg:'ログインしました。データを引き継ぎました。',
     loggedOut:'ログアウトしました。この端末のデータはそのまま残ります。',
-    busy:'通信中…', saved:'保存しました',
+    busy:'通信中…', saved:'保存しました', showPw:'パスワードを表示', hidePw:'パスワードを隠す',
     errors:{bad_id:'IDは半角英数字・-・_で3〜20文字にしてください。', bad_password:'パスワードは6文字以上にしてください。',
-      id_taken:'そのIDはもう使われています。別のIDにしてください。', bad_credentials:'IDかパスワードが違います。',
-      rate:'試行が多すぎます。10分ほど待ってからもう一度試してください。', network:'通信できませんでした。接続を確認してもう一度試してください。'}},
+      id_taken:'そのIDはもう使われています。別のIDにしてください。', bad_credentials:'IDかパスワードが違います。まだ登録していない場合は「新規登録」を押してください。',
+      rate:'試行が多すぎます。10分ほど待ってからもう一度試してください。', busy:'今混み合っています。少し待ってからもう一度試してください。',
+      server:'今ログインできませんでした。少し待ってからもう一度試してください。', forbidden:'この操作はできませんでした。ページを更新してもう一度試してください。',
+      bad_data:'保存できませんでした。もう一度試してください。', network:'通信できませんでした。接続を確認してもう一度試してください。'}},
   en: {eyebrow:'Account', title:'Log in to keep your data',
     lead:'Register with an ID and password and your bias, level, XP, settings and board profile are saved, so they carry over even if you switch browsers. You can keep using the site without logging in.',
     id:'ID (letters, numbers, - or _, 3–20 characters)', password:'Password (6+ characters)',
@@ -136,10 +138,12 @@ const AUTH_UI = {
     registered:'Account created. Your current data has been saved to it.',
     loggedInMsg:'Logged in. Your data has been restored.',
     loggedOut:'Logged out. Your data stays on this device.',
-    busy:'Working…', saved:'Saved',
+    busy:'Working…', saved:'Saved', showPw:'Show password', hidePw:'Hide password',
     errors:{bad_id:'ID must be 3–20 characters: letters, numbers, - or _.', bad_password:'Password must be at least 6 characters.',
-      id_taken:'That ID is already taken. Please choose another.', bad_credentials:'ID or password is incorrect.',
-      rate:'Too many attempts. Please wait about 10 minutes and try again.', network:'Could not connect. Check your connection and try again.'}},
+      id_taken:'That ID is already taken. Please choose another.', bad_credentials:'ID or password is incorrect. If you have not registered yet, tap "Create account".',
+      rate:'Too many attempts. Please wait about 10 minutes and try again.', busy:'It is busy right now. Please wait a moment and try again.',
+      server:'Could not log in right now. Please wait a moment and try again.', forbidden:'That action was not allowed. Reload the page and try again.',
+      bad_data:'Could not save. Please try again.', network:'Could not connect. Check your connection and try again.'}},
   zh: {eyebrow:'Account ・ 账号', title:'登录后可继承数据',
     lead:'用ID和密码注册后，推、等级、XP、设置和留言板资料都会保存，换浏览器也能继承。不登录也可以照常使用。',
     id:'ID（英文字母、数字、-、_，3～20个字符）', password:'密码（6个字符以上）',
@@ -149,10 +153,12 @@ const AUTH_UI = {
     registered:'注册成功。当前数据已保存到账号。',
     loggedInMsg:'登录成功。数据已继承。',
     loggedOut:'已退出登录。此设备上的数据会保留。',
-    busy:'通信中…', saved:'已保存',
+    busy:'通信中…', saved:'已保存', showPw:'显示密码', hidePw:'隐藏密码',
     errors:{bad_id:'ID须为3～20个字符：英文字母、数字、-或_。', bad_password:'密码至少需要6个字符。',
-      id_taken:'该ID已被使用，请换一个。', bad_credentials:'ID或密码不正确。',
-      rate:'尝试次数过多，请等约10分钟后再试。', network:'无法连接，请检查网络后重试。'}},
+      id_taken:'该ID已被使用，请换一个。', bad_credentials:'ID或密码不正确。如果还没有注册，请点「注册新账号」。',
+      rate:'尝试次数过多，请等约10分钟后再试。', busy:'现在比较繁忙，请稍等片刻再试。',
+      server:'现在无法登录，请稍等片刻再试。', forbidden:'无法进行此操作，请刷新页面后重试。',
+      bad_data:'无法保存，请重试。', network:'无法连接，请检查网络后重试。'}},
   ko: {eyebrow:'Account ・ 계정', title:'로그인해서 데이터 이어받기',
     lead:'ID와 비밀번호로 가입하면 최애·레벨·XP·설정·게시판 프로필이 저장되어 브라우저를 바꿔도 이어받을 수 있어요. 로그인하지 않아도 그대로 쓸 수 있어요.',
     id:'ID (영문·숫자·-·_, 3~20자)', password:'비밀번호 (6자 이상)',
@@ -162,10 +168,12 @@ const AUTH_UI = {
     registered:'가입했어요. 지금 데이터가 계정에 저장됐어요.',
     loggedInMsg:'로그인했어요. 데이터를 이어받았어요.',
     loggedOut:'로그아웃했어요. 이 기기의 데이터는 그대로 남아요.',
-    busy:'통신 중…', saved:'저장했어요',
+    busy:'통신 중…', saved:'저장했어요', showPw:'비밀번호 보기', hidePw:'비밀번호 숨기기',
     errors:{bad_id:'ID는 영문·숫자·-·_로 3~20자로 해 주세요.', bad_password:'비밀번호는 6자 이상으로 해 주세요.',
-      id_taken:'그 ID는 이미 사용 중이에요. 다른 ID로 해 주세요.', bad_credentials:'ID나 비밀번호가 달라요.',
-      rate:'시도가 너무 많아요. 10분 정도 기다렸다가 다시 시도해 주세요.', network:'연결할 수 없었어요. 연결을 확인하고 다시 시도해 주세요.'}}
+      id_taken:'그 ID는 이미 사용 중이에요. 다른 ID로 해 주세요.', bad_credentials:'ID나 비밀번호가 달라요. 아직 가입하지 않았다면 「새로 가입」을 눌러 주세요.',
+      rate:'시도가 너무 많아요. 10분 정도 기다렸다가 다시 시도해 주세요.', busy:'지금 혼잡해요. 조금 기다렸다가 다시 시도해 주세요.',
+      server:'지금 로그인할 수 없었어요. 조금 기다렸다가 다시 시도해 주세요.', forbidden:'이 동작은 할 수 없었어요. 페이지를 새로고침하고 다시 시도해 주세요.',
+      bad_data:'저장할 수 없었어요. 다시 시도해 주세요.', network:'연결할 수 없었어요. 연결을 확인하고 다시 시도해 주세요.'}}
 };
 function authUi(){
   let lang = window.__HL_LANG || window.HL_LANG || 'ja';
@@ -263,8 +271,16 @@ function applyAuthPayload(payload){
   renderTop();
 }
 async function authFetch(path, options = {}){
-  const res = await fetch(path, {credentials:'same-origin', ...options,
-    headers:{'Content-Type':'application/json', ...(options.headers || {})}});
+  // A hung request used to leave the card on 「通信中…」 forever on
+  // phones; time out so the user gets a retryable message instead.
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 30_000) : null;
+  let res;
+  try{
+    res = await fetch(path, {credentials:'same-origin', ...options,
+      ...(ctrl ? {signal: ctrl.signal} : {}),
+      headers:{'Content-Type':'application/json', ...(options.headers || {})}});
+  }finally{ if(timer) clearTimeout(timer); }
   const data = await res.json().catch(() => ({}));
   if(!res.ok){
     const err = new Error(data.error || 'network');
@@ -306,17 +322,23 @@ function authCardHtml(){
       <p class="muted small" data-auth-status style="margin:10px 0 0"></p>
     </section>`;
   }
+  // Remember only the ID (never the password) on this device so a
+  // returning user does not mistype it on a phone keyboard.
+  let lastId = '';
+  try{ lastId = localStorage.getItem('hangul-life-auth-id') || ''; }catch{}
+  if(!/^[A-Za-z0-9_-]{0,20}$/.test(lastId)) lastId = '';
   return `<section class="card auth-card" data-no-i18n>
     <div class="eyebrow">${esc(ui.eyebrow)}</div>
     <h2 style="margin:4px 0 8px">${esc(ui.title)}</h2>
     <p class="muted" style="margin:0">${esc(ui.lead)}</p>
     <div class="auth-form">
       <label class="field">${esc(ui.id)}
-        <input type="text" data-auth-id autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20">
+        <input type="text" data-auth-id autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" value="${esc(lastId)}">
       </label>
       <label class="field">${esc(ui.password)}
-        <input type="password" data-auth-password autocomplete="current-password" maxlength="100">
+        <input type="password" data-auth-password autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100">
       </label>
+      <button type="button" class="btn secondary" data-auth-showpw aria-pressed="false" style="align-self:flex-start">${esc(ui.showPw)}</button>
     </div>
     <div class="row" style="margin-top:6px">
       <button type="button" class="btn pink" data-auth-action="login">${esc(ui.login)}</button>
@@ -347,7 +369,10 @@ function bindAuthCards(){
         toast(ui.loggedOut);
         return;
       }
-      const id = card.querySelector('[data-auth-id]')?.value.trim() || '';
+      // Fold full-width phone-keyboard input to half-width here too,
+      // so the ID the user sees matches the account ID.
+      const id = (card.querySelector('[data-auth-id]')?.value || '')
+        .normalize('NFKC').trim();
       const password = card.querySelector('[data-auth-password]')?.value || '';
       setBusy(true);
       if(status) status.textContent = ui.busy;
@@ -358,6 +383,7 @@ function bindAuthCards(){
           : await authFetch('/api/auth/login', {method:'POST',
               body:JSON.stringify({id, password})});
         authUser = data.user;
+        try{ localStorage.setItem('hangul-life-auth-id', data.user?.id || id); }catch{}
         // Register already uploaded this device's data; login merges
         // the account data with anything already on this device.
         if(action === 'login') applyAuthPayload(data.data);
@@ -374,6 +400,15 @@ function bindAuthCards(){
     };
     card.querySelectorAll('[data-auth-action]').forEach(btn =>
       btn.addEventListener('click', () => run(btn.dataset.authAction)));
+    card.querySelector('[data-auth-showpw]')?.addEventListener('click', e => {
+      const input = card.querySelector('[data-auth-password]');
+      if(!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      e.currentTarget.textContent = show ? authUi().hidePw : authUi().showPw;
+      e.currentTarget.setAttribute('aria-pressed', String(show));
+      input.focus();
+    });
     card.querySelector('[data-auth-password]')?.addEventListener('keydown', e => {
       if(e.key === 'Enter') run('login');
     });
@@ -384,6 +419,7 @@ async function initAuth(){
     const data = await authFetch('/api/auth/me');
     if(data.user){
       authUser = data.user;
+      try{ localStorage.setItem('hangul-life-auth-id', data.user.id || ''); }catch{}
       applyAuthPayload(data.data);
       refreshAuthCards();
     }
