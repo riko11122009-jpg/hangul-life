@@ -35,7 +35,7 @@ const sample = (a,n) => shuffle(a).slice(0,n);
 
 // ---- Lazy oshi-conversation data ----
 // The per-member chat data (mock turns / keyword reactions / flavor
-// asides / scenarios for all 171 members, ~700KB) lives in
+// asides / scenarios for all 172 members, ~700KB) lives in
 // oshi-chat-data.js and is NOT part of the home download: it loads
 // (same origin, versioned URL -- never jsDelivr @main for code) only
 // when the oshi talk screen or a special conversation is opened.
@@ -5339,11 +5339,12 @@ const OSHI_GROUPS = [
       ["cortis-seonghyeon", "SEONGHYEON", "성현", "/oshi/cortis-seonghyeon.jpg", "/oshi/mini-cortis-seonghyeon.png"],
       ["cortis-keonho", "KEONHO", "건호", "/oshi/cortis-keonho.jpg", "/oshi/mini-cortis-keonho.png"]
   ]},
-  {id:"astro", name:"ASTRO", alias:"아스트로 アストロ AROHA アロハ 엠제이 진진 차은우 윤산하 MJ ジンジン チャウヌ ユンサナ", color:"#8a6fd6", members:[
+  {id:"astro", name:"ASTRO", alias:"아스트로 アストロ AROHA アロハ 엠제이 진진 차은우 문빈 윤산하 MJ ジンジン チャウヌ ムンビン ユンサナ MOONBIN", color:"#8a6fd6", members:[
       ["astro-mj", "MJ", "엠제이", "/oshi/astro-mj.jpg", "/oshi/mini-astro-mj.png"],
       ["astro-jinjin", "JINJIN", "진진", "/oshi/astro-jinjin.jpg", "/oshi/mini-astro-jinjin.png"],
       ["astro-cha-eunwoo", "CHA EUNWOO", "차은우", "/oshi/astro-cha-eunwoo.jpg", "/oshi/mini-astro-cha-eunwoo.png"],
-      ["astro-yoon-sanha", "YOON SANHA", "윤산하", "/oshi/astro-yoon-sanha.jpg", "/oshi/mini-astro-yoon-sanha.png"]
+      ["astro-moonbin", "MOONBIN", "문빈", "/oshi/astro-moonbin.jpg", "/oshi/mini-astro-moonbin.png"],
+       ["astro-yoon-sanha", "YOON SANHA", "윤산하", "/oshi/astro-yoon-sanha.jpg", "/oshi/mini-astro-yoon-sanha.png"]
   ]},
 ];
 const OSHI_PRESETS = OSHI_GROUPS.flatMap(g => g.members.map(m => ({
@@ -6044,7 +6045,8 @@ const OSHI_TONE_MEMBERS = {
   "astro-mj":{"openers": [["하하, ", "はは、"]], "laugh": " ㅋㅋㅋ", "bang": 1},
   "astro-jinjin":{"openers": [["음, 천천히 ", "うん、ゆっくり"]], "laugh": " ㅎㅎ", "bang": 0},
   "astro-cha-eunwoo":{"openers": [["음, ", "うん、"]], "laugh": " ㅎㅎ", "bang": 0},
-  "astro-yoon-sanha":{"openers": [["와아~ ", "わあ〜 "]], "laugh": " ㅎㅎ", "bang": 1}
+  "astro-moonbin":{"openers": [["음, ", "うん、"]], "laugh": " ㅎㅎ", "bang": 1},
+   "astro-yoon-sanha":{"openers": [["와아~ ", "わあ〜 "]], "laugh": " ㅎㅎ", "bang": 1}
 };
 
 // Japanese first-person pronoun by member, so translations sound like
@@ -6094,7 +6096,7 @@ const OSHI_PRONOUNS = {
   'tws-shinyu':'僕', 'tws-dohoon':'僕', 'tws-youngjae':'僕',
   'tws-hanjin':'僕', 'tws-jihoon':'僕', 'tws-kyungmin':'僕'
 ,
-  "izna-mai":"あたし", "izna-bang-jeemin":"私", "izna-koko":"あたし", "izna-ryu-sarang":"私", "izna-choi-jungeun":"私", "izna-jeong-saebi":"あたし", "exo-baekhyun":"俺", "exo-chanyeol":"俺", "exo-chen":"僕", "exo-do":"僕", "exo-kai":"俺", "exo-lay":"僕", "exo-sehun":"俺", "exo-suho":"僕", "exo-xiumin":"僕", "monsta-x-hyungwon":"僕", "monsta-x-im":"俺", "monsta-x-jooheon":"俺", "monsta-x-kihyun":"僕", "monsta-x-minhyuk":"俺", "monsta-x-shownu":"俺", "alien-stage-mizi":"私", "alien-stage-sua":"私", "alien-stage-till":"俺", "alien-stage-ivan":"俺", "alien-stage-luka":"僕", "alien-stage-hyuna":"私", "andteam-k":"僕", "andteam-fuma":"俺", "andteam-nicholas":"俺", "andteam-ej":"僕", "andteam-yuma":"俺", "andteam-jo":"僕", "andteam-harua":"僕", "andteam-taki":"俺", "andteam-maki":"俺", "cortis-martin":"僕", "cortis-james":"俺", "cortis-juhoon":"僕", "cortis-seonghyeon":"僕", "cortis-keonho":"僕", "astro-mj":"俺", "astro-jinjin":"僕", "astro-cha-eunwoo":"僕", "astro-yoon-sanha":"僕"
+  "izna-mai":"あたし", "izna-bang-jeemin":"私", "izna-koko":"あたし", "izna-ryu-sarang":"私", "izna-choi-jungeun":"私", "izna-jeong-saebi":"あたし", "exo-baekhyun":"俺", "exo-chanyeol":"俺", "exo-chen":"僕", "exo-do":"僕", "exo-kai":"俺", "exo-lay":"僕", "exo-sehun":"俺", "exo-suho":"僕", "exo-xiumin":"僕", "monsta-x-hyungwon":"僕", "monsta-x-im":"俺", "monsta-x-jooheon":"俺", "monsta-x-kihyun":"僕", "monsta-x-minhyuk":"俺", "monsta-x-shownu":"俺", "alien-stage-mizi":"私", "alien-stage-sua":"私", "alien-stage-till":"俺", "alien-stage-ivan":"俺", "alien-stage-luka":"僕", "alien-stage-hyuna":"私", "andteam-k":"僕", "andteam-fuma":"俺", "andteam-nicholas":"俺", "andteam-ej":"僕", "andteam-yuma":"俺", "andteam-jo":"僕", "andteam-harua":"僕", "andteam-taki":"俺", "andteam-maki":"俺", "cortis-martin":"僕", "cortis-james":"俺", "cortis-juhoon":"僕", "cortis-seonghyeon":"僕", "cortis-keonho":"僕", "astro-mj":"俺", "astro-jinjin":"僕", "astro-cha-eunwoo":"僕", "astro-moonbin":"僕", "astro-yoon-sanha":"僕"
 };
 
 const OSHI_FEMALE_GROUPS = new Set(['twice','blackpink','aespa','ive','le-sserafim','newjeans','i-dle','itzy','illit','hearts2hearts','izna']);
@@ -6303,7 +6305,7 @@ function buildMockConversation(scenarioId, opts = {}){
   // scene (yonton waited/name, closing sad/next-time), otherwise the
   // scene's option-specific reply. The AI reply is the primary path
   // (see mockChoiceAiReply); this keeps offline / quota-exhausted
-  // chats from sounding like the same warm idol for all 171 members.
+  // chats from sounding like the same warm idol for all 172 members.
   const sceneFallbackReply = (stageIdx, optionIdx, sceneReply) => {
     if(stageIdx === 0 && scenario.id === 'yonton'){
       const beat = frameSentence(frame('greetReply'),
@@ -6401,7 +6403,7 @@ function buildMockConversation(scenarioId, opts = {}){
   }
   // Closing choice in the member's own closing voice plus only the
   // short scene cue the options answer (the full scene line was the
-  // same generic goodbye for all 171 members). Free talk then opens
+  // same generic goodbye for all 172 members). Free talk then opens
   // with the scene bridge in the member's free-talk voice.
   const closeCues = {
     yonton:['아쉽죠?','名残惜しいですよね？'],
@@ -6607,7 +6609,7 @@ function mockOkReply(presetId, opt, stageIdx, scenario){
 // treated as a wrong answer, and the explanation note under the
 // answer teaches 반말 vs 존댓말. The reaction itself is written per
 // member (OSHI_CASUAL_REACTIONS in the lazy chat data: meal / thanks /
-// where for all 171 members). Riko's feedback (2026-12-22): the old
+// where for all 172 members). Riko's feedback (2026-12-22): the old
 // senior / maknae / everyone-else three-pattern head made Till sound
 // like a warm generic idol, same as Jungkook. Now a blunt member
 // answers bluntly, a bright member loudly, and so on. The generic
@@ -6932,7 +6934,7 @@ const OSHI_CHAT_STYLE = {
   'izna-mai':'warm','izna-bang-jeemin':'shy','izna-koko':'bright','izna-ryu-sarang':'earnest','izna-choi-jungeun':'warm','izna-jeong-saebi':'bright',
   'exo-xiumin':'calm','exo-suho':'leader','exo-lay':'dreamy','exo-baekhyun':'witty','exo-chen':'bright','exo-chanyeol':'loud','exo-do':'dry','exo-kai':'shy','exo-sehun':'dry',
   'monsta-x-hyungwon':'dreamy','monsta-x-im':'cool','monsta-x-jooheon':'loud','monsta-x-kihyun':'earnest','monsta-x-minhyuk':'bright','monsta-x-shownu':'leader', 'alien-stage-mizi':'bright', 'alien-stage-sua':'calm', 'alien-stage-till':'dry', 'alien-stage-ivan':'cool', 'alien-stage-luka':'cool', 'alien-stage-hyuna':'leader',
-  "andteam-k":"earnest", "andteam-fuma":"leader", "andteam-nicholas":"cool", "andteam-ej":"leader", "andteam-yuma":"bright", "andteam-jo":"calm", "andteam-harua":"warm", "andteam-taki":"bright", "andteam-maki":"earnest", "cortis-martin":"leader", "cortis-james":"bright", "cortis-juhoon":"calm", "cortis-seonghyeon":"shy", "cortis-keonho":"bright", "astro-mj":"loud", "astro-jinjin":"leader", "astro-cha-eunwoo":"calm", "astro-yoon-sanha":"bright"
+  "andteam-k":"earnest", "andteam-fuma":"leader", "andteam-nicholas":"cool", "andteam-ej":"leader", "andteam-yuma":"bright", "andteam-jo":"calm", "andteam-harua":"warm", "andteam-taki":"bright", "andteam-maki":"earnest", "cortis-martin":"leader", "cortis-james":"bright", "cortis-juhoon":"calm", "cortis-seonghyeon":"shy", "cortis-keonho":"bright", "astro-mj":"loud", "astro-jinjin":"leader", "astro-cha-eunwoo":"calm", "astro-moonbin":"warm", "astro-yoon-sanha":"bright"
 };
 function oshiChatStyle(presetId){
   if(OSHI_CHAT_STYLE[presetId]) return OSHI_CHAT_STYLE[presetId];
@@ -8127,8 +8129,10 @@ function startMockConversation(scenarioId, isJaShown){
 // and grammar lessons both count) appears in a song by the
 // registered oshi's group, show that one lyric line with the learned
 // part highlighted, the song title, and the translation of the line.
-// Live for everyone on normal access. Only the random-learn test
-// button stays behind the special ?preview=lyrics link. The
+// Live for everyone on normal access, including the segment play
+// button that plays just that lyric part of the official MV and
+// stops at its end. Only the random-learn test button stays
+// behind the special ?preview=lyrics link. The
 // catalog holds one verified Korean lyric line per Korean song;
 // all-English and Japanese songs are excluded, because the card
 // celebrates Korean the learner just picked up.
@@ -8268,14 +8272,13 @@ function pickOshiLyric(groupId, newIds, learnedIds){
     }
     return null;
   };
-  // Test play (?preview=lyrics) prefers a card whose lyric part
-  // can actually be played, so the segment button can be checked
-  // on every press. Normal access is unchanged.
-  if(HL_PREVIEW_LYRICS){
-    const playable = find(newIds, true, true) || find(learnedIds, true, true) ||
-      find(newIds, false, true) || find(learnedIds, false, true);
-    if(playable) return playable;
-  }
+  // Prefer a card whose lyric part can actually be played, so the
+  // segment play button (live for everyone) appears whenever a
+  // verified position exists for a matching lyric. Entries without
+  // a verified position remain as the fallback below.
+  const playable = find(newIds, true, true) || find(learnedIds, true, true) ||
+    find(newIds, false, true) || find(learnedIds, false, true);
+  if(playable) return playable;
   return find(newIds, true) || find(newIds, false) || find(learnedIds, true) || null;
 }
 function lyricsHighlightHtml(text, hl){
@@ -8294,11 +8297,11 @@ function lyricsCardHtml(pick, group){
   const transHtml = entry.keys && entry.keys[0] && entry.keys[0].id === key.id
     ? `${esc(parts[0] || '')}<mark class="lyrics-hl">${esc(parts[1] || '')}</mark>${esc(parts[2] || '')}`
     : esc(parts.join(''));
-  // Segment playback is test-play only for now: the play button
-  // appears solely behind the ?preview=lyrics link, never on
-  // normal access. It needs a verified position (vid/start/end
-  // from the official MV's own captions) on the entry.
-  const canPlay = HL_PREVIEW_LYRICS && entry.vid &&
+  // Segment playback is live for everyone on normal access. It
+  // needs a verified position (vid/start/end from the official
+  // MV's own captions) on the entry; without one no button is
+  // shown, so a wrong part is never played.
+  const canPlay = entry.vid &&
     Number.isFinite(entry.start) && Number.isFinite(entry.end) &&
     entry.end > entry.start;
   const playHtml = canPlay ? `
@@ -8319,7 +8322,7 @@ function lyricsCardHtml(pick, group){
 }
 
 
-// Wire the preview-only segment play button inside a lyric card.
+// Wire the segment play button inside a lyric card.
 // Playback uses the official YouTube embed, kept fully visible
 // inside the card. The embed's start/end parameters alone did not
 // reliably stop playback (the MV kept flowing past the lyric on
@@ -8437,7 +8440,7 @@ window.addEventListener('message', e => {
   }catch{}
 });
 function bindLyricsPlayButtons(root){
-  if(!HL_PREVIEW_LYRICS || !root) return;
+  if(!root) return;
   const ui = lyricsUi();
   root.querySelectorAll('.lyrics-play-btn').forEach(btn => {
     if(btn.dataset.bound) return;

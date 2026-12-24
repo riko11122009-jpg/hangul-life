@@ -863,6 +863,10 @@ OSHI_MUSIC = {
     ["U&Iverse", '-4nJquD5l7w'],
     ["Circles", 'r9NARyvF2qY'],
     ["Twilight", 'S7ehuBG-OP4'],
-    ["Moon", 'UUFJlUy5aA4']
+    ["Moon", 'UUFJlUy5aA4'],
+    ["Bad Idea (MOONBIN&SANHA)", 'K0oSaCS0_98'],
+    ["Ghost Town (MOONBIN&SANHA)", 'gnEOsAwDsRo'],
+    ["WHO (MOONBIN&SANHA)", '3QlnzXjc4oI'],
+    ["Madness (MOONBIN&SANHA)", 'PvpRcDgd5jo']
   ]
 };

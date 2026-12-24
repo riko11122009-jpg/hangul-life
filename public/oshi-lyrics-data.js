@@ -794,5 +794,9 @@ OSHI_LYRICS = {
     {"song":"Circles","line":"겨울 지나 (It's natural) 봄이 오듯","keys":[{"hl":"겨울","id":"w:겨울"}],"ja":["","冬","が過ぎて (It's natural) 春が来るように"],"en":["As ","winter"," passes (it's natural), like spring coming"],"zh":["","冬天","过去（It's natural），如同春天到来"]},
     {"song":"Twilight","line":"멈춘 시간을 찾아가","keys":[{"hl":"시간","id":"w:시간"}],"ja":["止まった","時間","を訪ねていく"],"en":["I go in search of stopped ","time",""],"zh":["去寻找停滞的","时间",""]},
     {"song":"Moon","line":"내일을 같이 꿈꾸며","keys":[{"hl":"내일","id":"w:내일"}],"ja":["","明日","を一緒に夢見ながら"],"en":["Dreaming of ","tomorrow"," together"],"zh":["一起梦想着","明天",""]},
+    {"en":["Like I've ","lost"," my way"],"ja":["道を","失った","みたいで"],"keys":[{"hl":"잃어버린","id":"w:잃어버리다"},{"hl":"길","id":"w:길"}],"line":"길을 잃어버린 듯한데","song":"Bad Idea (MOONBIN&SANHA)","zh":["好像","迷失","了方向"]},
+    {"en":["A wound-filled ","yesterday",""],"ja":["傷だらけの","昨日",""],"keys":[{"hl":"어제","id":"w:어제"}],"line":"상처뿐인 어제","song":"Ghost Town (MOONBIN&SANHA)","zh":["满是伤痕的","昨天",""]},
+    {"en":["Close your ","eyes",", rockabye"],"ja":["","目","を閉じて、rockabye"],"keys":[{"hl":"눈","id":"w:눈"}],"line":"눈을 감아, rockabye","song":"WHO (MOONBIN&SANHA)","zh":["闭上","眼睛","，rockabye"]},
+    {"en":["","Unable to be stopped"," by anyone"],"ja":["誰にも","止められず",""],"keys":[{"hl":"막을 수 없이","id":"g:-(으)ㄹ 수 있어요"}],"line":"누구도 막을 수 없이","song":"Madness (MOONBIN&SANHA)","zh":["谁都","无法阻止",""]},
   ],
 };
