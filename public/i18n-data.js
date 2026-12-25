@@ -19,3 +19,371 @@ Object.assign(window.HL_I18N, {
 "録音データを読み取れませんでした。もう一度録音してください。": ["The recording could not be read. Please record again.", "无法读取录音数据。请重新录音。"],
 "端末内AI採点でエラーが起きました。軽量モデルで再採点するか、ブラウザ音声認識で読み直してください。": ["On-device AI scoring ran into an error. Re-score with the light model, or read again with browser speech recognition.", "设备内AI评分出错。请用轻量模型重新评分，或用浏览器语音识别重新朗读。"]
 });
+
+// Daily check 2026-12-25: winter/year-end words, grammar, native phrases
+Object.assign(window.HL_I18N, {
+ "380語のカード・検索・4択クイズ": [
+  "380 word cards, search, 4-choice quiz",
+  "380个单词卡・搜索・四选一测验"
+ ],
+ "76項目を例文と穴埋めクイズで": [
+  "76 items with example sentences and fill-in quizzes",
+  "76个项目，配例句和填空测验"
+ ],
+ "スラングと推し活用語100表現": [
+  "100 slang and fandom expressions",
+  "100个俚语和追星用语表达"
+ ],
+ "持ち帰り・包装": [
+  "takeout / wrapping",
+  "外带・包装"
+ ],
+ "旧正月（韓国の正月）": [
+  "Lunar New Year (Korean New Year)",
+  "春节（韩国新年）"
+ ],
+ "旧正月にはトッククを食べます。": [
+  "We eat tteokguk on Lunar New Year.",
+  "春节吃年糕汤。"
+ ],
+ "トックク（餅スープ）": [
+  "tteokguk (rice cake soup)",
+  "年糕汤"
+ ],
+ "新年にトッククを食べました。": [
+  "I ate tteokguk in the new year.",
+  "新年吃了年糕汤。"
+ ],
+ "お年玉": [
+  "New Year's money gift",
+  "压岁钱"
+ ],
+ "祖母からお年玉をもらいました。": [
+  "I received New Year's money from my grandmother.",
+  "从奶奶那里收到了压岁钱。"
+ ],
+ "韓服": [
+  "hanbok (traditional Korean clothing)",
+  "韩服"
+ ],
+ "旧正月に韓服を着ました。": [
+  "I wore hanbok on Lunar New Year.",
+  "春节穿了韩服。"
+ ],
+ "花火": [
+  "fireworks",
+  "烟花"
+ ],
+ "年末に花火を見ました。": [
+  "I watched fireworks at the end of the year.",
+  "年末看了烟花。"
+ ],
+ "カウントダウン": [
+  "countdown",
+  "倒计时"
+ ],
+ "一緒にカウントダウンをしました。": [
+  "We did the countdown together.",
+  "一起倒计时了。"
+ ],
+ "日の出": [
+  "sunrise",
+  "日出"
+ ],
+ "新年最初の日に日の出を見ました。": [
+  "I watched the sunrise on the first day of the new year.",
+  "在新年第一天看了日出。"
+ ],
+ "大掃除": [
+  "big year-end cleaning",
+  "大扫除"
+ ],
+ "年末に大掃除をしました。": [
+  "I did a big cleaning at the end of the year.",
+  "年末进行了大扫除。"
+ ],
+ "忘年会": [
+  "year-end party",
+  "忘年会（年终聚会）"
+ ],
+ "友達と忘年会をしました。": [
+  "I had a year-end party with friends.",
+  "和朋友办了年终聚会。"
+ ],
+ "新年会": [
+  "New Year party",
+  "新年聚会"
+ ],
+ "新年会で挨拶を交わしました。": [
+  "We exchanged greetings at the New Year party.",
+  "在新年聚会上互致问候。"
+ ],
+ "冬はみかんをたくさん食べます。": [
+  "I eat a lot of mandarins in winter.",
+  "冬天吃很多橘子。"
+ ],
+ "たい焼きを買って食べました。": [
+  "I bought and ate a taiyaki.",
+  "买了鲷鱼烧吃。"
+ ],
+ "ホットク": [
+  "hotteok (sweet Korean pancake)",
+  "糖饼"
+ ],
+ "ホットクは甘くて温かいです。": [
+  "Hotteok is sweet and warm.",
+  "糖饼又甜又热乎。"
+ ],
+ "焼き芋": [
+  "roasted sweet potato",
+  "烤红薯"
+ ],
+ "焼き芋を分け合って食べました。": [
+  "We shared a roasted sweet potato.",
+  "分着吃了烤红薯。"
+ ],
+ "おでん（練り物）": [
+  "fish cake (eomuk)",
+  "鱼饼"
+ ],
+ "寒い日はおでんのスープがおいしいです。": [
+  "Fish cake soup tastes great on cold days.",
+  "寒冷的日子里鱼饼汤很好喝。"
+ ],
+ "ニット帽": [
+  "knit hat",
+  "针织帽"
+ ],
+ "ニット帽をかぶって出かけました。": [
+  "I went out wearing a knit hat.",
+  "戴着针织帽出门了。"
+ ],
+ "ダウンジャケット": [
+  "padded jacket",
+  "羽绒服"
+ ],
+ "ダウンジャケットを着ると暖かいです。": [
+  "Wearing a padded jacket keeps you warm.",
+  "穿羽绒服很暖和。"
+ ],
+ "ホットチョコレート": [
+  "hot chocolate",
+  "热巧克力"
+ ],
+ "ホットチョコレートを飲みながら休みました。": [
+  "I rested while drinking hot chocolate.",
+  "一边喝热巧克力一边休息。"
+ ],
+ "ストーブ": [
+  "heater / stove",
+  "取暖炉"
+ ],
+ "ストーブのそばは温かいです。": [
+  "It's warm next to the heater.",
+  "取暖炉旁边很暖和。"
+ ],
+ "電気毛布": [
+  "electric blanket",
+  "电热毯"
+ ],
+ "電気毛布をつけて寝ました。": [
+  "I slept with the electric blanket on.",
+  "开着电热毯睡了。"
+ ],
+ "〜から／〜まで": [
+  "from ~ / until ~",
+  "从〜／到〜"
+ ],
+ "名詞+부터（開始）、名詞+까지（終了）": [
+  "noun + 부터 (start), noun + 까지 (end)",
+  "名词+부터（开始）、名词+까지（结束）"
+ ],
+ "朝から勉強します。": [
+  "I study from the morning.",
+  "从早上开始学习。"
+ ],
+ "夕方まで働きます。": [
+  "I work until the evening.",
+  "工作到傍晚。"
+ ],
+ "時間や場所の範囲を示す。": [
+  "Shows a range of time or place.",
+  "表示时间或地点的范围。"
+ ],
+ "〜したことがあります": [
+  "have done ~ before",
+  "曾经做过〜"
+ ],
+ "動詞語幹+(으)ㄴ 적이 있어요。否定は-(으)ㄴ 적이 없어요": [
+  "verb stem + (으)ㄴ 적이 있어요; negative: -(으)ㄴ 적이 없어요",
+  "动词词干+(으)ㄴ 적이 있어요。否定是-(으)ㄴ 적이 없어요"
+ ],
+ "韓国に行ったことがあります。": [
+  "I have been to Korea.",
+  "我去过韩国。"
+ ],
+ "この映画を見たことがありません。": [
+  "I have never seen this movie.",
+  "我没看过这部电影。"
+ ],
+ "経験の有無を表す。": [
+  "Expresses whether you have an experience.",
+  "表示有无经验。"
+ ],
+ "〜するように": [
+  "so that ~ / in order to ~",
+  "为了〜／以便〜"
+ ],
+ "動詞語幹+도록": [
+  "verb stem + 도록",
+  "动词词干+도록"
+ ],
+ "遅れないように早く出発します。": [
+  "I leave early so I won't be late.",
+  "为了不迟到，我早点出发。"
+ ],
+ "みんなが聞けるように大きな声で話してください。": [
+  "Please speak loudly so everyone can hear.",
+  "请大声说，让大家都能听见。"
+ ],
+ "目的や程度を表す。": [
+  "Expresses purpose or degree.",
+  "表示目的或程度。"
+ ],
+ "〜したあまり": [
+  "so ~ that ... (excessive)",
+  "由于过于〜而……"
+ ],
+ "動詞・形容詞語幹+(으)ㄴ 나머지": [
+  "verb/adjective stem + (으)ㄴ 나머지",
+  "动词・形容词词干+(으)ㄴ 나머지"
+ ],
+ "緊張しすぎたあまり、言葉を忘れてしまいました。": [
+  "I was so nervous that I forgot what to say.",
+  "因为太紧张，把要说的话忘了。"
+ ],
+ "嬉しさのあまり涙が出ました。": [
+  "I was so happy that tears came out.",
+  "高兴得流下了眼泪。"
+ ],
+ "感情や状態が行き過ぎた結果を表す。": [
+  "Expresses a result of an excessive feeling or state.",
+  "表示感情或状态过度的结果。"
+ ],
+ "新年は健康でいてください": [
+  "Stay healthy in the new year",
+  "新年请保重身体"
+ ],
+ "年始の挨拶で相手の健康を願う言葉。": [
+  "A New Year greeting wishing the other person good health.",
+  "新年问候中祝愿对方健康的话。"
+ ],
+ "丁寧な言い方で目上にも使える。": [
+  "Polite; can be used with superiors.",
+  "礼貌说法，对长辈也能用。"
+ ],
+ "今年も健康で幸せでいてください": [
+  "Wishing you health and happiness this year too",
+  "祝你今年也健康幸福"
+ ],
+ "年始の挨拶としてよく使う。": [
+  "Often used as a New Year greeting.",
+  "常用于新年问候。"
+ ],
+ "温かい年末をお過ごしください": [
+  "Have a warm end of the year",
+  "祝你度过一个温暖的年末"
+ ],
+ "年末の挨拶として送る言葉。": [
+  "A greeting sent at the end of the year.",
+  "年末送上的问候语。"
+ ],
+ "丁寧な言い方。": [
+  "A polite way to say it.",
+  "礼貌的说法。"
+ ],
+ "楽しいクリスマスをお過ごしください": [
+  "Have a merry Christmas",
+  "祝你圣诞快乐"
+ ],
+ "クリスマスの挨拶。": [
+  "A Christmas greeting.",
+  "圣诞节的问候。"
+ ],
+ "目上には즐거운 크리스마스 보내시길 바랍니다とも言う。": [
+  "To superiors, you can also say 즐거운 크리스마스 보내시길 바랍니다.",
+  "对长辈也可以说즐거운 크리스마스 보내시길 바랍니다。"
+ ],
+ "風邪をひかないように気をつけてね": [
+  "Take care not to catch a cold",
+  "注意别感冒了"
+ ],
+ "寒い日の気遣い。감기 조심해요より具体的な言い方。": [
+  "A caring phrase for cold days; more specific than 감기 조심해요.",
+  "寒冷日子里的关心。比감기 조심해요更具体。"
+ ],
+ "丁寧に言うときは감기 걸리지 않게 조심하세요。": [
+  "Politely: 감기 걸리지 않게 조심하세요.",
+  "礼貌说法是감기 걸리지 않게 조심하세요。"
+ ],
+ "道が滑るから気をつけてね": [
+  "Be careful, the road is slippery",
+  "路滑，小心点"
+ ],
+ "雪の日などに相手を気遣う言葉。": [
+  "Said to show care on snowy days and the like.",
+  "雪天等时候关心对方的话。"
+ ],
+ "丁寧に言うときは조심하세요。": [
+  "Politely: 조심하세요.",
+  "礼貌说法是조심하세요。"
+ ],
+ "雪がたくさん降っています": [
+  "It's snowing a lot",
+  "雪下得很大"
+ ],
+ "天気の話題で使う言い方。": [
+  "Used when talking about the weather.",
+  "谈论天气时用的说法。"
+ ],
+ "過去は눈이 많이 왔어요と言う。": [
+  "For the past, say 눈이 많이 왔어요.",
+  "过去时说눈이 많이 왔어요。"
+ ],
+ "手が冷たいです（寒さで）": [
+  "My hands are cold (from the cold)",
+  "手很冷（冻的）"
+ ],
+ "寒さで手が冷たく痛い感じを表す。차갑다より寒さの感覚に近い。": [
+  "Expresses hands feeling cold and sore from the cold; closer to the sensation of cold than 차갑다.",
+  "表示因寒冷手冻得发疼。比차갑다更接近寒冷的感觉。"
+ ],
+ "そのまま丁寧な言い方として使える。": [
+  "Can be used as-is as a polite form.",
+  "可直接作为礼貌说法使用。"
+ ],
+ "布団の外は危険だ（寒くて出たくない）": [
+  "Outside the blanket is dangerous (too cold to get out)",
+  "被窝外面很危险（冷得不想出去）"
+ ],
+ "寒い朝などに使うユーモアのある言い方。": [
+  "A humorous phrase for cold mornings.",
+  "寒冷早晨等时候用的幽默说法。"
+ ],
+ "くだけた表現。目上には使わない。": [
+  "Casual expression; don't use with superiors.",
+  "随意表达。不要对长辈使用。"
+ ],
+ "家でゆっくり休もう": [
+  "Let's rest well at home",
+  "在家好好休息吧"
+ ],
+ "親しい相手への提案。": [
+  "A suggestion to someone close.",
+  "对亲近的人的提议。"
+ ],
+ "目上には집에서 푹 쉬세요と言う。": [
+  "To superiors, say 집에서 푹 쉬세요.",
+  "对长辈说집에서 푹 쉬세요。"
+ ]
+});
