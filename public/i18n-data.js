@@ -387,3 +387,10 @@ Object.assign(window.HL_I18N, {
   "对长辈说집에서 푹 쉬세요。"
  ]
 });
+
+// Auto lesson level-up (mastered -> next level)
+Object.assign(window.HL_I18N, {
+"レベルアップ！": ["Level up!", "升级了！"],
+"完璧に覚えました！": ["Mastered!", "完全记住了！"],
+"ミックスでは自動レベルアップ判定はしません。レベルを選んで練習してね。": ["Mix lessons do not count toward auto level-up. Pick a level to practise.", "混合课程不计入自动升级判定。请选择一个等级练习。"]
+});
