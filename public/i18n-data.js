@@ -394,3 +394,379 @@ Object.assign(window.HL_I18N, {
 "完璧に覚えました！": ["Mastered!", "完全记住了！"],
 "ミックスでは自動レベルアップ判定はしません。レベルを選んで練習してね。": ["Mix lessons do not count toward auto level-up. Pick a level to practise.", "混合课程不计入自动升级判定。请选择一个等级练习。"]
 });
+
+// 2026-12-26 daily check: body/health words, grammar, caring phrases
+Object.assign(window.HL_I18N, {
+ "風邪": [
+  "a cold",
+  "感冒"
+ ],
+ "風邪をひきました。": [
+  "I caught a cold.",
+  "我感冒了。"
+ ],
+ "熱": [
+  "a fever",
+  "发烧"
+ ],
+ "熱があります。": [
+  "I have a fever.",
+  "我发烧了。"
+ ],
+ "咳": [
+  "a cough",
+  "咳嗽"
+ ],
+ "咳が出ます。": [
+  "I have a cough.",
+  "我咳嗽。"
+ ],
+ "鼻水": [
+  "a runny nose",
+  "鼻涕"
+ ],
+ "鼻水が出ます。": [
+  "My nose is running.",
+  "我流鼻涕。"
+ ],
+ "のど": [
+  "throat",
+  "喉咙"
+ ],
+ "のどが痛いです。": [
+  "My throat hurts.",
+  "我喉咙痛。"
+ ],
+ "頭": [
+  "head",
+  "头"
+ ],
+ "頭が痛いです。": [
+  "My head hurts.",
+  "我头痛。"
+ ],
+ "肩": [
+  "shoulder",
+  "肩膀"
+ ],
+ "肩がこっています。": [
+  "My shoulders are stiff.",
+  "我肩膀很酸。"
+ ],
+ "腰": [
+  "lower back",
+  "腰"
+ ],
+ "腰が痛いです。": [
+  "My lower back hurts.",
+  "我腰痛。"
+ ],
+ "膝": [
+  "knee",
+  "膝盖"
+ ],
+ "膝をけがしました。": [
+  "I hurt my knee.",
+  "我膝盖受伤了。"
+ ],
+ "手": [
+  "hand",
+  "手"
+ ],
+ "手を洗いました。": [
+  "I washed my hands.",
+  "我洗了手。"
+ ],
+ "足": [
+  "foot",
+  "脚"
+ ],
+ "足が冷たいです。": [
+  "My feet are cold.",
+  "我的脚很凉。"
+ ],
+ "耳": [
+  "ear",
+  "耳朵"
+ ],
+ "耳が痛いです。": [
+  "My ear hurts.",
+  "我耳朵痛。"
+ ],
+ "鼻": [
+  "nose",
+  "鼻子"
+ ],
+ "鼻が詰まっています。": [
+  "My nose is stuffed up.",
+  "我鼻子堵住了。"
+ ],
+ "口": [
+  "mouth",
+  "嘴"
+ ],
+ "口を開けてください。": [
+  "Please open your mouth.",
+  "请张开嘴。"
+ ],
+ "歯": [
+  "tooth",
+  "牙齿"
+ ],
+ "歯を磨きました。": [
+  "I brushed my teeth.",
+  "我刷了牙。"
+ ],
+ "お腹": [
+  "stomach",
+  "肚子"
+ ],
+ "お腹が空いています。": [
+  "I am hungry.",
+  "我肚子饿了。"
+ ],
+ "背中": [
+  "back",
+  "背"
+ ],
+ "背中がかゆいです。": [
+  "My back is itchy.",
+  "我背很痒。"
+ ],
+ "額": [
+  "forehead",
+  "额头"
+ ],
+ "額が広いです。": [
+  "My forehead is broad.",
+  "我的额头很宽。"
+ ],
+ "指": [
+  "finger",
+  "手指"
+ ],
+ "指をけがしました。": [
+  "I hurt my finger.",
+  "我手指受伤了。"
+ ],
+ "心臓": [
+  "heart",
+  "心脏"
+ ],
+ "心臓が速く鼓動しています。": [
+  "My heart is beating fast.",
+  "我的心脏跳得很快。"
+ ],
+ "〜で（手段）／〜へ（方向）": [
+  "by (means) / to, toward (direction)",
+  "用（方式）／向（方向）"
+ ],
+ "パッチムあり+으로、なし・ㄹパッチム+로": [
+  "으로 after a final consonant; 로 after a vowel or ㄹ",
+  "有收音加으로，无收音或ㄹ收音加로"
+ ],
+ "バスで学校に行きます。": [
+  "I go to school by bus.",
+  "我坐公交车去学校。"
+ ],
+ "左へ行ってください。": [
+  "Please go to the left.",
+  "请往左走。"
+ ],
+ "手段・道具と方向を表す。서울로（ソウルへ）のように地名にも付く。": [
+  "Expresses means/tools and direction. Also attaches to place names, as in 서울로 (to Seoul).",
+  "表示方式、工具和方向。也可以接在地名后，如서울로（去首尔）。"
+ ],
+ "〜くなります／〜ようになります": [
+  "to become ~",
+  "变得~"
+ ],
+ "形容詞・動詞の語幹+아/어（ㅏ・ㅗは아、それ以外は어、하다→해）+지다": [
+  "adjective/verb stem + 아/어 (아 after ㅏ/ㅗ, 어 otherwise, 하다→해) + 지다",
+  "形容词/动词词干+아/어（ㅏ、ㅗ后用아，其余用어，하다→해）+지다"
+ ],
+ "天気が寒くなりました。": [
+  "The weather has turned cold.",
+  "天气变冷了。"
+ ],
+ "韓国語が易しくなりました。": [
+  "Korean has become easier.",
+  "韩语变得容易了。"
+ ],
+ "状態の変化を表す。좋아지다（良くなる）・많아지다（多くなる）のように使う。": [
+  "Expresses a change of state, as in 좋아지다 (to get better) and 많아지다 (to increase).",
+  "表示状态的变化，如좋아지다（变好）、많아지다（变多）。"
+ ],
+ "〜な方です（傾向）": [
+  "tends to be ~ (inclination)",
+  "算是~的（倾向）"
+ ],
+ "動詞現在-는 편이다、形容詞-(으)ㄴ 편이다。過去は-(으)ㄴ 편이었다": [
+  "verbs (present): -는 편이다; adjectives: -(으)ㄴ 편이다; past: -(으)ㄴ 편이었다",
+  "动词现在时-는 편이다，形容词-(으)ㄴ 편이다。过去时是-(으)ㄴ 편이었다"
+ ],
+ "私は朝早く起きる方です。": [
+  "I tend to get up early in the morning.",
+  "我算是早上起得早的人。"
+ ],
+ "この料理は辛い方です。": [
+  "This dish is on the spicy side.",
+  "这道菜算是比较辣的。"
+ ],
+ "断定を避けて、どちらかといえばそうだという傾向を表す。": [
+  "Avoids a flat assertion and expresses a general tendency.",
+  "避免断言，表示大致如此的倾向。"
+ ],
+ "〜するまでもなく、この上なく": [
+  "needless to say; beyond compare",
+  "无需~；无比~"
+ ],
+ "動詞・形容詞の語幹＋(으)ㄹ 나위 없이。더할 나위 없이（この上なく）の形でよく使う。": [
+  "verb/adjective stem + (으)ㄹ 나위 없이; often in 더할 나위 없이 (beyond compare).",
+  "动词/形容词词干＋(으)ㄹ 나위 없이。常用于더할 나위 없이（无比）。"
+ ],
+ "言うまでもなく、彼はチームで最も頼りになる選手だ。": [
+  "Needless to say, he is the most reliable player on the team.",
+  "不用说，他是队里最可靠的选手。"
+ ],
+ "今日の天気はこの上なく晴れて暖かかった。": [
+  "Today's weather was as clear and warm as could be.",
+  "今天的天气无比晴朗温暖。"
+ ],
+ "説明や追加の余地がないほど確かであること、程度が極限であることを表す。あり得ないという-(으)ㄹ 턱이 없다と区別する。": [
+  "Shows something is so certain that no explanation is needed, or that a degree is at its limit. Distinguish from -(으)ㄹ 턱이 없다 (no way that ~).",
+  "表示确凿到无需说明，或程度达到极限。与表示不可能的-(으)ㄹ 턱이 없다区分。"
+ ],
+ "この上なく幸せです。": [
+  "I am as happy as can be.",
+  "我无比幸福。"
+ ],
+ "言うまでもなく、彼は頼りになる選手だ。": [
+  "Needless to say, he is a reliable player.",
+  "不用说，他是个可靠的选手。"
+ ],
+ "天気はこの上なく晴れていた。": [
+  "The weather was as clear as could be.",
+  "天气无比晴朗。"
+ ],
+ "頑張ってね・元気出してね": [
+  "Hang in there / Cheer up",
+  "加油／打起精神来"
+ ],
+ "落ち込んでいる相手や、挑戦する相手を励ます一言。": [
+  "A word of encouragement for someone feeling down or taking on a challenge.",
+  "鼓励情绪低落或正在挑战的人的一句话。"
+ ],
+ "目上には힘내세요と言う。": [
+  "To superiors, say 힘내세요.",
+  "对长辈说힘내세요。"
+ ],
+ "無理しないでね": [
+  "Don't push yourself",
+  "不要勉强自己"
+ ],
+ "体調が悪そうな相手や、頑張りすぎている相手を気遣う言葉。": [
+  "Said to care for someone who seems unwell or is overworking.",
+  "关心看起来不舒服或太拼命的人时说。"
+ ],
+ "丁寧に言うときは무리하지 마세요。": [
+  "Politely: 무리하지 마세요.",
+  "礼貌说法是무리하지 마세요。"
+ ],
+ "体に気をつけてね": [
+  "Take care of your health",
+  "注意身体"
+ ],
+ "寒い日や体調を崩しやすい時期に相手を気遣う言葉。": [
+  "A caring phrase for cold days or seasons when people get sick easily.",
+  "寒冷日子或容易生病的时期关心对方的话。"
+ ],
+ "目上には몸 조심하세요と言う。": [
+  "To superiors, say 몸 조심하세요.",
+  "对长辈说몸 조심하세요。"
+ ],
+ "体調が悪いです": [
+  "I feel unwell",
+  "我身体不舒服"
+ ],
+ "自分の体調がすぐれないことを伝える言い方。": [
+  "Used to say you are not feeling well.",
+  "表示自己身体不舒服的说法。"
+ ],
+ "そのまま丁寧な言い方として使える。": [
+  "Can be used as-is as a polite form.",
+  "可直接作为礼貌说法使用。"
+ ],
+ "頭痛を伝える基本の言い方。": [
+  "The basic way to say you have a headache.",
+  "表示头痛的基本说法。"
+ ],
+ "発熱していることを伝える言い方。": [
+  "Used to say you have a fever.",
+  "表示发烧的说法。"
+ ],
+ "薬飲んだ？": [
+  "Did you take your medicine?",
+  "吃药了吗？"
+ ],
+ "体調が悪い相手に、薬を飲んだか確認する聞き方。": [
+  "Asking someone unwell whether they took their medicine.",
+  "问身体不舒服的人是否吃了药。"
+ ],
+ "目上には약 드셨어요?と言う。": [
+  "To superiors, say 약 드셨어요?",
+  "对长辈说약 드셨어요?"
+ ],
+ "病院に行ってみて": [
+  "You should see a doctor",
+  "去医院看看吧"
+ ],
+ "体調が悪い相手に受診を勧める言い方。": [
+  "Recommending that someone unwell see a doctor.",
+  "劝身体不舒服的人去看医生。"
+ ],
+ "丁寧に言うときは병원에 가 보세요。": [
+  "Politely: 병원에 가 보세요.",
+  "礼貌说法是병원에 가 보세요。"
+ ],
+ "ちゃんと食べてね": [
+  "Make sure you eat properly",
+  "好好吃饭"
+ ],
+ "食事を抜きがちな相手を気遣う言葉。챙겨 먹다は「忘れずに食べる」という意味。": [
+  "Caring words for someone who tends to skip meals. 챙겨 먹다 means to make sure to eat.",
+  "关心容易不吃饭的人。챙겨 먹다是“记得吃饭”的意思。"
+ ],
+ "目上には잘 챙겨 드세요と言う。": [
+  "To superiors, say 잘 챙겨 드세요.",
+  "对长辈说잘 챙겨 드세요。"
+ ],
+ "水をたくさん飲んでね": [
+  "Drink plenty of water",
+  "多喝水"
+ ],
+ "暑い日や体調が悪いときに相手を気遣う言葉。": [
+  "A caring phrase for hot days or when someone is unwell.",
+  "炎热日子或身体不舒服时关心对方的话。"
+ ],
+ "丁寧に言うときは물 많이 마시세요。": [
+  "Politely: 물 많이 마시세요.",
+  "礼貌说法是물 많이 마시세요。"
+ ],
+ "400語のカード・検索・4択クイズ": [
+  "400 word cards, search, and 4-choice quizzes",
+  "400个单词卡片、搜索和四选一测验"
+ ],
+ "80項目を例文と穴埋めクイズで": [
+  "80 grammar points with examples and fill-in quizzes",
+  "80个语法点，附例句和填空测验"
+ ],
+ "スラングと推し活用語110表現": [
+  "110 slang and fandom expressions",
+  "110个俚语和追星用语"
+ ],
+ "自動詞・受動の語幹+아/어（ㅏ・ㅗは아、それ以外は어、하다→해）+있다": [
+  "intransitive/passive stem + 아/어 (아 after ㅏ/ㅗ, 어 otherwise, 하다→해) + 있다",
+  "自动词/被动词干+아/어（ㅏ、ㅗ后用아，其余用어，하다→해）+있다"
+ ]
+});
