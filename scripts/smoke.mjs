@@ -294,6 +294,8 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
         '日本語レッスン開始前のミニキャラは大きい文字が日本語で小さい文字が地の文');
       check(document.querySelectorAll('[data-jp-lesson-sentlen]').length === 2,
         '日本語レッスンの開始画面で文章の長さを選べる');
+      check((document.querySelector('#jpLessonRoot')?.textContent || '').includes('자동 레벨업'),
+        '日本語レッスンの開始画面に自動レベルアップの案内がある');
       check((document.querySelector('#jpLessonRoot')?.textContent || '').includes('새로 배우는 것 3개') &&
         (document.querySelector('#jpLessonRoot')?.textContent || '').includes('발음 3번'),
         '日本語レッスンの開始画面に新出3つ・発音3回のカードがある');
@@ -460,8 +462,8 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
     check(advWords.length === 30 && advWords.every(x => x.exShort && x.exShort.length < x.ex.length),
       '上級単語30語すべてに短い例文がある');
     const advGrammar = window.HL_DATA.grammar.filter(x => x.level.includes('上級'));
-    check(advGrammar.length === 17 && advGrammar.every(x => x.ex1Short && x.ex2Short),
-      '上級文法17項目すべてに短い例文がある');
+    check(advGrammar.length === 18 && advGrammar.every(x => x.ex1Short && x.ex2Short),
+      '上級文法18項目すべてに短い例文がある');
     const advTest = window.HL_DATA.levelTestStages.find(x => x.id === 'advanced').questions;
     check(advTest.slice(0, 10).every(x => x.qShort) &&
       advTest.filter(x => x.field === 'リスニング').every(x => x.extraShort && x.optionsShort?.length === 4) &&
@@ -503,6 +505,50 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       '入門の書き取りは正解1つの4択になる');
     check(dictQs[1].blank?.display.includes('＿＿＿') && !!dictQs[1].blank?.answer,
       '初級の書き取りは空欄1単語になる');
+    // 自動レベルアップ: たまたま1回では上がらず、直近5回すべて
+    // 正解率90%以上（どの回も70%以上・正解した言葉16種類以上）で
+    // 初めて「完璧」と判断する。悪い回は窓から外れれば回復する。
+    const mastery = window.eval(`(() => {
+      const lesson = (tag, okCount, total = 8, reuse = false) =>
+        Array.from({length: total}, (_, i) => ({
+          itemId: reuse ? 'w:same' + i : 'w:' + tag + '-' + i, ok: i < okCount}));
+      let e = null, flags = [];
+      for(let i = 0; i < 5; i++){
+        const r = recordLessonMastery(e, lesson('a' + i, 8));
+        e = r.entry; flags.push(r.mastered);
+      }
+      const perfect5 = flags.join(',');
+      let e2 = null, badFlag = null;
+      for(let i = 0; i < 4; i++) e2 = recordLessonMastery(e2, lesson('b' + i, 8)).entry;
+      badFlag = recordLessonMastery(e2, lesson('b4', 4)).mastered;
+      let e3 = null, lowFlag = null;
+      for(let i = 0; i < 5; i++){
+        const r = recordLessonMastery(e3, lesson('c' + i, 6));
+        e3 = r.entry; lowFlag = r.mastered;
+      }
+      let e4 = null, reuseFlag = null;
+      for(let i = 0; i < 5; i++){
+        const r = recordLessonMastery(e4, lesson('d' + i, 8, 8, true));
+        e4 = r.entry; reuseFlag = r.mastered;
+      }
+      // 悪い回が窓から外れるまで完璧を続けると上がる
+      let e5 = null, recoverFlag = false;
+      for(let i = 0; i < 5; i++) e5 = recordLessonMastery(e5, lesson('e' + i, 4)).entry;
+      for(let i = 0; i < 5; i++){
+        const r = recordLessonMastery(e5, lesson('f' + i, 8));
+        e5 = r.entry; recoverFlag = r.mastered;
+      }
+      return {perfect5, badFlag, lowFlag, reuseFlag, recoverFlag,
+        promotedOnce: !!e.promotedAt &&
+          !recordLessonMastery(e, lesson('g', 8)).mastered};
+    })()`);
+    check(mastery.perfect5 === 'false,false,false,false,true',
+      '自動レベルアップは1回では上がらず直近5回完璧で上がる');
+    check(mastery.badFlag === false && mastery.lowFlag === false &&
+      mastery.reuseFlag === false,
+      '自動レベルアップは悪い回・正解率不足・同じ言葉だけでは上がらない');
+    check(mastery.recoverFlag === true && mastery.promotedOnce,
+      '自動レベルアップは悪い回が窓から外れれば上がり、繰り返し上がらない');
     // 発音チェックが定期的に認識しなくなる対策: 空の聞き取り結果は
     // 劣化したAIセッションを捨てて同じ録音を聞き直し、忙しい状態も
     // 残らない。録音中にお手本を押しても再生セッションへ切り替えない。
@@ -531,9 +577,9 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       advPicked.slice(4).every(x => x.advStage === 3),
       '上級レベル判定は前半が入口、後半が終盤になる');
     // 空欄補充は訳に沿って答えが1つに決まる形にする
-    check(window.HL_DATA.grammar.length === 76 &&
+    check(window.HL_DATA.grammar.length === 80 &&
       window.HL_DATA.grammar.every(g => g.quizJa && g.quiz.includes('___')),
-      '文法76項目すべての空欄補充に文の訳がある');
+      '文法80項目すべての空欄補充に文の訳がある');
     check(window.HL_DATA.levelTestStages.every(stage =>
       stage.questions.filter(q => q.field === '文法' && q.q.includes('___'))
         .every(q => /（[^）]+）/.test(q.q))),
