@@ -768,5 +768,17 @@ Object.assign(window.HL_I18N, {
  "自動詞・受動の語幹+아/어（ㅏ・ㅗは아、それ以外は어、하다→해）+있다": [
   "intransitive/passive stem + 아/어 (아 after ㅏ/ㅗ, 어 otherwise, 하다→해) + 있다",
   "自动词/被动词干+아/어（ㅏ、ㅗ后用아，其余用어，하다→해）+있다"
+ ],
+ "AIモデルの保存データを直して、もう一度読み込んでいます…": [
+  "Repairing the saved AI model data and loading it again…",
+  "正在修复 AI 模型的保存数据并重新加载…"
+ ],
+ "マイクの起動に時間がかかっています。もう一度録音ボタンを押してください。ほかのアプリがマイクを使っている場合は閉じてから試してください。": [
+  "The microphone is taking a while to start. Please press the record button again. If another app is using the microphone, close it and try again.",
+  "麦克风启动需要一些时间。请再次按下录音按钮。如果其他应用正在使用麦克风，请先关闭它再试。"
+ ],
+ "音声認識が応答しませんでした。録音してAI採点をもう一度試してください。": [
+  "Speech recognition did not respond. Please try recording for AI scoring again.",
+  "语音识别没有响应。请再次录音进行 AI 评分。"
  ]
 });

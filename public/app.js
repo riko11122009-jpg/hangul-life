@@ -2312,9 +2312,10 @@ function viewJapanesePreview(section = 'home'){
     let finished = false;
     const stopRec = () => { try{ rec.stop(); }catch{} };
     const timer = setTimeout(stopRec, 12000);
+    const watchdog = setTimeout(() => finish(), 14000);
     const finish = () => {
       if(finished) return; finished = true;
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(watchdog);
       clearActiveMicStop(stopRec);
       restorePlaybackAfterMicrophone();
       if(btn) btn.disabled = false;
@@ -2326,7 +2327,10 @@ function viewJapanesePreview(section = 'home'){
       out.innerHTML = renderPronunciationFeedback(target, heard, {passScore: 70, sourceLabel: ui.recog});
       addXp(score >= 70 ? 15 : 5, 'Japanese pronunciation');
     };
-    rec.onerror = () => { out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`; };
+    rec.onerror = () => {
+      out.innerHTML = `<div class="feedback bad">${esc(ui.speakLead)}</div>`;
+      setTimeout(finish, 600);
+    };
     rec.onend = finish;
     // 'playback' (set by every tap for TTS) makes recognition fail
     // on iOS; switch to the mic session first, like the other paths.
@@ -4658,22 +4662,54 @@ function encodeWav16k(samples){
   }
   return new Blob([buffer], {type:'audio/wav'});
 }
+// Every audio wait gets a deadline. On iOS an interrupted
+// AudioContext can leave resume() / decodeAudioData() pending
+// forever; without a cap the check sat on "音声を準備しています…"
+// and recognition looked completely dead, with no error to retry from.
+function withAudioTimeout(promise, ms, label){
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label)), ms); })
+  ]);
+}
+const settleWithin = (promise, ms) =>
+  withAudioTimeout(promise, ms, 'settle_timeout').then(v => v, () => null);
+// getUserMedia can also hang (ignored permission prompt, another
+// app holding the mic on iOS), leaving both buttons disabled. Cap
+// the wait; a stream that arrives after the cap is released at once.
+function getUserMediaWithTimeout(constraints, ms = 20000){
+  const pending = navigator.mediaDevices.getUserMedia(constraints);
+  return withAudioTimeout(pending, ms, 'mic_timeout').catch(err => {
+    if(err?.message === 'mic_timeout'){
+      pending.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
+      const e = new Error('mic_timeout'); e.name = 'TimeoutError';
+      throw e;
+    }
+    throw err;
+  });
+}
 async function blobToSamples16k(blob){
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   const OfflineCtx0 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if(!AudioCtx && !OfflineCtx0) throw new Error('no_audio_context');
   const ctx = AudioCtx ? new AudioCtx() : new OfflineCtx0(1, 1, 16000);
   try{
-    await ctx.resume?.().catch(()=>{});
+    // A suspended/interrupted context may never answer resume();
+    // decode is attempted anyway after a short wait.
+    await settleWithin(ctx.resume?.() || Promise.resolve(), 3000);
     let decoded;
     try{
-      decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+      decoded = await withAudioTimeout(
+        ctx.decodeAudioData(await blob.arrayBuffer()), 15000, 'audio_decode_timeout');
     }catch(firstErr){
       // Some iOS/Android builds reject the recorder's container in a
       // realtime context but accept it in an offline one (and the
       // reverse). A fresh arrayBuffer is needed: decode detaches it.
       if(!OfflineCtx0) throw firstErr;
-      decoded = await new OfflineCtx0(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+      decoded = await withAudioTimeout(
+        new OfflineCtx0(1, 1, 16000).decodeAudioData(await blob.arrayBuffer()),
+        15000, 'audio_decode_timeout');
     }
     const frames = Math.max(1, Math.min(Math.ceil(decoded.duration * 16000), 16000 * 30));
     const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -4681,14 +4717,15 @@ async function blobToSamples16k(blob){
     const offline = new OfflineCtx(1, frames, 16000);
     const src = offline.createBufferSource();
     src.buffer = decoded; src.connect(offline.destination); src.start();
-    const rendered = await offline.startRendering();
+    const rendered = await withAudioTimeout(offline.startRendering(), 15000, 'audio_decode_timeout');
     // Copy: the rendered buffer's channel data may be detached/reused later.
     return new Float32Array(rendered.getChannelData(0));
   } finally {
-    // Await the close: creating a fresh AudioContext per check and
-    // leaving closes pending piles contexts up until iOS starts
-    // refusing / silencing new ones after several checks.
-    try{ await ctx.close?.(); }catch{}
+    // Await the close (capped): creating a fresh AudioContext per
+    // check and leaving closes pending piles contexts up until iOS
+    // starts refusing / silencing new ones after several checks,
+    // but a close that never answers must not wedge the check either.
+    try{ await settleWithin(ctx.close?.() || Promise.resolve(), 2000); }catch{}
   }
 }
 async function blobToWav16k(blob){
@@ -4744,14 +4781,50 @@ let localTranscribeBusy = false;
 let localTranscriberUses = 0;
 const ASR_RECYCLE_AFTER_USES = 10;
 function withAsrTimeout(promise, ms, label){
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
-  ]);
+  return withAudioTimeout(promise, ms, label);
+}
+// Disposing a hung / timed-out WASM session can itself hang forever
+// on mobile Safari. The previous fix awaited dispose() with no cap,
+// so one timeout wedged transcribeOnDevice behind the busy flag and
+// every later check was dead until a manual reload. Disposal is now
+// best-effort with a deadline; a session that only finishes loading
+// after we gave up on it is disposed when it eventually arrives.
+async function disposeTranscriberPromise(prev){
+  if(!prev) return;
+  let disposed = false;
+  const disposeOld = async old => {
+    if(!old?.dispose || disposed) return;
+    disposed = true;
+    try{ await settleWithin(old.dispose(), 2500); }catch{}
+  };
+  let gaveUp = false;
+  Promise.resolve(prev).then(old => { if(gaveUp) disposeOld(old); }).catch(() => {});
+  const old = await settleWithin(prev, 2500);
+  if(old) await disposeOld(old);
+  else gaveUp = true;
+}
+// A half-downloaded / corrupted model in Cache Storage makes every
+// later load fail the same way, and resetting the session does not
+// touch the cache. Clear the Transformers.js cache once per page
+// load after a failure so the next attempt re-downloads cleanly.
+let asrCacheCleared = false;
+async function clearAsrModelCache(){
+  if(asrCacheCleared || !window.caches?.delete) return;
+  asrCacheCleared = true;
+  try{ await settleWithin(caches.delete('transformers-cache'), 3000); }catch{}
+}
+function isIosDevice(ua = navigator.userAgent || '', platform = navigator.platform || '',
+    maxTouchPoints = navigator.maxTouchPoints || 0){
+  return /iPhone|iPad|iPod/.test(ua) || (platform === 'MacIntel' && maxTouchPoints > 1);
 }
 function resolveAsrModelKey(){
   if(state.asrModel === 'base' || state.asrModel === 'tiny') return state.asrModel;
   try{ if(localStorage.getItem(ASR_FALLBACK_KEY) === '1') return 'tiny'; }catch{}
+  // Auto on iOS starts with the light model: the base model's WASM
+  // session is heavy enough on Safari to hang or get the tab killed
+  // before the base->tiny fallback can run or be remembered, which
+  // reads as "recognition is dead". Base stays available manually.
+  if(isIosDevice()) return 'tiny';
   const conn = navigator.connection || {};
   if(conn.saveData) return 'tiny';
   if(['slow-2g','2g','3g'].includes(conn.effectiveType || '')) return 'tiny';
@@ -4769,8 +4842,9 @@ function loadLocalTranscriber(onProgress, modelKey){
   localTranscriberKey = modelKey;
   localTranscriberReady = false;
   localTranscriberPromise = (async () => {
-    // Free the other model's memory before loading this one.
-    if(previous){ try{ const old = await previous; await old?.dispose?.(); }catch{} }
+    // Free the other model's memory before loading this one
+    // (capped: a hung previous session must not block this load).
+    await disposeTranscriberPromise(previous);
     const { pipeline, env } = await importTransformers();
     env.allowLocalModels = false;
     // Single-threaded WASM avoids SharedArrayBuffer/COOP-COEP requirements
@@ -4884,7 +4958,7 @@ async function resetLocalTranscriber(){
   localTranscriberKey = '';
   localTranscriberReady = false;
   localTranscriberUses = 0;
-  if(prev){ try{ const old = await prev; await old?.dispose?.(); }catch{} }
+  await disposeTranscriberPromise(prev);
 }
 async function transcribeOnDevice(samples, onProgress, target, lang = 'ko', variant = {}){
   if(localTranscribeBusy) throw new Error('busy');
@@ -4940,7 +5014,14 @@ async function transcribeOnDevice(samples, onProgress, target, lang = 'ko', vari
           lastErr = err;
           // A failed / timed-out session can poison later attempts
           // on mobile Safari; drop it before trying the next route.
+          // A corrupted cached model fails identically forever, so
+          // clear that cache once and let the next route (or the
+          // next recording) download a clean copy.
           await resetLocalTranscriber();
+          if(!asrCacheCleared){
+            onProgress?.({percent: null, status: 'cache', modelKey: attempt.key});
+            await clearAsrModelCache();
+          }
           break;
         }
       }
@@ -5053,11 +5134,15 @@ function viewSpeak(){
     let bestHeard = '', bestScore = -1, interimHeard = '', finished = false, errored = false;
     const stopRec = () => { try{ rec.stop(); }catch{} };
     const timer = setTimeout(stopRec, 12000);
+    // iOS sometimes never fires onend after an error / stop, which
+    // left the button disabled and the mic session stuck. The
+    // watchdog always releases both.
+    const watchdog = setTimeout(() => finish(), 14000);
     const finish = () => {
       if(finished) return; finished = true;
       clearActiveMicStop(stopRec);
       restorePlaybackAfterMicrophone();
-      clearTimeout(timer); btn.disabled = false;
+      clearTimeout(timer); clearTimeout(watchdog); btn.disabled = false;
       const heard = bestHeard || interimHeard;
       if(heard){ showScore(heard, $('#speakResult'), '聞き取り結果'); return; }
       if(!errored){
@@ -5095,6 +5180,7 @@ function viewSpeak(){
       };
       $('#speakResult').innerHTML=`<div class="feedback bad">${esc(messages[e.error] || '音声認識でエラーが起きました。AI採点を使ってください。')}${aiGuideButton}</div>`;
       bindAiGuide($('#speakResult'));
+      setTimeout(finish, 600);
     };
     rec.onend = finish;
     prepareForMicrophone();
@@ -5129,8 +5215,37 @@ function mountAiPronunciation(area, opts = {}){
   let recorder = null, chunks = [], recordTimer = null, recordStartedAt = 0;
   let meterTimer = null, meterSource = null, levelPeakHold = 0;
   let lastPlayerUrl = null;
+  let currentStream = null, recordingMime = '', stopHandled = true, stopWatchdog = null;
   const setButtons = recording => { recordBtn.disabled = recording; stopBtn.disabled = !recording; };
-  const stopRecording = () => { if(recorder?.state === 'recording') recorder.stop(); };
+  // Single exit path for a recording. MediaRecorder.onstop does not
+  // always fire on iOS after an interruption; the watchdog in
+  // stopRecording runs this anyway so the mic, buttons and audio
+  // session are always released and the captured chunks still score.
+  function finishRecording(){
+    if(stopHandled) return;
+    stopHandled = true;
+    clearTimeout(stopWatchdog);
+    clearInterval(recordTimer);
+    stopMeter();
+    clearActiveMicStop(stopRecording);
+    try{ currentStream?.getTracks().forEach(t => t.stop()); }catch{}
+    currentStream = null;
+    restorePlaybackAfterMicrophone();
+    setButtons(false);
+    const blob = new Blob(chunks, {type: recorder?.mimeType || recordingMime || 'audio/webm'});
+    if(!blob.size){
+      result.innerHTML = '<div class="feedback bad">録音できませんでした。もう一度試してください。</div>';
+      opts.onError?.();
+      return;
+    }
+    aiScore(blob);
+  }
+  const stopRecording = () => {
+    if(recorder?.state !== 'recording') return;
+    try{ recorder.stop(); }catch{}
+    clearTimeout(stopWatchdog);
+    stopWatchdog = setTimeout(finishRecording, 3000);
+  };
   const volumeNote = (analysis, gain) => {
     if(!analysis) return '';
     const label = volumeLevelLabel(analysis);
@@ -5177,10 +5292,20 @@ function mountAiPronunciation(area, opts = {}){
       const timer = setTimeout(stopRec, 12000);
       const finish = () => {
         if(done) return; done = true;
-        clearTimeout(timer);
+        clearTimeout(timer); clearTimeout(watchdog);
         clearActiveMicStop(stopRec);
         restorePlaybackAfterMicrophone();
       };
+      // If neither result, error nor end ever arrives (seen on
+      // iOS), release the mic session and offer the retry routes
+      // instead of sitting on "聞き取っています…" forever.
+      const watchdog = setTimeout(() => {
+        if(done) return;
+        finish();
+        result.innerHTML = `<div class="feedback bad">音声認識が応答しませんでした。録音してAI採点をもう一度試してください。${fallbackButtonsHtml()}</div>${player}`;
+        bindFallbackButtons(blob, player, meta);
+        opts.onError?.();
+      }, 14000);
       rec.onresult = e => {
         finish();
         let best = '', bestScore = -1;
@@ -5261,6 +5386,8 @@ function mountAiPronunciation(area, opts = {}){
           phase = '高精度モデルが重かったので、軽量モデルで聞き取っています…';
         } else if(p.status === 'retry'){
           phase = '聞き取れなかったので、AIを立て直してもう一度聞き直しています…';
+        } else if(p.status === 'cache'){
+          phase = 'AIモデルの保存データを直して、もう一度読み込んでいます…';
         } else if(p.percent !== null && p.percent !== undefined){
           const mb = p.total ? ` ${(p.loaded/1048576).toFixed(1)} / ${(p.total/1048576).toFixed(1)}MB` : '';
           phase = `AIモデルをダウンロードしています ${p.percent}%${mb}（初回のみ。Wi-Fi推奨、次回から速くなります）…`;
@@ -5388,43 +5515,36 @@ function mountAiPronunciation(area, opts = {}){
       // (raising the tone made scores jump). We clean up and level
       // the audio ourselves on-device instead.
       try{
-        stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+        stream = await getUserMediaWithTimeout({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
       }catch(constraintErr){
         // Some devices/browsers reject turning every processing
         // feature off. Permission errors will not heal by retrying,
         // but constraint/device errors often do with plain audio.
-        if(['NotAllowedError','SecurityError'].includes(constraintErr?.name)) throw constraintErr;
-        stream = await navigator.mediaDevices.getUserMedia({audio:true});
+        if(['NotAllowedError','SecurityError','TimeoutError'].includes(constraintErr?.name)) throw constraintErr;
+        stream = await getUserMediaWithTimeout({audio:true});
       }
       chunks = [];
+      currentStream = stream;
+      stopHandled = false;
       const mime = ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(m=>MediaRecorder.isTypeSupported?.(m));
+      recordingMime = mime || '';
       recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
       recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
       recorder.onerror = () => {
+        if(stopHandled) return;
+        stopHandled = true;
+        clearTimeout(stopWatchdog);
         clearInterval(recordTimer);
         stopMeter();
         clearActiveMicStop(stopRecording);
-        stream.getTracks().forEach(t=>t.stop());
+        try{ stream.getTracks().forEach(t=>t.stop()); }catch{}
+        currentStream = null;
         restorePlaybackAfterMicrophone();
         setButtons(false);
         result.innerHTML = '<div class="feedback bad">録音中にエラーが起きました。もう一度録音してください。ほかのアプリがマイクを使っている場合は閉じてから試してください。</div>';
         opts.onError?.();
       };
-      recorder.onstop = () => {
-        clearInterval(recordTimer);
-        stopMeter();
-        clearActiveMicStop(stopRecording);
-        stream.getTracks().forEach(t=>t.stop());
-        restorePlaybackAfterMicrophone();
-        setButtons(false);
-        const blob = new Blob(chunks, {type:recorder.mimeType || mime || 'audio/webm'});
-        if(!blob.size){
-          result.innerHTML = '<div class="feedback bad">録音できませんでした。もう一度試してください。</div>';
-          opts.onError?.();
-          return;
-        }
-        aiScore(blob);
-      };
+      recorder.onstop = finishRecording;
       recorder.start(250);
       registerActiveMicStop(stopRecording);
       recordStartedAt = Date.now();
@@ -5438,12 +5558,14 @@ function mountAiPronunciation(area, opts = {}){
       recordTimer = setInterval(()=>{
         const secEl = result.querySelector('.ai-rec-sec');
         if(secEl) secEl.textContent = String(Math.min(recordLimitSec, Math.round((Date.now()-recordStartedAt)/1000)));
-        if(Date.now()-recordStartedAt >= recordLimitSec * 1000 && recorder?.state === 'recording') recorder.stop();
+        if(Date.now()-recordStartedAt >= recordLimitSec * 1000) stopRecording();
       }, 500);
     }catch(err){
       // If the stream was already granted but recorder setup threw,
       // release the mic instead of leaving it held invisibly.
       try{ stream?.getTracks().forEach(t=>t.stop()); }catch{}
+      stopHandled = true;
+      currentStream = null;
       clearActiveMicStop(stopRecording);
       stopMeter();
       restorePlaybackAfterMicrophone();
@@ -5453,7 +5575,8 @@ function mountAiPronunciation(area, opts = {}){
         SecurityError:'このページではマイクを使えません。SafariやChromeで開いて試してください。',
         NotFoundError:'マイクが見つかりませんでした。端末のマイク設定を確認してください。',
         NotReadableError:'マイクを使えませんでした。ほかのアプリがマイクを使っていないか確認して、もう一度試してください。',
-        OverconstrainedError:'この端末のマイク設定では録音できませんでした。もう一度試してください。'
+        OverconstrainedError:'この端末のマイク設定では録音できませんでした。もう一度試してください。',
+        TimeoutError:'マイクの起動に時間がかかっています。もう一度録音ボタンを押してください。ほかのアプリがマイクを使っている場合は閉じてから試してください。'
       };
       result.innerHTML = `<div class="feedback bad">${esc(msgs[err?.name] || 'マイクを使えませんでした。ブラウザのマイク許可を確認してください。X内ブラウザで許可できない場合は、Safariで開いて試してください。')}</div>`;
       opts.onError?.();
