@@ -5714,7 +5714,7 @@ function oshiCheerMessage(lessonsDone, presetId){
 const OSHI_GROUPS = [
   {id:'bts', name:'BTS', alias:'방탄소년단', color:'#ff7eb6', members:[
       ["rm", "RM", "RM", "/oshi/member-rm.jpg", "/oshi/mini-rm.png", "#ff8fab"],
-      ["jin", "JIN", "진", "/oshi/member-jin.jpg", "/oshi/mini-jin.png", "#7fb2f0"],
+      ["jin", "JIN", "진", "/oshi/member-jin-20261227.jpg", "/oshi/mini-jin-20261227.png", "#7fb2f0"],
       ["suga", "SUGA", "슈가", "/oshi/member-suga.jpg", "/oshi/mini-suga.png", "#b9a7ff"],
       ["j-hope", "J-HOPE", "제이홉", "/oshi/member-j-hope.jpg", "/oshi/mini-j-hope.png", "#ffb35c"],
       ["jimin", "JIMIN", "지민", "/oshi/member-jimin.jpg", "/oshi/mini-jimin.png", "#ffd166"],
@@ -8221,7 +8221,7 @@ function companionSheetInfo(){
   if(visual.preset){
     const group = OSHI_GROUPS.find(g => g.id === visual.preset.groupId);
     const row = group ? group.members.findIndex(m => m[0] === visual.preset.id) : 0;
-    return {sheet:visual.preset.groupId === 'alien-stage' ? '/oshi/sheet-alien-stage-v2.png' : `/oshi/sheet-${visual.preset.groupId}.png`, row:Math.max(0, row),
+    return {sheet:visual.preset.groupId === 'alien-stage' ? '/oshi/sheet-alien-stage-v2.png' : visual.preset.groupId === 'bts' ? '/oshi/sheet-bts-20261227.png' : `/oshi/sheet-${visual.preset.groupId}.png`, row:Math.max(0, row),
       rows:group ? group.members.length : 1, mini:visual.mini, image:visual.image,
       color:visual.color, name:visual.preset.name};
   }
