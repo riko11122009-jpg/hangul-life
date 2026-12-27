@@ -462,8 +462,8 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
     check(advWords.length === 30 && advWords.every(x => x.exShort && x.exShort.length < x.ex.length),
       '上級単語30語すべてに短い例文がある');
     const advGrammar = window.HL_DATA.grammar.filter(x => x.level.includes('上級'));
-    check(advGrammar.length === 18 && advGrammar.every(x => x.ex1Short && x.ex2Short),
-      '上級文法18項目すべてに短い例文がある');
+    check(advGrammar.length === 19 && advGrammar.every(x => x.ex1Short && x.ex2Short),
+      '上級文法19項目すべてに短い例文がある');
     const advTest = window.HL_DATA.levelTestStages.find(x => x.id === 'advanced').questions;
     check(advTest.slice(0, 10).every(x => x.qShort) &&
       advTest.filter(x => x.field === 'リスニング').every(x => x.extraShort && x.optionsShort?.length === 4) &&
@@ -571,15 +571,47 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       micActive = false;
       return same;
     })()`), '録音中はお手本再生でマイクのセッションを奪わない');
+    // 音声認識が死ぬ再発防止: 破棄が終わらないセッションでも
+    // reset が返ってきて busy が残らないこと、iOS の自動は軽量
+    // モデルから始まること、音声まわりの待ちに上限があること。
+    if (scenario.name === '新規ユーザー') {
+      const asrWedge = await window.eval(`(async () => {
+        const hung = async () => ({ text: '안녕하세요' });
+        hung.dispose = () => new Promise(() => {});
+        localTranscriberPromise = Promise.resolve(hung);
+        localTranscriberKey = 'tiny';
+        localTranscriberReady = true;
+        const started = Date.now();
+        await resetLocalTranscriber();
+        const resetMs = Date.now() - started;
+        const timeoutKind = await withAudioTimeout(
+          new Promise(() => {}), 50, 'audio_decode_timeout')
+          .then(() => 'resolved', e => e.message);
+        return {
+          resetMs,
+          cleared: localTranscriberPromise === null && !localTranscribeBusy,
+          ios: isIosDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', 'iPhone', 5),
+          ipad: isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 'MacIntel', 5),
+          desktop: isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 'MacIntel', 0),
+          timeoutKind
+        };
+      })()`);
+      check(asrWedge.resetMs < 6000 && asrWedge.cleared,
+        '破棄が終わらないAIセッションでも立て直しが返ってきてbusyが残らない');
+      check(asrWedge.ios && asrWedge.ipad && !asrWedge.desktop,
+        'iOS判定がiPhone/iPadだけを軽量モデル開始にする');
+      check(asrWedge.timeoutKind === 'audio_decode_timeout',
+        '音声まわりの待ちには上限があり固まらない');
+    }
     const advPicked = window.eval("pickStageQuestions(HL_DATA.levelTestStages.find(x => x.id === 'advanced'))");
     check(advPicked.length === 8 &&
       advPicked.slice(0, 4).every(x => x.advStage === 1) &&
       advPicked.slice(4).every(x => x.advStage === 3),
       '上級レベル判定は前半が入口、後半が終盤になる');
     // 空欄補充は訳に沿って答えが1つに決まる形にする
-    check(window.HL_DATA.grammar.length === 80 &&
+    check(window.HL_DATA.grammar.length === 84 &&
       window.HL_DATA.grammar.every(g => g.quizJa && g.quiz.includes('___')),
-      '文法80項目すべての空欄補充に文の訳がある');
+      '文法84項目すべての空欄補充に文の訳がある');
     check(window.HL_DATA.levelTestStages.every(stage =>
       stage.questions.filter(q => q.field === '文法' && q.q.includes('___'))
         .every(q => /（[^）]+）/.test(q.q))),
