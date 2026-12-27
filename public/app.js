@@ -7,13 +7,14 @@ const HL_ASSET_BASE = window.__HL_ASSET_BASE || '';
 // Newly added image files are not in jsDelivr's cached @main snapshot
 // (up to 12h), so a brand-new filename 404s on the CDN and e.g. the
 // walking mini-character shows only its floor shadow. Serve Jin's
-// 20261227 photo and 20261228 mini/sheet same-origin (they ship with the deploy)
+// 20261227 photo and 20261228-v3 mini/sheet same-origin (they ship with the deploy)
 // until the CDN snapshot catches up; other members stay on the CDN.
 const HL_SAME_ORIGIN_ASSETS = new Set([
   '/oshi/member-jin-20261227.jpg',
-  '/oshi/mini-jin-20261228.png',
+  '/oshi/mini-jin-20261228-v3.png',
+  '/oshi/sheet-bts-20261228-v3.png',
+  // fallback sheet if the 20261228-v3 sheet ever fails to load
   '/oshi/sheet-bts-20261228.png',
-  // fallback sheet if the 20261228 sheet ever fails to load
   '/oshi/sheet-bts-20261227.png'
 ]);
 const hlAssetUrl = path =>
@@ -5729,7 +5730,7 @@ function oshiCheerMessage(lessonsDone, presetId){
 const OSHI_GROUPS = [
   {id:'bts', name:'BTS', alias:'방탄소년단', color:'#ff7eb6', members:[
       ["rm", "RM", "RM", "/oshi/member-rm.jpg", "/oshi/mini-rm.png", "#ff8fab"],
-      ["jin", "JIN", "진", "/oshi/member-jin-20261227.jpg", "/oshi/mini-jin-20261228.png", "#7fb2f0"],
+      ["jin", "JIN", "진", "/oshi/member-jin-20261227.jpg", "/oshi/mini-jin-20261228-v3.png", "#7fb2f0"],
       ["suga", "SUGA", "슈가", "/oshi/member-suga.jpg", "/oshi/mini-suga.png", "#b9a7ff"],
       ["j-hope", "J-HOPE", "제이홉", "/oshi/member-j-hope.jpg", "/oshi/mini-j-hope.png", "#ffb35c"],
       ["jimin", "JIMIN", "지민", "/oshi/member-jimin.jpg", "/oshi/mini-jimin.png", "#ffd166"],
@@ -8236,7 +8237,7 @@ function companionSheetInfo(){
   if(visual.preset){
     const group = OSHI_GROUPS.find(g => g.id === visual.preset.groupId);
     const row = group ? group.members.findIndex(m => m[0] === visual.preset.id) : 0;
-    return {sheet:visual.preset.groupId === 'alien-stage' ? '/oshi/sheet-alien-stage-v2.png' : visual.preset.groupId === 'bts' ? '/oshi/sheet-bts-20261228.png' : `/oshi/sheet-${visual.preset.groupId}.png`, row:Math.max(0, row),
+    return {sheet:visual.preset.groupId === 'alien-stage' ? '/oshi/sheet-alien-stage-v2.png' : visual.preset.groupId === 'bts' ? '/oshi/sheet-bts-20261228-v3.png' : `/oshi/sheet-${visual.preset.groupId}.png`, row:Math.max(0, row),
       rows:group ? group.members.length : 1, mini:visual.mini, image:visual.image,
       color:visual.color, name:visual.preset.name};
   }
@@ -8293,13 +8294,13 @@ function mountCompanionWorld(world){
   };
   paint();
   // If the sheet image itself fails to load, the stage would show only
-  // its floor shadow. For the 20261228 BTS sheet, fall back to the
+  // its floor shadow. For the 20261228-v3 BTS sheet, fall back to the
   // previous BTS sheet (same rows/frames) so Jin still walks.
-  if(layer && sheetPath === '/oshi/sheet-bts-20261228.png'){
+  if(layer && sheetPath === '/oshi/sheet-bts-20261228-v3.png'){
     const probe = new Image();
     probe.onerror = () => {
-      if(sheetPath !== '/oshi/sheet-bts-20261228.png') return;
-      sheetPath = '/oshi/sheet-bts-20261227.png';
+      if(sheetPath !== '/oshi/sheet-bts-20261228-v3.png') return;
+      sheetPath = '/oshi/sheet-bts-20261228.png';
       lastW = 0; lastH = 0;
       paint();
     };
