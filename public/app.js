@@ -3091,24 +3091,6 @@ function startLevelTalkSpecialConversation(level){
   };
   renderTurn();
 }
-// Realtime "studying now" count, fed by the periodic visit ping below.
-// Rendered per UI language here (data-no-i18n) because the number in the
-// middle of the sentence cannot go through the dictionary translator.
-let onlineNowCount = null;
-function onlineNowText(){
-  const lang = window.__HL_LANG || window.HL_LANG || 'ja';
-  if(onlineNowCount === null){
-    return lang === 'en' ? 'Counting who is studying now…' : lang === 'zh' ? '正在统计现在学习的人数…' : '今勉強中の人数を数えています…';
-  }
-  const n = onlineNowCount.toLocaleString(lang === 'zh' ? 'zh-CN' : lang === 'en' ? 'en-US' : 'ja-JP');
-  return lang === 'en' ? `${n} ${onlineNowCount === 1 ? 'person' : 'people'} studying now`
-    : lang === 'zh' ? `现在有 ${n} 人在学习`
-    : `今 ${n} 人が勉強中`;
-}
-function updateOnlineNow(){
-  const el = $('#onlineNow');
-  if(el) el.textContent = onlineNowText();
-}
 // ---- iOS silent-switch (マナーモード)対策 ----
 // iOS Safari routes WebAudio / speechSynthesis through the "ambient"
 // audio session by default, which the Ring/Silent switch mutes.
@@ -3924,7 +3906,6 @@ function viewHome(){
     <div class="eyebrow">Hangul Life</div>
     <h1>推しの言葉を、<br>自分の言葉に。</h1>
     <p class="lead">ハングル0から、日常会話、TOPIK、ネイティブ級を目指す段階まで。単語${D.words.length}語・文法${D.grammar.length}項目・会話・発音・書き取りを、このサイト一つで練習できます。</p>
-    <p class="online-now" data-no-i18n><span class="online-dot" aria-hidden="true"></span><span id="onlineNow">${esc(onlineNowText())}</span></p>
     <div class="hero-actions">
       <button class="btn pink" data-nav="lesson">レッスンを始める</button>
       <button class="btn secondary" data-nav="hangul">ハングルから始める</button>
@@ -11648,16 +11629,14 @@ try{
   throw e;
 }
 
-// Anonymous site-visitor ping so the site owner can see how many
-// people use HANGUL LIFE, plus a realtime "studying now" count. The
-// ID is a random value kept only in this device's localStorage; no
-// personal data. The first ping of the day counts toward the
-// daily/total stats; after that, a light ping every 90s while the
-// page is visible (every 4 minutes; metered free hosts charge per
-// request/egress, so this was relaxed from 90s) keeps this device in
-// the server's in-memory online
-// set (no database write). Hidden tabs stop pinging, so the count
-// reflects people actually looking at the site.
+// Anonymous site-visitor ping for the daily/total stats. The ID is a
+// random value kept only in this device's localStorage; no personal
+// data. Only the first visit of the day sends a request: there is no
+// realtime "studying now" display anymore, so no periodic presence
+// ping is needed (metered free hosts charge per request/egress).
+// The timer below only re-checks the date locally, so a tab left open
+// across midnight still counts the new day, and a failed first ping
+// is retried on the next check instead of being lost.
 (function pingVisit(){
   try{
     let visitorId = localStorage.getItem('hangul-life-visitor-id') || '';
@@ -11668,21 +11647,16 @@ try{
     const ping = () => {
       if(document.visibilityState === 'hidden') return;
       const day = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
-      const countDaily = localStorage.getItem('hangul-life-visit-day') !== day;
-      fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({visitorId, countDaily}), keepalive:true})
+      if(localStorage.getItem('hangul-life-visit-day') === day) return;
+      fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({visitorId, countDaily:true}), keepalive:true})
         .then(r => r.ok ? r.json() : null)
         .then(data => {
-          if(!data) return;
-          if(countDaily) localStorage.setItem('hangul-life-visit-day', day);
-          if(typeof data.online === 'number'){ onlineNowCount = data.online; updateOnlineNow(); }
+          if(data) localStorage.setItem('hangul-life-visit-day', day);
         })
-        .catch(() => {
-          // Never leave the home pill stuck on "counting…".
-          if(onlineNowCount === null) $('#onlineNow')?.closest('.online-now')?.remove();
-        });
+        .catch(() => {});
     };
     // First ping soon (with jitter so a burst of visitors does not
-    // hit the server in the same instant), then every 90 seconds.
+    // hit the server in the same instant).
     setTimeout(ping, 1000 + Math.random() * 3000);
     setInterval(ping, 240_000);
     document.addEventListener('visibilitychange', () => {
