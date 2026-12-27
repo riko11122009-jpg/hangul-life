@@ -4,14 +4,27 @@ const D = window.HL_DATA;
 // "/oshi/..." (board icons are validated server-side); only the
 // rendered src/background is rewritten.
 const HL_ASSET_BASE = window.__HL_ASSET_BASE || '';
+// Newly added image files are not in jsDelivr's cached @main snapshot
+// (up to 12h), so a brand-new filename 404s on the CDN and e.g. the
+// walking mini-character shows only its floor shadow. Serve Jin's
+// 20261227 photo/mini/sheet same-origin (they ship with the deploy)
+// until the CDN snapshot catches up; other members stay on the CDN.
+const HL_SAME_ORIGIN_ASSETS = new Set([
+  '/oshi/member-jin-20261227.jpg',
+  '/oshi/mini-jin-20261227.png',
+  '/oshi/sheet-bts-20261227.png'
+]);
+const hlAssetUrl = path =>
+  (HL_ASSET_BASE && !HL_SAME_ORIGIN_ASSETS.has(path)) ? HL_ASSET_BASE + path : path;
 if(HL_ASSET_BASE && window.MutationObserver){
   const rewriteImg = img => {
     const src = img.getAttribute('src') || '';
-    if(src.startsWith('/oshi/')) img.setAttribute('src', HL_ASSET_BASE + src);
+    if(src.startsWith('/oshi/') && !HL_SAME_ORIGIN_ASSETS.has(src)) img.setAttribute('src', HL_ASSET_BASE + src);
   };
   const rewriteBg = el => {
     const bg = el.style && el.style.backgroundImage;
-    if(bg && bg.includes('"/oshi/')) el.style.backgroundImage = bg.replace('"/oshi/', '"' + HL_ASSET_BASE + '/oshi/');
+    if(bg && bg.includes('"/oshi/') && ![...HL_SAME_ORIGIN_ASSETS].some(p => bg.includes('"' + p + '"')))
+      el.style.backgroundImage = bg.replace('"/oshi/', '"' + HL_ASSET_BASE + '/oshi/');
   };
   const scan = node => {
     if(node.nodeType !== 1) return;
@@ -8263,19 +8276,33 @@ function mountCompanionWorld(world){
   const moodFrame = {correct:11, speakPass:11, complete:11, wrong:12, speakFail:12, intro:10}[scene];
   let frame = moodFrame ?? 8;
   let lastW = 0, lastH = 0;
+  let sheetPath = info.sheet;
   const paint = () => {
     if(!layer) return;
     const w = layer.clientWidth, h = layer.clientHeight;
     if(!w || !h) return;
     if(w !== lastW || h !== lastH){
       lastW = w; lastH = h;
-      layer.style.backgroundImage = `url("${info.sheet}")`;
+      layer.style.backgroundImage = `url("${sheetPath}")`;
       layer.style.backgroundSize = `${w * 14}px ${h * info.rows}px`;
     }
     layer.style.backgroundPosition = `${-frame * w}px ${-info.row * h}px`;
     layer.style.opacity = '1';
   };
   paint();
+  // If the sheet image itself fails to load, the stage would show only
+  // its floor shadow. For the 20261227 BTS sheet, fall back to the
+  // previous BTS sheet (same rows/frames) so Jin still walks.
+  if(layer && sheetPath === '/oshi/sheet-bts-20261227.png'){
+    const probe = new Image();
+    probe.onerror = () => {
+      if(sheetPath !== '/oshi/sheet-bts-20261227.png') return;
+      sheetPath = '/oshi/sheet-bts.png';
+      lastW = 0; lastH = 0;
+      paint();
+    };
+    probe.src = hlAssetUrl(sheetPath);
+  }
   let x = 0.62, dir = -1, mode = moodFrame !== undefined ? 'mood' : 'walk';
   let modeUntil = performance.now() + 2600, walkFrame = 0, lastStep = 0, blinkUntil = 0;
   let raf = 0;
