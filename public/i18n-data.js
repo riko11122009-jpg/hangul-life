@@ -782,3 +782,346 @@ Object.assign(window.HL_I18N, {
   "语音识别没有响应。请再次录音进行 AI 评分。"
  ]
 });
+
+Object.assign(window.HL_I18N, {
+ "単語を暗記しました。": [
+  "I memorized the words.",
+  "我背下了单词。"
+ ],
+ "発音が良くなりました。": [
+  "My pronunciation has improved.",
+  "发音变好了。"
+ ],
+ "イントネーション": [
+  "intonation",
+  "语调"
+ ],
+ "イントネーションを練習しています。": [
+  "I'm practicing intonation.",
+  "我在练习语调。"
+ ],
+ "聞き取り": [
+  "listening comprehension",
+  "听力"
+ ],
+ "聞き取りの練習を毎日します。": [
+  "I practice listening every day.",
+  "我每天练习听力。"
+ ],
+ "話す練習（スピーキング）": [
+  "speaking practice",
+  "口语练习"
+ ],
+ "話す練習が必要です。": [
+  "I need speaking practice.",
+  "我需要练习口语。"
+ ],
+ "読む練習（リーディング）": [
+  "reading practice",
+  "阅读练习"
+ ],
+ "毎日読む練習をします。": [
+  "I practice reading every day.",
+  "我每天练习阅读。"
+ ],
+ "書く練習（ライティング）": [
+  "writing practice",
+  "写作练习"
+ ],
+ "書く練習の宿題をしました。": [
+  "I did my writing homework.",
+  "我做了写作练习的作业。"
+ ],
+ "文法を勉強しています。": [
+  "I'm studying grammar.",
+  "我在学习语法。"
+ ],
+ "新しい単語を覚えました。": [
+  "I learned a new word.",
+  "我记住了新单词。"
+ ],
+ "文": [
+  "sentence",
+  "句子"
+ ],
+ "短い文を作りました。": [
+  "I made a short sentence.",
+  "我造了一个短句。"
+ ],
+ "表現": [
+  "expression",
+  "表达"
+ ],
+ "新しい表現を習いました。": [
+  "I learned a new expression.",
+  "我学了新的表达。"
+ ],
+ "辞書": [
+  "dictionary",
+  "词典"
+ ],
+ "辞書で意味を調べました。": [
+  "I looked up the meaning in a dictionary.",
+  "我在词典里查了意思。"
+ ],
+ "振り返り（回顧）": [
+  "looking back (retrospection)",
+  "回顾"
+ ],
+ "今年を振り返りました。": [
+  "I looked back on this year.",
+  "我回顾了这一年。"
+ ],
+ "大晦日の夜": [
+  "New Year's Eve night",
+  "除夕夜"
+ ],
+ "大晦日の夜に鐘の音を聞きました。": [
+  "I heard the bell on New Year's Eve night.",
+  "除夕夜我听到了钟声。"
+ ],
+ "鐘の音": [
+  "sound of a bell",
+  "钟声"
+ ],
+ "鐘の音が鳴り響きました。": [
+  "The bell rang out.",
+  "钟声响起了。"
+ ],
+ "寒波": [
+  "cold wave",
+  "寒潮"
+ ],
+ "寒波がやって来ました。": [
+  "A cold wave has arrived.",
+  "寒潮来了。"
+ ],
+ "大雪": [
+  "heavy snow",
+  "大雪"
+ ],
+ "大雪が降りました。": [
+  "Heavy snow fell.",
+  "下了大雪。"
+ ],
+ "凍った路面": [
+  "icy road surface",
+  "结冰的路面"
+ ],
+ "凍った路面では気をつけなければなりません。": [
+  "You have to be careful on icy roads.",
+  "在结冰的路面上必须小心。"
+ ],
+ "滑りやすい": [
+  "slippery",
+  "容易打滑"
+ ],
+ "雪道が滑りやすいです。": [
+  "The snowy road is slippery.",
+  "雪路很滑。"
+ ],
+ "温水・お湯": [
+  "warm water / hot water",
+  "温水、热水"
+ ],
+ "お湯がよく出ます。": [
+  "The hot water comes out well.",
+  "热水出得很好。"
+ ],
+ "〜に（相手・人）": [
+  "to (a person)",
+  "给、对（人）"
+ ],
+ "人を表す名詞+에게（書き言葉）／한테（話し言葉）。尊敬は께": [
+  "noun (person) + 에게 (written) / 한테 (spoken); honorific 께",
+  "表示人的名词+에게（书面语）/한테（口语），尊敬形式是께"
+ ],
+ "友達に手紙を書きました。": [
+  "I wrote a letter to my friend.",
+  "我给朋友写了信。"
+ ],
+ "先生に聞いてみました。": [
+  "I asked the teacher.",
+  "我问了老师。"
+ ],
+ "場所には에を使い、人には에게/한테を使う。": [
+  "Use 에 for places and 에게/한테 for people.",
+  "地点用에，人用에게/한테。"
+ ],
+ "〜することにします": [
+  "decide to do ~",
+  "决定做～"
+ ],
+ "動詞語幹+기로 해요。過去の決定は-기로 했어요": [
+  "verb stem + 기로 해요; past decision: -기로 했어요",
+  "动词词干+기로 해요，过去的决定是-기로 했어요"
+ ],
+ "明日から早く起きることにしました。": [
+  "I decided to get up early starting tomorrow.",
+  "我决定从明天开始早起。"
+ ],
+ "週末に会うことにします。": [
+  "We decided to meet on the weekend.",
+  "我们决定周末见面。"
+ ],
+ "自分やみんなで決めたことを表す。": [
+  "Expresses a decision made by yourself or together.",
+  "表示自己或大家一起决定的事。"
+ ],
+ "〜すればするほど": [
+  "the more ~, the more ~",
+  "越～越～"
+ ],
+ "動詞・形容詞語幹+(으)ㄹ수록。갈수록（行くほど・ますます）もよく使う": [
+  "verb/adjective stem + (으)ㄹ수록; 갈수록 (more and more) is also common",
+  "动词、形容词词干+(으)ㄹ수록，也常用갈수록（越来越）"
+ ],
+ "練習するほど実力が伸びます。": [
+  "The more you practice, the better you get.",
+  "越练习，水平越高。"
+ ],
+ "聞くほどこの歌が好きになります。": [
+  "The more I listen, the more I like this song.",
+  "越听越喜欢这首歌。"
+ ],
+ "前の程度が増すにつれて後ろも増すことを表す。": [
+  "As the first part increases, so does the second.",
+  "表示前面的程度增加，后面也随之增加。"
+ ],
+ "〜するくらいなら": [
+  "rather than doing ~",
+  "与其～，不如～"
+ ],
+ "動詞語幹+(으)ㄹ 바에야。後ろに차라리や-(으)ㄴ/는 편이 낫다が来やすい": [
+  "verb stem + (으)ㄹ 바에야; often followed by 차라리 or -(으)ㄴ/는 편이 낫다",
+  "动词词干+(으)ㄹ 바에야，后面常接차라리或-(으)ㄴ/는 편이 낫다"
+ ],
+ "中途半端に始めるくらいなら、十分に準備してから始める方がよい。": [
+  "Rather than starting half-heartedly, it is better to prepare thoroughly first.",
+  "与其半途而废地开始，不如充分准备后再开始。"
+ ],
+ "根拠なく断定するくらいなら、確認が終わるまで判断を先送りするのが望ましい。": [
+  "Rather than asserting without grounds, it is better to postpone judgment until confirmation is complete.",
+  "与其毫无根据地断定，不如等确认完成后再做判断。"
+ ],
+ "前の選択が望ましくないことを前提に、後ろの選択を選ぶ。-느니と近いが、바에야は「そんなことをするくらいなら」という評価が強い。": [
+  "Chooses the second option on the premise that the first is undesirable; similar to -느니, but 바에야 carries a stronger negative judgment of the first option.",
+  "以前一个选择不理想为前提，选择后一个。与-느니相近，但바에야对前一个选择的否定评价更强。"
+ ],
+ "中途半端に始めるくらいなら、準備してから始める方がよい。": [
+  "Rather than starting half-heartedly, it is better to prepare first.",
+  "与其半途而废地开始，不如准备好再开始。"
+ ],
+ "根拠なく断定するくらいなら、判断を先送りする方がよい。": [
+  "Rather than asserting without grounds, it is better to postpone judgment.",
+  "与其毫无根据地断定，不如推迟判断。"
+ ],
+ "よい年末をお過ごしください": [
+  "Have a good end of the year",
+  "祝你年末愉快"
+ ],
+ "年末の挨拶として送る言葉。": [
+  "A greeting sent at the end of the year.",
+  "年末时送上的问候语。"
+ ],
+ "また来年会いましょう": [
+  "See you next year",
+  "明年再见"
+ ],
+ "年末に別れる相手へ「新年に会いましょう」と伝える。": [
+  "Said when parting at year-end: 'Let's meet in the new year.'",
+  "年末分别时对对方说“新年见”。"
+ ],
+ "目上には새해에 뵙겠습니다と言う。": [
+  "To superiors, say 새해에 뵙겠습니다.",
+  "对长辈说새해에 뵙겠습니다。"
+ ],
+ "少しずつ上達しています": [
+  "You're improving little by little",
+  "正在一点点进步"
+ ],
+ "勉強や練習を頑張っている相手を励ます言葉。": [
+  "Encourages someone working hard at studying or practice.",
+  "鼓励正在努力学习或练习的人的话。"
+ ],
+ "諦めないでください": [
+  "Please don't give up",
+  "请不要放弃"
+ ],
+ "くじけそうな相手を励ますとき。": [
+  "When encouraging someone who feels like giving up.",
+  "鼓励快要放弃的人时使用。"
+ ],
+ "親しい相手には포기하지 마と言う。": [
+  "To close friends, say 포기하지 마.",
+  "对亲近的人说포기하지 마。"
+ ],
+ "やればできます": [
+  "You can do it",
+  "只要努力就能做到"
+ ],
+ "自分や相手を励ます定番の一言。": [
+  "A classic phrase to encourage yourself or others.",
+  "鼓励自己或对方的经典一句话。"
+ ],
+ "今日も勉強しました": [
+  "I studied again today",
+  "今天也学习了"
+ ],
+ "毎日の勉強を報告するときに使う。": [
+  "Used when reporting your daily study.",
+  "汇报每天学习情况时使用。"
+ ],
+ "復習が大切です": [
+  "Reviewing is important",
+  "复习很重要"
+ ],
+ "覚えたことを忘れないために復習を勧める言葉。": [
+  "Recommends reviewing so you don't forget what you learned.",
+  "建议复习，以免忘记学过的内容。"
+ ],
+ "発音が良くなりましたね": [
+  "Your pronunciation has improved",
+  "发音变好了呢"
+ ],
+ "相手の発音の上達をほめる言葉。": [
+  "Praises the other person's improved pronunciation.",
+  "称赞对方发音进步的话。"
+ ],
+ "目上には발음이 좋아지셨어요と言う。": [
+  "To superiors, say 발음이 좋아지셨어요.",
+  "对长辈说발음이 좋아지셨어요。"
+ ],
+ "間違えても大丈夫です": [
+  "It's okay to make mistakes",
+  "出错也没关系"
+ ],
+ "間違いを恐れている相手を安心させる言葉。": [
+  "Reassures someone who is afraid of making mistakes.",
+  "安慰害怕出错的人的话。"
+ ],
+ "一緒に勉強しましょう": [
+  "Let's study together",
+  "一起学习吧"
+ ],
+ "相手を勉強に誘う言葉。": [
+  "Invites the other person to study.",
+  "邀请对方一起学习的话。"
+ ],
+ "目上には같이 공부해요より함께 공부하시겠어요?と聞く方が丁寧。": [
+  "To superiors, 함께 공부하시겠어요? is more polite than 같이 공부해요.",
+  "对长辈，用함께 공부하시겠어요?比같이 공부해요更礼貌。"
+ ],
+ "420語のカード・検索・4択クイズ": [
+  "420 word cards, search, and 4-choice quizzes",
+  "420个单词卡片、搜索和四选一测验"
+ ],
+ "84項目を例文と穴埋めクイズで": [
+  "84 grammar points with examples and fill-in quizzes",
+  "84个语法点，附例句和填空测验"
+ ],
+ "スラングと推し活用語120表現": [
+  "120 slang and fandom expressions",
+  "120个俚语和追星用语"
+ ]
+});
