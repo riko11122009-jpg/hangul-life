@@ -77,6 +77,17 @@ const SCENARIOS = [
     expectXp: '1234', lang: 'ja'
   },
   {
+    // ジンのミニキャラが歩く場所に影だけ出る不具合の再発防止。
+    // 新シートはCDNの@mainキャッシュに無いため自サーバー配信にする。
+    name: '推し登録済みユーザー (JIN ミニキャラ)',
+    state: {
+      xp: 1234, streak: 3, lessonsDone: 5,
+      oshi: { name: 'JIN', nameKo: '진', group: 'BTS', groupId: 'bts', presetId: 'jin' },
+      boardName: 'テスト', boardSetupDone: true, boardPromoSeen: true
+    },
+    expectXp: '1234', lang: 'ja', jinMini: true
+  },
+  {
     name: '新グループ登録済みユーザー (BOYNEXTDOOR LEEHAN)',
     state: {
       xp: 42, streak: 1, lessonsDone: 1,
@@ -235,6 +246,23 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
 
     check(app && app.innerHTML.trim().length > 500,
       `ホーム本文が描画されている (${app ? app.innerHTML.trim().length : 0} chars)`);
+    // 同時人数（今○人が勉強中）の表示は出さない
+    check(!document.querySelector('#onlineNow') && !document.querySelector('.online-now'),
+      '同時人数の表示がホームに出ない');
+    if (scenario.jinMini) {
+      check(!!document.querySelector('.mini-world .mini-sheet-layer'),
+        'ジン登録時、歩く場所にミニキャラのシート層がある（影だけではない）');
+      const avatarSrc = document.querySelector('.oshi-avatar')?.getAttribute('src') || '';
+      check(avatarSrc.includes('member-jin-20261227.jpg') && !avatarSrc.includes('jsdelivr'),
+        'ジンの写真はCDNではなく自サーバーから読む');
+      const sheetRes = await fetch(base + '/oshi/sheet-bts-20261228-v3.png');
+      check(sheetRes.ok && (sheetRes.headers.get('content-type') || '').includes('png'),
+        'ジンのミニキャラシートが自サーバーから取得できる');
+      const appJs = await (await fetch(base + '/app.js')).text();
+      check(appJs.includes("'/oshi/sheet-bts-20261228-v3.png'") &&
+        appJs.includes('HL_SAME_ORIGIN_ASSETS'),
+        'ジン分はCDN書き換えを迂回する設定になっている');
+    }
     if (scenario.previewJapanese) {
       check(!!document.querySelector('.jp-preview'),
         '特別リンクでは日本語勉強モードが最初から出る');
@@ -462,8 +490,8 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
     check(advWords.length === 30 && advWords.every(x => x.exShort && x.exShort.length < x.ex.length),
       '上級単語30語すべてに短い例文がある');
     const advGrammar = window.HL_DATA.grammar.filter(x => x.level.includes('上級'));
-    check(advGrammar.length === 19 && advGrammar.every(x => x.ex1Short && x.ex2Short),
-      '上級文法19項目すべてに短い例文がある');
+    check(advGrammar.length === 20 && advGrammar.every(x => x.ex1Short && x.ex2Short),
+      '上級文法20項目すべてに短い例文がある');
     const advTest = window.HL_DATA.levelTestStages.find(x => x.id === 'advanced').questions;
     check(advTest.slice(0, 10).every(x => x.qShort) &&
       advTest.filter(x => x.field === 'リスニング').every(x => x.extraShort && x.optionsShort?.length === 4) &&
@@ -609,9 +637,9 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       advPicked.slice(4).every(x => x.advStage === 3),
       '上級レベル判定は前半が入口、後半が終盤になる');
     // 空欄補充は訳に沿って答えが1つに決まる形にする
-    check(window.HL_DATA.grammar.length === 84 &&
+    check(window.HL_DATA.grammar.length === 88 &&
       window.HL_DATA.grammar.every(g => g.quizJa && g.quiz.includes('___')),
-      '文法84項目すべての空欄補充に文の訳がある');
+      '文法88項目すべての空欄補充に文の訳がある');
     check(window.HL_DATA.levelTestStages.every(stage =>
       stage.questions.filter(q => q.field === '文法' && q.q.includes('___'))
         .every(q => /（[^）]+）/.test(q.q))),
