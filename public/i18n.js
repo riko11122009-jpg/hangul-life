@@ -113,25 +113,29 @@
     [/^発音チェック、今日は1文だけ声に出してみて。(.+)に聞かせるつもりで$/,
       m => idx === 0 ? `Pronunciation check: read just one sentence out loud today, as if ${translateText(m[1])} were listening.`
         : `发音检查：今天只大声读一句就好，就当是读给${translateText(m[1])}听。`],
-    [/^自動レベルアップ：(.+)レッスンの直近5回で正解率90%以上になると、完璧に覚えたと判断して自動で(.+)レッスンに上がります。（今の判定：直近(\d+)\/5回・正解率(\d+)%）$/,
+    [/^自動レベルアップ：(.+)に属する単語・文法・表現(\d+)個を全部完璧に覚えたら、自動で(.+)レッスンに上がります。1つの項目は、紹介のあとのクイズと別のレッスンの復習で続けて2回正解したら完璧です。間違えたらその項目は最初からやり直しです。（今：完璧に覚えた項目 (\d+)\/(\d+)個・1回正解した項目 (\d+)個）$/,
       m => idx === 0
-        ? `Auto level-up: if your last 5 ${translateText(m[1])} lessons are 90%+ correct, you have mastered it and move up to ${translateText(m[2])} automatically. (So far: last ${m[3]}/5 lessons, ${m[4]}% correct)`
-        : `自动升级：如果最近5次${translateText(m[1])}课程的正确率达到90%以上，就说明完全记住了，会自动升到${translateText(m[2])}课程。（目前判定：最近 ${m[3]}/5次，正确率 ${m[4]}%）`],
+        ? `Auto level-up: master all ${m[2]} words, grammar points and phrases in ${translateText(m[1])} and you move up to ${translateText(m[3])} lessons automatically. An item counts as mastered when you answer it correctly in two lessons in a row — the quiz after its intro card, then a review in a later lesson. One mistake resets that item. (So far: ${m[4]}/${m[5]} items mastered, ${m[6]} answered correctly once)`
+        : `自动升级：把${translateText(m[1])}的单词·语法·表达共${m[2]}个全部完全记住，就会升到${translateText(m[3])}课程。一个项目要在介绍后的测验和另一节课的复习中连续答对2次才算完全记住，答错一次该项目就要从头再来。（目前：完全记住的项目 ${m[4]}/${m[5]}个，答对过1次的项目${m[6]}个）`],
+    [/^自動レベルアップ：上級に属する単語・文法・表現(\d+)個を全部完璧に覚えたら、完璧達成と表示されます。1つの項目は、紹介のあとのクイズと別のレッスンの復習で続けて2回正解したら完璧です。間違えたらその項目は最初からやり直しです。（今：完璧に覚えた項目 (\d+)\/(\d+)個・1回正解した項目 (\d+)個）$/,
+      m => idx === 0
+        ? `Auto level-up: master all ${m[1]} words, grammar points and phrases in Advanced to complete the top level. An item counts as mastered when you answer it correctly in two lessons in a row — the quiz after its intro card, then a review in a later lesson. One mistake resets that item. (So far: ${m[2]}/${m[3]} items mastered, ${m[4]} answered correctly once)`
+        : `自动升级：把高级的单词·语法·表达共${m[1]}个全部完全记住，就显示为完全达成。一个项目要在介绍后的测验和另一节课的复习中连续答对2次才算完全记住，答错一次该项目就要从头再来。（目前：完全记住的项目 ${m[2]}/${m[3]}个，答对过1次的项目${m[4]}个）`],
     [/^(.+)はもう完璧に覚えました。復習としてもう一度やっても大丈夫です。$/,
       m => idx === 0 ? `You have already mastered ${translateText(m[1])}. Feel free to review it.`
         : `${translateText(m[1])}已经完全记住了，可以当作复习再做。`],
-    [/^(.+)を完璧に覚えました（直近5回の正解率(\d+)%）。次からは(.+)レッスンに上がります。$/,
+    [/^(.+)に属する単語・文法・表現(\d+)\/(\d+)個を全部完璧に覚えました。次からは(.+)レッスンに上がります。$/,
       m => idx === 0
-        ? `You have mastered ${translateText(m[1])} (${m[2]}% correct over your last 5 lessons). Your lessons move up to ${translateText(m[3])} from now on.`
-        : `你已经完全记住${translateText(m[1])}了（最近5次正确率 ${m[2]}%）。接下来会升到${translateText(m[3])}课程。`],
-    [/^上級を完璧に覚えました（直近5回の正解率(\d+)%）。一番上のレベルです！$/,
+        ? `You have mastered all ${m[2]}/${m[3]} words, grammar points and phrases in ${translateText(m[1])}. Your lessons move up to ${translateText(m[4])} from now on.`
+        : `你已经把${translateText(m[1])}的单词·语法·表达${m[2]}/${m[3]}个全部完全记住了。接下来会升到${translateText(m[4])}课程。`],
+    [/^上級に属する単語・文法・表現(\d+)\/(\d+)個を全部完璧に覚えました。一番上のレベルです！$/,
       m => idx === 0
-        ? `You have mastered Advanced (${m[1]}% correct over your last 5 lessons). That is the top level!`
-        : `你已经完全记住高级了（最近5次正确率 ${m[1]}%）。这是最高等级！`],
-    [/^自動レベルアップ判定：直近(\d+)\/5回・正解率(\d+)%（5回で正解率90%以上になると上がります）$/,
+        ? `You have mastered all ${m[1]}/${m[2]} words, grammar points and phrases in Advanced. That is the top level!`
+        : `你已经把高级的单词·语法·表达${m[1]}/${m[2]}个全部完全记住了。这是最高等级！`],
+    [/^自動レベルアップ判定：完璧に覚えた項目 (\d+)\/(\d+)個（1回正解した項目 (\d+)個）。全部完璧になったら上がります。$/,
       m => idx === 0
-        ? `Auto level-up check: last ${m[1]}/5 lessons, ${m[2]}% correct (reach 90%+ over 5 lessons to move up)`
-        : `自动升级判定：最近 ${m[1]}/5次，正确率 ${m[2]}%（5次正确率达到90%以上就会升级）`],
+        ? `Auto level-up check: ${m[1]}/${m[2]} items mastered (${m[3]} answered correctly once). Master them all to move up.`
+        : `自动升级判定：完全记住的项目 ${m[1]}/${m[2]}个（答对过1次的项目${m[3]}个）。全部完全记住就会升级。`],
     [/^完了したレッスン：(\d+)回。これまでに見た言葉：(\d+)件（見た言葉は次回から復習問題になります）。発音採点は端末内のAIで行い、録音は端末の外に出ません。初回だけAIモデルのダウンロードがあります（Wi-Fi推奨）。$/,
       m => idx === 0
         ? `Lessons completed: ${m[1]}. Words seen so far: ${m[2]} (seen words become review questions next time). Pronunciation scoring runs on-device and recordings never leave your device. The AI model downloads only the first time (Wi-Fi recommended).`

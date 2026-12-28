@@ -117,24 +117,46 @@ function dictationChoices(correct, poolTexts){
 
 
 // ---- レッスンの自動レベルアップ判定 ----
-// 「完璧に覚えた」と判断できたら自動で1レベル上がる。たまたま
-// 1回正解しただけでは上がらないよう、同じレベルの直近5回レッスン
-// すべてで判断する: 合計35問以上・正解率90%以上・どの回も70%以上・
-// 正解した言葉が16種類以上。発音は合格するまで進めない仕組みなので
-// 判定には入れず、選択・打ち込み・書き取りの正誤だけで見る。
-// 昔の回が悪くても、直近5回が良ければ上がる（窓から外れる）。
-const LESSON_MASTERY_RULE = {lessons:5, minAnswered:35, minAccuracy:0.9,
-  minEachAccuracy:0.7, minDistinctCorrect:16};
+// 「直近何回の正解率」では判断しない。そのレベルに属する単語・
+// 文法・ネイティブ表現を1項目ずつ数え、項目ごとに「完璧に
+// 覚えた」と判断できたものがレベル内の全項目にそろったら、
+// 自動で1レベル上がる（りこの指示 2026-12-28）。
+//
+// 1項目が完璧になる条件:
+//   その項目が出たレッスンで、その項目の問題を全部正解する、
+//   を別のレッスンで続けて2回。紹介カードの直後のクイズは
+//   1回目に数え、2回目は別のレッスンの復習で正解する必要が
+//   ある。途中で1回でも間違えたら、その項目は0回に戻る
+//   （完璧になったあと復習で間違えた場合も完璧は取り消す）。
+//   同じレッスンで何問出ても1回分にしか数えない。
+// 発音は合格するまで次へ進めない仕組みなので判定には入れず、
+// 選択・聞き取り・打ち込み・書き取りの正誤だけで見る。
+// 下のレベルの復習が上のレベルのレッスンに出た場合は、その
+// 項目が属するレベルの記録に数える。ミックスは判定しない。
+const LESSON_MASTERY_RULE = {successLessons:2};
 const LESSON_LEVEL_ORDER = ['入門','初級','中級','上級'];
 function normalizeMasteryEntry(raw){
   const e = (raw && typeof raw === 'object') ? raw : {};
+  // 旧判定（直近5回）の記録。移行で項目別記録へ変換するまで保持。
   const recent = (Array.isArray(e.recent) ? e.recent : [])
     .filter(r => r && Number(r.answered) > 0)
-    .slice(-LESSON_MASTERY_RULE.lessons)
+    .slice(-5)
     .map(r => ({answered:Math.max(0, Math.floor(Number(r.answered) || 0)),
       correct:Math.max(0, Math.floor(Number(r.correct) || 0)),
       items:(Array.isArray(r.items) ? r.items : []).filter(x => typeof x === 'string').slice(0, 40)}));
-  return {recent, promotedAt:Math.max(0, Number(e.promotedAt) || 0)};
+  const items = {};
+  const srcItems = (e.items && typeof e.items === 'object') ? e.items : {};
+  for(const [id, v] of Object.entries(srcItems)){
+    if(typeof id !== 'string' || !id || id.length > 120) continue;
+    const rec = (v && typeof v === 'object') ? v : {};
+    const s = Math.min(LESSON_MASTERY_RULE.successLessons,
+      Math.max(0, Math.floor(Number(rec.s) || 0)));
+    const m = s >= LESSON_MASTERY_RULE.successLessons
+      ? Math.max(0, Number(rec.m) || 0) : 0;
+    if(s > 0 || m > 0) items[id] = {s, ...(m ? {m} : {})};
+  }
+  return {recent, items, promotedAt:Math.max(0, Number(e.promotedAt) || 0),
+    v:Math.max(0, Math.floor(Number(e.v) || 0))};
 }
 function normalizeLessonMastery(raw){
   const out = {};
@@ -142,37 +164,165 @@ function normalizeLessonMastery(raw){
   for(const lv of LESSON_LEVEL_ORDER) out[lv] = normalizeMasteryEntry(src[lv]);
   return out;
 }
-function lessonMasteryStats(entry){
-  const recent = (entry && entry.recent) || [];
-  const answered = recent.reduce((a, r) => a + r.answered, 0);
-  const correct = recent.reduce((a, r) => a + r.correct, 0);
-  const distinct = new Set(recent.flatMap(r => r.items || [])).size;
-  return {lessons:recent.length, answered, correct, distinct,
-    accuracy:answered ? correct / answered : 0,
-    minEach:recent.length ? Math.min(...recent.map(r => r.answered ? r.correct / r.answered : 0)) : 0};
+// 項目ID -> その項目が属するレベルキー。レベル内の全項目ID一覧と
+// 合わせて、モードごとに用意する（韓国語は下の koLessonItemHome、
+// 日本語は mountJapaneseLesson 内）。
+function lessonMasteryStats(entry, itemIds){
+  const ids = [...new Set(itemIds || [])];
+  const items = (entry && entry.items) || {};
+  let mastered = 0, learning = 0;
+  for(const id of ids){
+    const rec = items[id];
+    if(rec && rec.s >= LESSON_MASTERY_RULE.successLessons) mastered++;
+    else if(rec && rec.s > 0) learning++;
+  }
+  return {total:ids.length, mastered, learning,
+    remaining:ids.length - mastered,
+    percent:ids.length ? Math.round(mastered / ids.length * 100) : 0,
+    complete:ids.length > 0 && mastered >= ids.length};
 }
-function lessonMastered(entry){
-  if(!entry || entry.promotedAt) return false;
-  const st = lessonMasteryStats(entry);
-  const R = LESSON_MASTERY_RULE;
-  return st.lessons >= R.lessons && st.answered >= R.minAnswered &&
-    st.accuracy >= R.minAccuracy && st.minEach >= R.minEachAccuracy &&
-    st.distinct >= R.minDistinctCorrect;
+function lessonMastered(entry, itemIds){
+  return !!(entry && !entry.promotedAt &&
+    lessonMasteryStats(entry, itemIds).complete);
 }
-// results: [{itemId, ok}] for one finished lesson (non-speaking scored).
-// Returns {entry, mastered, stats}; mastered is true only on the lesson
-// that first crosses the line (promotedAt then stops repeat promotion,
-// so going back to review a lower level does not yank the learner up).
-function recordLessonMastery(rawEntry, results){
-  const entry = normalizeMasteryEntry(rawEntry);
-  const list = (results || []).filter(r => r && r.itemId);
-  entry.recent.push({answered:list.length,
-    correct:list.filter(r => r.ok).length,
-    items:[...new Set(list.filter(r => r.ok).map(r => r.itemId))]});
-  entry.recent = entry.recent.slice(-LESSON_MASTERY_RULE.lessons);
-  const mastered = lessonMastered(entry);
-  if(mastered) entry.promotedAt = Date.now();
-  return {entry, mastered, stats:lessonMasteryStats(entry)};
+// 旧判定の「直近5回で正解した項目」記録を項目別記録へ移す。
+// 旧記録は正解した項目だけが残っているので、その項目が正解した
+// レッスンの回数をそのまま成功回数として引き継ぐ（最大2回分）。
+// 間違えた項目は旧記録に残っていないため、そこは判定できない。
+// 移行後は recent を空にして二重に数えない。
+function migrateLegacyMastery(entries, homeOf){
+  const out = {};
+  for(const [key, raw] of Object.entries(entries || {}))
+    out[key] = normalizeMasteryEntry(raw);
+  for(const entry of Object.values(out)){
+    for(const lesson of entry.recent){
+      for(const id of new Set(lesson.items || [])){
+        const home = homeOf(id);
+        if(home === null || home === undefined || !out[home]) continue;
+        const rec = out[home].items[id] || {s:0};
+        if(rec.s < LESSON_MASTERY_RULE.successLessons){
+          rec.s += 1;
+          if(rec.s >= LESSON_MASTERY_RULE.successLessons && !rec.m)
+            rec.m = Date.now();
+          out[home].items[id] = rec;
+        }
+      }
+    }
+    entry.recent = [];
+    entry.v = 2;
+  }
+  return out;
+}
+// results: [{itemId, ok}] for one finished lesson (non-speaking
+// scored). entries: {levelKey: entry}, homeOf(itemId) -> levelKey,
+// itemIdsOf(levelKey) -> all item IDs belonging to that level.
+// Every item in the lesson is credited to its own level. Returns
+// {entries, mastered, stats} where mastered/stats are about
+// currentKey: mastered is true only on the lesson that first
+// completes every item of that level (promotedAt then stops repeat
+// promotion, so reviewing a lower level does not yank the learner
+// up). Other levels completed along the way also get promotedAt.
+function recordLessonMastery(entries, currentKey, results, homeOf, itemIdsOf){
+  const out = {};
+  for(const [key, raw] of Object.entries(entries || {}))
+    out[key] = normalizeMasteryEntry(raw);
+  // 同じ項目が1レッスンで複数問出たら、全部正解のときだけ成功。
+  const byItem = new Map();
+  for(const r of results || []){
+    if(!r || !r.itemId) continue;
+    byItem.set(r.itemId, (byItem.get(r.itemId) ?? true) && !!r.ok);
+  }
+  for(const [id, ok] of byItem){
+    const home = homeOf(id);
+    if(home === null || home === undefined || !out[home]) continue;
+    if(ok){
+      const rec = out[home].items[id] || {s:0};
+      rec.s = Math.min(LESSON_MASTERY_RULE.successLessons, rec.s + 1);
+      if(rec.s >= LESSON_MASTERY_RULE.successLessons && !rec.m)
+        rec.m = Date.now();
+      out[home].items[id] = rec;
+    }else{
+      delete out[home].items[id];
+    }
+  }
+  let mastered = false;
+  for(const key of Object.keys(out)){
+    if(lessonMastered(out[key], itemIdsOf(key))){
+      out[key].promotedAt = Date.now();
+      if(String(key) === String(currentKey)) mastered = true;
+    }
+  }
+  return {entries:out, mastered,
+    stats:lessonMasteryStats(out[currentKey], itemIdsOf(currentKey))};
+}
+// 2つの記録（アカウント側と端末側）を項目ごとに合流する。
+// 成功回数は多い方、完璧になった時刻は早い方を残す。
+function mergeMasteryEntry(aRaw, bRaw){
+  const a = normalizeMasteryEntry(aRaw), b = normalizeMasteryEntry(bRaw);
+  const items = {...a.items};
+  for(const [id, rec] of Object.entries(b.items)){
+    const cur = items[id];
+    if(!cur || rec.s > cur.s) items[id] = rec;
+    else if(rec.s === cur.s && rec.m && (!cur.m || rec.m < cur.m))
+      items[id] = {...cur, m:rec.m};
+  }
+  return {recent:a.recent.length >= b.recent.length ? a.recent : b.recent,
+    items, v:Math.max(a.v || 0, b.v || 0),
+    promotedAt:a.promotedAt && b.promotedAt
+      ? Math.min(a.promotedAt, b.promotedAt)
+      : (a.promotedAt || b.promotedAt)};
+}
+
+// 韓国語モードで各項目が属するレベル。レッスンの出題範囲
+// （buildLesson の conf）と対応させる: 上のレベルのレッスンには
+// 下のレベルの復習も混ざるが、項目の所属は1つだけに決める。
+// 単語はカテゴリ、文法は level、ネイティブ表現は並び順の範囲
+// （入門 0-16 / 初級 16-36 / 上級 36-60 / 中級 60-末尾。
+// 36-60 は上級レッスン専用の表現で、中級レッスンにも復習として
+// 出る）。コンテンツが追加されると、そのレベルの項目数も増える。
+const KO_WORD_HOME = {'挨拶・基本':'入門', '推し活・K-POP':'入門',
+  '日常':'初級', '食べ物':'初級', '旅行':'初級',
+  '感情':'中級', '学校・仕事':'中級', '上級表現':'上級'};
+const KO_GRAMMAR_HOME = {'入門':'入門', '初級（TOPIK1-2）':'初級',
+  '中級（TOPIK3-4）':'中級', '上級（TOPIK5-6）':'上級'};
+let koItemHomeCache = null;
+function koLessonItemHome(){
+  if(koItemHomeCache) return koItemHomeCache;
+  const home = new Map();
+  for(const w of D.words){
+    const lv = KO_WORD_HOME[w.cat];
+    if(lv) home.set(`w:${w.ko}`, lv);
+  }
+  for(const g of D.grammar){
+    const lv = KO_GRAMMAR_HOME[g.level];
+    if(lv) home.set(`g:${g.pattern}`, lv);
+  }
+  D.native.forEach((n, i) => {
+    home.set(`n:${n.expr}`,
+      i < 16 ? '入門' : i < 36 ? '初級' : i < 60 ? '上級' : '中級');
+  });
+  koItemHomeCache = home;
+  return home;
+}
+function koLessonLevelItemIds(level){
+  return [...koLessonItemHome()].filter(([, lv]) => lv === level)
+    .map(([id]) => id);
+}
+// 既存ユーザーの記録を引き継ぐ: 旧判定の正解記録を項目別に変換し、
+// 単語カードで「覚えた」単語は成功1回分として数える（もう1回
+// レッスンの復習で正解すれば完璧になる）。変換は1回だけ。
+function migrateKoLessonMastery(entries, learned, boxes){
+  const normalized = normalizeLessonMastery(entries);
+  if(LESSON_LEVEL_ORDER.every(lv => normalized[lv].v >= 2))
+    return normalized;
+  const home = koLessonItemHome();
+  const out = migrateLegacyMastery(normalized, id => home.get(id));
+  for(const ko of Object.keys(learned || {})){
+    if(!learned[ko] && !(boxes && boxes[ko] > 0)) continue;
+    const id = `w:${ko}`, lv = home.get(id);
+    if(lv && !out[lv].items[id]) out[lv].items[id] = {s:1};
+  }
+  return out;
 }
 
 // ---- Lazy oshi-conversation data ----
@@ -237,7 +387,7 @@ let state = loadState();
 function loadState(){
   try{
     const s = JSON.parse(localStorage.getItem('hangul-life-v1') || '{}');
-    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', lessonMastery:normalizeLessonMastery(s.lessonMastery), seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, ttsVoice:['default','male1','male2','female1','female2'].includes(s.ttsVoice)?s.ttsVoice:'default', sentenceLength:s.sentenceLength==='long'?'long':'short', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+    return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', lessonMastery:migrateKoLessonMastery(s.lessonMastery, s.learned, s.boxes), seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, ttsVoice:['default','male1','male2','female1','female2'].includes(s.ttsVoice)?s.ttsVoice:'default', sentenceLength:s.sentenceLength==='long'?'long':'short', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
   }catch{ return {xp:0,streak:0,lastDay:'',missionDay:'',missionDone:false,learned:{},boxes:{},due:{},testLevel:'',testDetail:null,lessonsDone:0,lastLessonLevel:'',lessonMastery:normalizeLessonMastery(null),seenItems:{},oshi:null,writing:{},typing:{},boardName:'',boardClientId:'',boardTranslate:true,boardSetupDone:false,boardIconType:'',boardIconPhoto:'',boardPromoSeen:false, newsGroup:'', newsLang:'ko', newsXpDay:'', rankPeriod:'all', rankSyncXp:-1, rankSyncAt:0, ttsVoice:'default', sentenceLength:'short', asrModel:'auto', notify:{enabled:false, time:'night', freq:'daily', lastCardDay:''}}; }
 }
 function save(){ localStorage.setItem('hangul-life-v1', JSON.stringify(state)); renderTop(); if(typeof scheduleAuthSync === 'function') scheduleAuthSync(); }
@@ -339,7 +489,7 @@ function authPayload(){
 }
 function normalizeState(s){
   s = (s && typeof s === 'object') ? s : {};
-  return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', lessonMastery:normalizeLessonMastery(s.lessonMastery), seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, ttsVoice:['default','male1','male2','female1','female2'].includes(s.ttsVoice)?s.ttsVoice:'default', sentenceLength:s.sentenceLength==='long'?'long':'short', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
+  return {xp:s.xp||0, streak:s.streak||0, lastDay:s.lastDay||'', missionDay:s.missionDay||'', missionDone:!!s.missionDone, learned:s.learned||{}, boxes:s.boxes||{}, due:s.due||{}, testLevel:s.testLevel||'', testDetail:s.testDetail||null, lessonsDone:s.lessonsDone||0, lastLessonLevel:s.lastLessonLevel||'', lessonMastery:migrateKoLessonMastery(s.lessonMastery, s.learned, s.boxes), seenItems:s.seenItems||{}, oshi:s.oshi||null, writing:s.writing||{}, typing:s.typing||{}, boardName:s.boardName||'', boardClientId:s.boardClientId||'', boardTranslate:s.boardTranslate!==false, boardSetupDone:!!s.boardSetupDone, boardIconType:s.boardIconType||'', boardIconPhoto:s.boardIconPhoto||'', boardPromoSeen:!!s.boardPromoSeen, newsGroup:s.newsGroup||'', newsLang:s.newsLang==='ui'?'ui':'ko', newsXpDay:s.newsXpDay||'', rankPeriod:s.rankPeriod==='week'?'week':'all', rankSyncXp:Number.isFinite(s.rankSyncXp)?s.rankSyncXp:-1, rankSyncAt:s.rankSyncAt||0, ttsVoice:['default','male1','male2','female1','female2'].includes(s.ttsVoice)?s.ttsVoice:'default', sentenceLength:s.sentenceLength==='long'?'long':'short', asrModel:['auto','base','tiny'].includes(s.asrModel)?s.asrModel:'auto', notify:(s.notify && typeof s.notify==='object') ? {enabled:!!s.notify.enabled, time:s.notify.time||'night', freq:s.notify.freq||'daily', lastCardDay:s.notify.lastCardDay||''} : {enabled:false, time:'night', freq:'daily', lastCardDay:''}};
 }
 // Merge the account's saved state with this device's local state so
 // neither side loses progress: XP/lessons take the max, learned sets
@@ -378,12 +528,11 @@ function mergeAuthState(serverRaw){
   }
   merged.lessonMastery = normalizeLessonMastery(null);
   for(const lv of LESSON_LEVEL_ORDER){
-    const a = server.lessonMastery[lv], b = (local.lessonMastery || {})[lv];
-    merged.lessonMastery[lv] = !b ? a
-      : (b.promotedAt && !a.promotedAt) || b.recent.length > a.recent.length ? b : a;
-    if(a.promotedAt && !merged.lessonMastery[lv].promotedAt)
-      merged.lessonMastery[lv] = {...merged.lessonMastery[lv], promotedAt:a.promotedAt};
+    merged.lessonMastery[lv] = mergeMasteryEntry(
+      server.lessonMastery[lv], (local.lessonMastery || {})[lv]);
   }
+  merged.lessonMastery = migrateKoLessonMastery(
+    merged.lessonMastery, merged.learned, merged.boxes);
   merged.rankSyncXp = -1; // force a ranking re-sync with the restored identity
   return merged;
 }
@@ -1270,15 +1419,16 @@ const JP_LESSON_UI = {
     scoreLine:(c,s,xp,done)=>`정답 ${c} / ${s}문제 / 획득 XP: <strong>+${xp} XP</strong> / 완료한 레슨: ${done}회`,
     newLearned:'오늘 새로 외운 말:', again:'한 번 더 레슨', oshiTalk:'최애와 모의 대화', home:'홈으로',
     fanmade:'※ 팬메이드 연습용 메시지예요. 본인의 실제 발언이 아니에요.',
-    autoUpNote:(cur,next)=>`자동 레벨업: ${cur} 레슨 최근 5회 정답률이 90% 이상이면, 완벽히 외웠다고 보고 자동으로 ${next} 레슨으로 올라가요.`,
-    autoUpProgress:(n,acc)=>`지금 판정: 최근 ${n}/5회 · 정답률 ${acc}%`,
+    autoUpNote:(cur,next,total)=>`자동 레벨업: ${cur}에 속한 단어·문법·표현 ${total}개를 전부 완벽히 외우면 자동으로 ${next} 레슨으로 올라가요. 한 항목은 소개 뒤 퀴즈와 다른 레슨의 복습에서 이어서 2번 맞히면 완벽해요. 틀리면 그 항목은 처음부터 다시예요.`,
+    autoUpProgress:(m,total,learning)=>`지금 완벽히 외운 항목: ${m}/${total}개 (1번 맞힌 항목 ${learning}개)`,
     autoUpMix:'믹스에서는 자동 레벨업 판정을 하지 않아요. 레벨을 골라서 연습해 보세요.',
     autoUpDone:cur=>`${cur}는 이미 완벽히 외웠어요. 복습으로 다시 해도 돼요.`,
+    autoUpTopNote:total=>`자동 레벨업: JLPT N1에 속한 단어·문법·표현 ${total}개를 전부 완벽히 외우면 완벽 달성으로 표시돼요. 한 항목은 소개 뒤 퀴즈와 다른 레슨의 복습에서 이어서 2번 맞히면 완벽해요. 틀리면 그 항목은 처음부터 다시예요.`,
     levelUpTitle:'레벨업!',
-    levelUpBody:(cur,next,acc)=>`${cur}를 완벽히 외웠어요 (최근 5회 정답률 ${acc}%). 다음부터는 ${next} 레슨으로 올라가요.`,
+    levelUpBody:(cur,next,m,total)=>`${cur}의 단어·문법·표현 ${m}/${total}개를 전부 완벽히 외웠어요. 다음부터는 ${next} 레슨으로 올라가요.`,
     topMasteredTitle:'완벽히 외웠어요!',
-    topMasteredBody:acc=>`JLPT N1를 완벽히 외웠어요 (최근 5회 정답률 ${acc}%). 최고 레벨이에요!`,
-    masteryProgress:(n,acc)=>`자동 레벨업 판정: 최근 ${n}/5회 · 정답률 ${acc}% (5회 모두 정답률 90% 이상이면 올라가요)`},
+    topMasteredBody:(m,total)=>`JLPT N1의 단어·문법·표현 ${m}/${total}개를 전부 완벽히 외웠어요. 최고 레벨이에요!`,
+    masteryProgress:(m,total,learning)=>`자동 레벨업 판정: 완벽히 외운 항목 ${m}/${total}개 (1번 맞힌 항목 ${learning}개). 전부 완벽해지면 올라가요.`},
   en:{lead:'New words and grammar are explained first, then quizzed. Pronunciation questions are mixed in between words, grammar and listening, so you can learn out loud.',
     chooseLevel:'Choose a JLPT level', levels:['JLPT N5','JLPT N4','JLPT N3','JLPT N2','JLPT N1','Mix'], levelDesc:['N5: understand some basic Japanese','N4: understand basic Japanese','N3: understand Japanese used in everyday situations to a certain degree','N2: understand Japanese in everyday situations and a wider variety of circumstances','N1: understand Japanese used in a variety of circumstances, including complex topics','Practice N5–N1 mixed together'], jlptNote:'Levels follow JLPT N5–N1 as a study guide. They do not guarantee an official test result.',
     new3:'3 new items', new3desc:'New words and grammar appear on intro cards first, then come back as quizzes later',
@@ -1311,15 +1461,16 @@ const JP_LESSON_UI = {
     scoreLine:(c,s,xp,done)=>`Correct ${c} / ${s} / XP earned: <strong>+${xp} XP</strong> / Lessons completed: ${done}`,
     newLearned:'New words learned today:', again:'One more lesson', oshiTalk:'Mock chat with your bias', home:'Home',
     fanmade:'* Fan-made practice message. Not the person’s actual words.',
-    autoUpNote:(cur,next)=>`Auto level-up: if your last 5 ${cur} lessons are 90%+ correct, you have mastered it and move up to ${next} automatically.`,
-    autoUpProgress:(n,acc)=>`So far: last ${n}/5 lessons · ${acc}% correct`,
+    autoUpNote:(cur,next,total)=>`Auto level-up: master all ${total} words, grammar points and phrases in ${cur} and you move up to ${next} automatically. An item counts as mastered when you answer it correctly in two lessons in a row — the quiz after its intro card, then a review in a later lesson. One mistake resets that item.`,
+    autoUpProgress:(m,total,learning)=>`Mastered so far: ${m}/${total} items (${learning} answered correctly once)`,
     autoUpMix:'Mix lessons do not count toward auto level-up. Pick a level to practise.',
     autoUpDone:cur=>`You have already mastered ${cur}. Feel free to review it.`,
+    autoUpTopNote:total=>`Auto level-up: master all ${total} words, grammar points and phrases in JLPT N1 to complete the top level. An item counts as mastered when you answer it correctly in two lessons in a row — the quiz after its intro card, then a review in a later lesson. One mistake resets that item.`,
     levelUpTitle:'Level up!',
-    levelUpBody:(cur,next,acc)=>`You have mastered ${cur} (${acc}% correct over your last 5 lessons). Your lessons move up to ${next} from now on.`,
+    levelUpBody:(cur,next,m,total)=>`You have mastered all ${m}/${total} words, grammar points and phrases in ${cur}. Your lessons move up to ${next} from now on.`,
     topMasteredTitle:'Mastered!',
-    topMasteredBody:acc=>`You have mastered JLPT N1 (${acc}% correct over your last 5 lessons). That is the top level!`,
-    masteryProgress:(n,acc)=>`Auto level-up check: last ${n}/5 lessons · ${acc}% correct (reach 90%+ over 5 lessons to move up)`},
+    topMasteredBody:(m,total)=>`You have mastered all ${m}/${total} words, grammar points and phrases in JLPT N1. That is the top level!`,
+    masteryProgress:(m,total,learning)=>`Auto level-up check: ${m}/${total} items mastered (${learning} answered correctly once). Master them all to move up.`},
   zh:{lead:'第一次出现的单词和语法会先讲解意思再出题。单词·语法·听力之间还会穿插发音题，可以出声记住。',
     chooseLevel:'选择JLPT等级', levels:['JLPT N5','JLPT N4','JLPT N3','JLPT N2','JLPT N1','混合'], levelDesc:['N5：能理解一些基础日语','N4：能理解基本日语','N3：能在一定程度上理解日常场景使用的日语','N2：除日常场景外，还能理解更广泛场景的日语','N1：能理解各种场景中使用的复杂日语','混合练习 N5～N1'], jlptNote:'等级参考JLPT N5～N1，是学习参考，不保证官方考试等级。',
     new3:'新学3个', new3desc:'新单词·语法先在介绍卡上记意思，后半段会作为测验出现',
@@ -1352,15 +1503,16 @@ const JP_LESSON_UI = {
     scoreLine:(c,s,xp,done)=>`答对 ${c} / ${s}题 / 获得XP：<strong>+${xp} XP</strong> / 已完成课程：${done}次`,
     newLearned:'今天新学的词：', again:'再来一次课程', oshiTalk:'和推模拟会话', home:'回主页',
     fanmade:'※ 粉丝自制练习消息，并非本人实际发言。',
-    autoUpNote:(cur,next)=>`自动升级：如果最近5次${cur}课程的正确率达到90%以上，就说明完全记住了，会自动升到${next}课程。`,
-    autoUpProgress:(n,acc)=>`目前判定：最近 ${n}/5次 · 正确率 ${acc}%`,
+    autoUpNote:(cur,next,total)=>`自动升级：把${cur}的单词·语法·表达共${total}个全部完全记住，就会自动升到${next}课程。一个项目要在介绍后的测验和另一节课的复习中连续答对2次才算完全记住，答错一次该项目就要从头再来。`,
+    autoUpProgress:(m,total,learning)=>`目前完全记住的项目：${m}/${total}个（答对过1次的项目${learning}个）`,
     autoUpMix:'混合课程不计入自动升级判定。请选择一个等级练习。',
     autoUpDone:cur=>`${cur}已经完全记住了，可以当作复习再做。`,
+    autoUpTopNote:total=>`自动升级：把JLPT N1的单词·语法·表达共${total}个全部完全记住，就显示为完全达成。一个项目要在介绍后的测验和另一节课的复习中连续答对2次才算完全记住，答错一次该项目就要从头再来。`,
     levelUpTitle:'升级了！',
-    levelUpBody:(cur,next,acc)=>`你已经完全记住${cur}了（最近5次正确率 ${acc}%）。接下来会升到${next}课程。`,
+    levelUpBody:(cur,next,m,total)=>`你已经把${cur}的单词·语法·表达${m}/${total}个全部完全记住了。接下来会升到${next}课程。`,
     topMasteredTitle:'完全记住了！',
-    topMasteredBody:acc=>`你已经完全记住JLPT N1了（最近5次正确率 ${acc}%）。这是最高等级！`,
-    masteryProgress:(n,acc)=>`自动升级判定：最近 ${n}/5次 · 正确率 ${acc}%（5次正确率达到90%以上就会升级）`}
+    topMasteredBody:(m,total)=>`你已经把JLPT N1的单词·语法·表达${m}/${total}个全部完全记住了。这是最高等级！`,
+    masteryProgress:(m,total,learning)=>`自动升级判定：完全记住的项目${m}/${total}个（答对过1次的项目${learning}个）。全部完全记住就会升级。`}
 };
 // Companion bubble lines per scene: [Korean, English, Chinese, Japanese sub]
 const JP_LESSON_COMPANION = {
@@ -1422,6 +1574,24 @@ function mountJapaneseLesson(root){
     }
   }catch{}
   const persist = () => { try{ localStorage.setItem(STORE_KEY, JSON.stringify({...store, jlptLevel:1})); }catch{} };
+  // JLPTレベルごとの全項目（単語・文法・ネイティブ表現）。
+  // 項目の所属は tier で1つに決め、下のレベルの復習が上の
+  // レッスンに出たら、その項目のレベルの記録に数える。
+  const jpItemHome = new Map();
+  for(const w of JP_ALL_WORDS) jpItemHome.set(`jp:word:${w.jp}`, w.level);
+  for(const g of JP_ALL_GRAMMAR) jpItemHome.set(`jp:grammar:${g.pattern}`, g.level);
+  for(const n of JP_ALL_NATIVE) jpItemHome.set(`jp:native:${n.jp}`, n.level);
+  const jpLevelItemIds = [0,1,2,3,4].map(lv =>
+    [...jpItemHome].filter(([, tier]) => tier === lv).map(([id]) => id));
+  // 既存記録の引き継ぎ: 旧判定の正解記録を項目別に変換する。
+  if(![0,1,2,3,4].every(lv =>
+      normalizeMasteryEntry((store.mastery || {})[lv]).v >= 2)){
+    const entries = {};
+    for(const lv of [0,1,2,3,4])
+      entries[lv] = normalizeMasteryEntry((store.mastery || {})[lv]);
+    store.mastery = migrateLegacyMastery(entries, id => jpItemHome.get(id));
+    persist();
+  }
   let levelIdx = store.level;
   let questions = [], idx = 0, correct = 0, xpEarned = 0, finished = false, results = [], promotion = null;
   const gain = n => { xpEarned += n; addXp(n, ''); };
@@ -1429,10 +1599,12 @@ function mountJapaneseLesson(root){
   const jpAutoUpNote = () => {
     if(levelIdx >= 5) return L.autoUpMix;
     const entry = jpMasteryEntry(levelIdx);
-    if(entry.promotedAt) return L.autoUpDone(L.levels[levelIdx]);
-    const st = lessonMasteryStats(entry);
-    const next = L.levels[Math.min(levelIdx + 1, 4)];
-    return `${L.autoUpNote(L.levels[levelIdx], next)} ${L.autoUpProgress(st.lessons, Math.round(st.accuracy * 100))}`;
+    const st = lessonMasteryStats(entry, jpLevelItemIds[levelIdx]);
+    if(entry.promotedAt && st.complete) return L.autoUpDone(L.levels[levelIdx]);
+    if(levelIdx >= 4)
+      return `${L.autoUpTopNote(st.total)} ${L.autoUpProgress(st.mastered, st.total, st.learning)}`;
+    const next = L.levels[levelIdx + 1];
+    return `${L.autoUpNote(L.levels[levelIdx], next, st.total)} ${L.autoUpProgress(st.mastered, st.total, st.learning)}`;
   };
 
   const pools = () => {
@@ -1468,10 +1640,21 @@ function mountJapaneseLesson(root){
     const P = pools();
     const seen = store.seen;
     const now = Date.now();
+    // 復習は、まだ完璧になっていない項目を先に出す（完璧な項目は
+    // 後回し）。その中では久しぶりのものから。
+    const masteryS = id => {
+      const tier = jpItemHome.get(id);
+      const rec = tier === undefined ? null
+        : ((store.mastery || {})[tier] || {}).items?.[id];
+      return rec ? rec.s : 0;
+    };
     const split = (kind, pool) => ({
       fresh: pool.filter(item => !seen[itemId(kind, item)]),
       review: pool.filter(item => seen[itemId(kind, item)])
-        .sort((a,b) => seen[itemId(kind,a)] - seen[itemId(kind,b)])
+        .sort((a,b) =>
+          (masteryS(itemId(kind,a)) >= LESSON_MASTERY_RULE.successLessons) -
+          (masteryS(itemId(kind,b)) >= LESSON_MASTERY_RULE.successLessons) ||
+          seen[itemId(kind,a)] - seen[itemId(kind,b)])
     });
     const W = split('word', P.words), G = split('grammar', P.grammar), N = split('native', P.native);
     const preferGrammar = store.done % 2 === 0;
@@ -1929,11 +2112,12 @@ function mountJapaneseLesson(root){
     if(!finished){
       finished = true;
       store.done = (store.done || 0) + 1;
-      // 自動レベルアップ: 直近5回で完璧と判断できたら1レベル上げる
-      // （ミックスは判定しない。最上位N1は完璧バッジだけ）。
+      // 自動レベルアップ: そのレベルの全項目が完璧になったら
+      // 1レベル上げる（ミックスは判定しない。最上位N1は表示だけ）。
       if(levelIdx < 5){
-        const rec = recordLessonMastery(jpMasteryEntry(levelIdx), results);
-        store.mastery = {...(store.mastery || {}), [levelIdx]:rec.entry};
+        const rec = recordLessonMastery(store.mastery, levelIdx, results,
+          id => jpItemHome.get(id), lv => jpLevelItemIds[lv]);
+        store.mastery = rec.entries;
         promotion = {from:levelIdx, mastered:rec.mastered, stats:rec.stats};
         if(rec.mastered && levelIdx < 4){
           levelIdx += 1;
@@ -1959,11 +2143,11 @@ function mountJapaneseLesson(root){
       <div id="jpLessonCompanion"></div>
       ${promotion && promotion.mastered ? `<div class="feedback good" style="font-size:17px"><strong>${esc(promotion.from < 4 ? L.levelUpTitle : L.topMasteredTitle)}</strong>
       <p>${esc(promotion.from < 4
-        ? L.levelUpBody(L.levels[promotion.from], L.levels[promotion.from + 1], Math.round(promotion.stats.accuracy * 100))
-        : L.topMasteredBody(Math.round(promotion.stats.accuracy * 100)))}</p></div>` : ''}
+        ? L.levelUpBody(L.levels[promotion.from], L.levels[promotion.from + 1], promotion.stats.mastered, promotion.stats.total)
+        : L.topMasteredBody(promotion.stats.mastered, promotion.stats.total))}</p></div>` : ''}
       <div class="feedback good"><strong>${esc(L.finishLead)}</strong>
       <p>${L.scoreLine(correct, scored, xpEarned, store.done)}</p>
-      ${promotion && !promotion.mastered ? `<p class="muted small">${esc(L.masteryProgress(promotion.stats.lessons, Math.round(promotion.stats.accuracy * 100)))}</p>` : ''}
+      ${promotion && !promotion.mastered ? `<p class="muted small">${esc(L.masteryProgress(promotion.stats.mastered, promotion.stats.total, promotion.stats.learning))}</p>` : ''}
       ${newItems.length ? `<p>${esc(L.newLearned)}${newItems.map(q =>
         `<span class="chip active">${esc(newLabel(q))}</span>`).join(' ')}</p>` : ''}
       </div>
@@ -7330,11 +7514,17 @@ function buildLesson(level, opts = {}){
   const nativePool = sortAdvancedRamp(D.native.slice(conf.native[0], conf.native[1]));
   const practicePool = conf.practice ? D.practice.filter(p=>conf.practice.includes(p.level)) : [...D.practice];
   const seenTs = (kind,item) => seen[lessonItemId(kind,item)] || 0;
+  // 復習は、まだ完璧になっていない項目を先に出す（完璧な項目は
+  // 後回しにして、全項目が一通り完璧になるまで回す）。
+  const masteryS = opts.masteryS || (() => 0);
+  const masteredRank = (kind,item) =>
+    masteryS(lessonItemId(kind,item)) >= LESSON_MASTERY_RULE.successLessons ? 1 : 0;
   const split = (kind,pool) => ({
     fresh: pool.filter(item=>!seenTs(kind,item)),
     // 復習は久しぶりのもの（古い順）を優先。上級では入口→終盤の順も守る
     review: pool.filter(item=>seenTs(kind,item))
-      .sort((a,b)=>(level==='上級' ? advStageOf(a)-advStageOf(b) : 0) || seenTs(kind,a)-seenTs(kind,b))
+      .sort((a,b)=>masteredRank(kind,a)-masteredRank(kind,b) ||
+        (level==='上級' ? advStageOf(a)-advStageOf(b) : 0) || seenTs(kind,a)-seenTs(kind,b))
   });
   const W = split('word', wordPool), G = split('grammar', grammarPool), N = split('native', nativePool);
   // 新出は3つまで: 単語2つ＋文法かネイティブ表現1つ（レッスンごとに交互）。
@@ -9300,10 +9490,14 @@ function viewLesson(){
   const koAutoUpNote = () => {
     if(level === 'ミックス') return 'ミックスでは自動レベルアップ判定はしません。レベルを選んで練習してね。';
     const entry = normalizeMasteryEntry((state.lessonMastery || {})[level]);
-    if(entry.promotedAt) return `${level}はもう完璧に覚えました。復習としてもう一度やっても大丈夫です。`;
-    const st = lessonMasteryStats(entry);
-    const next = LESSON_LEVEL_ORDER[Math.min(LESSON_LEVEL_ORDER.indexOf(level) + 1, 3)];
-    return `自動レベルアップ：${level}レッスンの直近5回で正解率90%以上になると、完璧に覚えたと判断して自動で${next}レッスンに上がります。（今の判定：直近${st.lessons}/5回・正解率${Math.round(st.accuracy * 100)}%）`;
+    const st = lessonMasteryStats(entry, koLessonLevelItemIds(level));
+    if(entry.promotedAt && st.complete) return `${level}はもう完璧に覚えました。復習としてもう一度やっても大丈夫です。`;
+    const progress = `（今：完璧に覚えた項目 ${st.mastered}/${st.total}個・1回正解した項目 ${st.learning}個）`;
+    const rule = '1つの項目は、紹介のあとのクイズと別のレッスンの復習で続けて2回正解したら完璧です。間違えたらその項目は最初からやり直しです。';
+    if(level === '上級')
+      return `自動レベルアップ：上級に属する単語・文法・表現${st.total}個を全部完璧に覚えたら、完璧達成と表示されます。${rule}${progress}`;
+    const next = LESSON_LEVEL_ORDER[LESSON_LEVEL_ORDER.indexOf(level) + 1];
+    return `自動レベルアップ：${level}に属する単語・文法・表現${st.total}個を全部完璧に覚えたら、自動で${next}レッスンに上がります。${rule}${progress}`;
   };
   const gain = n => { xpEarned += n; addXp(n, ''); };
   const renderStart = () => {
@@ -9339,7 +9533,12 @@ function viewLesson(){
     const seen = {...state.seenItems};
     // 単語カードで「覚えた」単語も既出として扱う
     Object.keys(state.learned || {}).forEach(ko=>{ if(!seen[`w:${ko}`]) seen[`w:${ko}`] = Date.now(); });
-    questions = buildLesson(level, {seen, lessonsDone: state.lessonsDone || 0});
+    const masteryById = {};
+    for(const lv of LESSON_LEVEL_ORDER)
+      for(const [id, rec] of Object.entries(state.lessonMastery?.[lv]?.items || {}))
+        masteryById[id] = rec.s;
+    questions = buildLesson(level, {seen, lessonsDone: state.lessonsDone || 0,
+      masteryS:id => masteryById[id] || 0});
     idx = 0; correct = 0; xpEarned = 0; speakBest = {}; speakPassed = {}; finished = false; results = []; promotion = null;
     state.lastLessonLevel = level; save();
     renderQ();
@@ -9559,12 +9758,14 @@ function viewLesson(){
     if(!finished){
       finished = true;
       state.lessonsDone = (state.lessonsDone || 0) + 1;
-      // 自動レベルアップ: 直近5回で完璧と判断できたら1レベル上げる
-      // （ミックスは判定しない。最上位・上級は完璧バッジだけ）。
+      // 自動レベルアップ: そのレベルの全項目が完璧になったら
+      // 1レベル上げる（ミックスは判定しない。上級は表示だけ）。
       if(LESSON_LEVEL_ORDER.includes(level)){
         if(!state.lessonMastery) state.lessonMastery = normalizeLessonMastery(null);
-        const rec = recordLessonMastery(state.lessonMastery[level], results);
-        state.lessonMastery[level] = rec.entry;
+        const home = koLessonItemHome();
+        const rec = recordLessonMastery(state.lessonMastery, level, results,
+          id => home.get(id), lv => koLessonLevelItemIds(lv));
+        state.lessonMastery = rec.entries;
         promotion = {from:level, mastered:rec.mastered, stats:rec.stats};
         if(rec.mastered){
           const i = LESSON_LEVEL_ORDER.indexOf(level);
@@ -9593,11 +9794,11 @@ function viewLesson(){
       <div id="lessonCompanion"></div>
       ${promotion && promotion.mastered ? `<div class="feedback good" style="font-size:17px"><strong>${promotion.from === '上級' ? '完璧に覚えました！' : 'レベルアップ！'}</strong>
       <p>${promotion.from === '上級'
-        ? `上級を完璧に覚えました（直近5回の正解率${Math.round(promotion.stats.accuracy * 100)}%）。一番上のレベルです！`
-        : `${esc(promotion.from)}を完璧に覚えました（直近5回の正解率${Math.round(promotion.stats.accuracy * 100)}%）。次からは${esc(level)}レッスンに上がります。`}</p></div>` : ''}
+        ? `上級に属する単語・文法・表現${promotion.stats.mastered}/${promotion.stats.total}個を全部完璧に覚えました。一番上のレベルです！`
+        : `${esc(promotion.from)}に属する単語・文法・表現${promotion.stats.mastered}/${promotion.stats.total}個を全部完璧に覚えました。次からは${esc(level)}レッスンに上がります。`}</p></div>` : ''}
       <div class="feedback good"><strong>お疲れさまでした！</strong>
       <p>正解 ${correct} / ${scored}問 ／ 獲得XP：<strong>+${xpEarned} XP</strong> ／ 完了したレッスン：${state.lessonsDone}回</p>
-      ${promotion && !promotion.mastered ? `<p class="muted small">自動レベルアップ判定：直近${promotion.stats.lessons}/5回・正解率${Math.round(promotion.stats.accuracy * 100)}%（5回で正解率90%以上になると上がります）</p>` : ''}
+      ${promotion && !promotion.mastered ? `<p class="muted small">自動レベルアップ判定：完璧に覚えた項目 ${promotion.stats.mastered}/${promotion.stats.total}個（1回正解した項目 ${promotion.stats.learning}個）。全部完璧になったら上がります。</p>` : ''}
       ${newItems.length ? `<p>今日新しく覚えた言葉：${newItems.map(q => `<span class="chip active">${esc(newLabel(q))}</span>`).join(' ')}</p>` : ''}
       </div>
       <div class="oshi-cheer"><p class="ko" style="margin:0">${esc(cheerKo)}</p>
