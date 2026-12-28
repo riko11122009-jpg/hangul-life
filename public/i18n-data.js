@@ -1125,3 +1125,359 @@ Object.assign(window.HL_I18N, {
   "120个俚语和追星用语"
  ]
 });
+
+// 2026-12-28 daily check additions (v20261228-3)
+Object.assign(window.HL_I18N, {
+ "440語のカード・検索・4択クイズ": [
+  "440 word cards, search, and 4-choice quizzes",
+  "440个单词卡片、搜索和四选一测验"
+ ],
+ "88項目を例文と穴埋めクイズで": [
+  "88 grammar points with examples and fill-in quizzes",
+  "88个语法点，附例句和填空测验"
+ ],
+ "スラングと推し活用語130表現": [
+  "130 slang and fandom expressions",
+  "130个俚语和追星用语"
+ ],
+ "元日・最初の日": [
+  "New Year's Day / the first day",
+  "元旦・第一天"
+ ],
+ "新年の元日に早く起きました。": [
+  "I got up early on New Year's Day.",
+  "新年元旦我早早起床了。"
+ ],
+ "願い事をする": [
+  "to make a wish",
+  "许愿"
+ ],
+ "新年に家族の健康を願いました。": [
+  "I wished for my family's health in the new year.",
+  "新年里我许愿家人健康。"
+ ],
+ "手帳・日記帳": [
+  "planner / diary",
+  "手账・日记本"
+ ],
+ "新しい手帳に今年の目標を書きました。": [
+  "I wrote this year's goals in my new planner.",
+  "我在新手账上写下了今年的目标。"
+ ],
+ "片付ける・整理する": [
+  "to tidy up / organize",
+  "收拾・整理"
+ ],
+ "週末に部屋を片付けました。": [
+  "I tidied my room on the weekend.",
+  "周末我收拾了房间。"
+ ],
+ "捨てる": [
+  "to throw away",
+  "扔掉"
+ ],
+ "古い服を捨てました。": [
+  "I threw away my old clothes.",
+  "我扔掉了旧衣服。"
+ ],
+ "友達との約束を守りました。": [
+  "I kept my promise to my friend.",
+  "我遵守了和朋友的约定。"
+ ],
+ "寝坊": [
+  "oversleeping",
+  "睡过头"
+ ],
+ "今日は寝坊して遅れました。": [
+  "I overslept and was late today.",
+  "今天我睡过头迟到了。"
+ ],
+ "早く（時刻が早い）": [
+  "early",
+  "早"
+ ],
+ "明日は早く起きるつもりです。": [
+  "I plan to get up early tomorrow.",
+  "明天我打算早起。"
+ ],
+ "毎日": [
+  "every day",
+  "每天"
+ ],
+ "毎日韓国語を勉強します。": [
+  "I study Korean every day.",
+  "我每天学习韩语。"
+ ],
+ "たまに・ときどき": [
+  "sometimes / occasionally",
+  "偶尔・有时"
+ ],
+ "たまにカフェで勉強します。": [
+  "I sometimes study at a café.",
+  "我偶尔在咖啡馆学习。"
+ ],
+ "よく・頻繁に": [
+  "often",
+  "经常"
+ ],
+ "最近よく散歩します。": [
+  "I often take walks these days.",
+  "最近我经常散步。"
+ ],
+ "いつも応援してくれてありがとう。": [
+  "Thank you for always supporting me.",
+  "谢谢你一直支持我。"
+ ],
+ "もう・すでに": [
+  "already",
+  "已经"
+ ],
+ "もう新年になりました。": [
+  "It's already the new year.",
+  "已经是新年了。"
+ ],
+ "まだ宿題をしていません。": [
+  "I haven't done my homework yet.",
+  "我还没做作业。"
+ ],
+ "ついに・とうとう": [
+  "finally",
+  "终于"
+ ],
+ "ついに新年が来ました。": [
+  "The new year has finally come.",
+  "新年终于来了。"
+ ],
+ "突然": [
+  "suddenly",
+  "突然"
+ ],
+ "突然雨が降り始めました。": [
+  "It suddenly started to rain.",
+  "突然开始下雨了。"
+ ],
+ "直接": [
+  "directly / in person",
+  "直接"
+ ],
+ "直接行って確認しました。": [
+  "I went there in person to check.",
+  "我亲自去确认了。"
+ ],
+ "一人で": [
+  "alone / by oneself",
+  "一个人"
+ ],
+ "一人で映画を見ました。": [
+  "I watched a movie alone.",
+  "我一个人看了电影。"
+ ],
+ "一緒に": [
+  "together",
+  "一起"
+ ],
+ "一緒に勉強しましょう。": [
+  "Let's study together.",
+  "一起学习吧。"
+ ],
+ "お互いに": [
+  "each other",
+  "互相"
+ ],
+ "お互いに助け合いながら勉強します。": [
+  "We study while helping each other.",
+  "我们互相帮助着学习。"
+ ],
+ "〜と（話し言葉）": [
+  "with / and (spoken)",
+  "和（口语）"
+ ],
+ "パッチムあり+이랑、なし+랑": [
+  "batchim + 이랑, no batchim + 랑",
+  "有收音+이랑，无收音+랑"
+ ],
+ "弟（妹）と映画を見ました。": [
+  "I watched a movie with my younger sibling.",
+  "我和弟弟（妹妹）看了电影。"
+ ],
+ "와/과・하고よりくだけた話し言葉。文章では와/과を使うことが多い。": [
+  "More casual and spoken than 와/과 or 하고. In writing, 와/과 is more common.",
+  "比와/과、하고更口语化。书面语中多用와/과。"
+ ],
+ "〜するとき": [
+  "when (doing something)",
+  "……的时候"
+ ],
+ "パッチムあり+을 때、なし+ㄹ 때": [
+  "batchim + 을 때, no batchim + ㄹ 때",
+  "有收音+을 때，无收音+ㄹ 때"
+ ],
+ "雨が降るとき傘をさします。": [
+  "I use an umbrella when it rains.",
+  "下雨的时候我打伞。"
+ ],
+ "幼いとき韓国に住んでいました。": [
+  "I lived in Korea when I was little.",
+  "我小时候住在韩国。"
+ ],
+ "過去は-(으)ㄹ 때ではなく-았/었을 때。어렸을 때のように使う。": [
+  "For the past, use -았/었을 때, not -(으)ㄹ 때, as in 어렸을 때 (when I was little).",
+  "过去时不用-(으)ㄹ 때，而用-았/었을 때，如어렸을 때（小时候）。"
+ ],
+ "雨が降るとき家にいます。": [
+  "I stay home when it rains.",
+  "下雨的时候我待在家里。"
+ ],
+ "〜してしまう（完了・すっきり／残念）": [
+  "to end up doing / to finish doing (relief or regret)",
+  "做完／不小心做了（痛快或遗憾）"
+ ],
+ "語幹+아/어（ㅏ・ㅗは아、それ以外は어、하다→해）+버리다": [
+  "stem + 아/어 (아 after ㅏ/ㅗ, 어 otherwise, 하다→해) + 버리다",
+  "词干+아/어（ㅏ・ㅗ后用아，其余用어，하다→해）+버리다"
+ ],
+ "宿題を全部やってしまいました。": [
+  "I finished all my homework.",
+  "我把作业全部做完了。"
+ ],
+ "大事な書類をなくしてしまいました。": [
+  "I lost an important document.",
+  "我把重要文件弄丢了。"
+ ],
+ "完了してすっきりする気持ちと、取り返しがつかず残念な気持ちの両方に使う。": [
+  "Used both for the relief of finishing something and for regret over something irreversible.",
+  "既可表示做完后的痛快，也可表示无法挽回的遗憾。"
+ ],
+ "昨日、宿題を全部やってしまいました。": [
+  "Yesterday, I finished all my homework.",
+  "昨天我把作业全部做完了。"
+ ],
+ "〜するものだ（一般的な道理・当然の成り行き）": [
+  "it is the way of things / naturally (general truth)",
+  "自然会……（一般道理）"
+ ],
+ "動詞の語幹+는 법이다。形容詞は-(으)ㄴ 법이다": [
+  "verb stem + 는 법이다; adjectives take -(으)ㄴ 법이다",
+  "动词词干+는 법이다；形容词用-(으)ㄴ 법이다"
+ ],
+ "人は誰でも間違えるものだ。": [
+  "Everyone makes mistakes.",
+  "人人都会犯错。"
+ ],
+ "真心はいつか通じるものだ。": [
+  "Sincerity eventually gets through.",
+  "真心终会打动人心。"
+ ],
+ "一般的な道理や当然の成り行きを述べる。-기 마련이다と近いが、-는 법이다はことわざのような言い方に多い。": [
+  "States a general truth or natural course of things. Similar to -기 마련이다, but -는 법이다 is more proverb-like.",
+  "表示一般道理或自然规律。与-기 마련이다相近，但-는 법이다更像谚语式的说法。"
+ ],
+ "真心はいつか通じるものです。": [
+  "Sincerity eventually gets through.",
+  "真心终会打动人心。"
+ ],
+ "今年こそやります": [
+  "This year, I'll really do it",
+  "今年我一定要做到"
+ ],
+ "新年の決意を伝えるときの一言。": [
+  "A phrase for sharing your New Year's resolution.",
+  "表达新年决心时说的话。"
+ ],
+ "目上には올해는 꼭 하겠습니다と言う。": [
+  "To someone senior, say 올해는 꼭 하겠습니다.",
+  "对长辈说올해는 꼭 하겠습니다。"
+ ],
+ "三日坊主": [
+  "a resolution that lasts only three days",
+  "三分钟热度"
+ ],
+ "決心が三日しか続かないこと。": [
+  "A resolution that only lasts three days.",
+  "决心只持续三天。"
+ ],
+ "自分を笑って言うときに自然。相手を責めるときはきつくなる。": [
+  "Natural when laughing at yourself; harsh when blaming someone else.",
+  "自嘲时很自然；用来责备别人会显得刻薄。"
+ ],
+ "コツコツやっています": [
+  "I'm doing it steadily",
+  "我在坚持做"
+ ],
+ "毎日少しずつ続けていることを伝えるとき。": [
+  "For saying you keep at it little by little every day.",
+  "表示每天一点点坚持时说。"
+ ],
+ "少しずつ良くなっています": [
+  "It's getting a little better",
+  "在一点点变好"
+ ],
+ "実力や体調が少しずつ改善しているとき。": [
+  "When your skills or health are gradually improving.",
+  "实力或身体状况逐渐好转时说。"
+ ],
+ "今日もお疲れさまでした": [
+  "Thanks for your hard work today, too",
+  "今天也辛苦了"
+ ],
+ "一日の終わりに相手をねぎらう一言。": [
+  "A kind word at the end of the day.",
+  "一天结束时慰劳对方的话。"
+ ],
+ "目上には오늘도 수고하셨습니다と言う。": [
+  "To someone senior, say 오늘도 수고하셨습니다.",
+  "对长辈说오늘도 수고하셨습니다。"
+ ],
+ "明日も頑張ってね": [
+  "Good luck tomorrow, too",
+  "明天也要加油"
+ ],
+ "別れ際に明日への応援を伝えるとき。": [
+  "For cheering someone on for tomorrow as you part.",
+  "告别时为明天的对方加油。"
+ ],
+ "目上には내일도 힘내세요と言う。": [
+  "To someone senior, say 내일도 힘내세요.",
+  "对长辈说내일도 힘내세요。"
+ ],
+ "よくやっています": [
+  "You're doing great",
+  "你做得很好"
+ ],
+ "頑張っている相手をほめて励ますとき。": [
+  "For praising and encouraging someone who is trying hard.",
+  "夸奖并鼓励努力的人时说。"
+ ],
+ "目上には잘하고 계세요と言う。": [
+  "To someone senior, say 잘하고 계세요.",
+  "对长辈说잘하고 계세요。"
+ ],
+ "心配しないで": [
+  "Don't worry",
+  "别担心"
+ ],
+ "不安な相手を安心させるとき。걱정하지 마요のくだけた形。": [
+  "For reassuring someone anxious; a casual form of 걱정하지 마요.",
+  "安慰不安的人时说，是걱정하지 마요的口语形式。"
+ ],
+ "目上には걱정하지 마세요と言う。": [
+  "To someone senior, say 걱정하지 마세요.",
+  "对长辈说걱정하지 마세요。"
+ ],
+ "きっと大丈夫です": [
+  "I'm sure it will be okay",
+  "一定会没事的"
+ ],
+ "相手を励まして安心させるとき。": [
+  "For encouraging and reassuring someone.",
+  "鼓励并安慰对方时说。"
+ ],
+ "応援しています": [
+  "I'm rooting for you",
+  "我在为你加油"
+ ],
+ "相手の活動や挑戦を応援していると伝えるとき。": [
+  "For telling someone you support their activities or challenge.",
+  "表示支持对方的活动或挑战时说。"
+ ]
+});
