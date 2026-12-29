@@ -490,8 +490,8 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
     check(advWords.length === 30 && advWords.every(x => x.exShort && x.exShort.length < x.ex.length),
       '上級単語30語すべてに短い例文がある');
     const advGrammar = window.HL_DATA.grammar.filter(x => x.level.includes('上級'));
-    check(advGrammar.length === 20 && advGrammar.every(x => x.ex1Short && x.ex2Short),
-      '上級文法20項目すべてに短い例文がある');
+    check(advGrammar.length === 21 && advGrammar.every(x => x.ex1Short && x.ex2Short),
+      '上級文法21項目すべてに短い例文がある');
     const advTest = window.HL_DATA.levelTestStages.find(x => x.id === 'advanced').questions;
     check(advTest.slice(0, 10).every(x => x.qShort) &&
       advTest.filter(x => x.field === 'リスニング').every(x => x.extraShort && x.optionsShort?.length === 4) &&
@@ -533,50 +533,92 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       '入門の書き取りは正解1つの4択になる');
     check(dictQs[1].blank?.display.includes('＿＿＿') && !!dictQs[1].blank?.answer,
       '初級の書き取りは空欄1単語になる');
-    // 自動レベルアップ: たまたま1回では上がらず、直近5回すべて
-    // 正解率90%以上（どの回も70%以上・正解した言葉16種類以上）で
-    // 初めて「完璧」と判断する。悪い回は窓から外れれば回復する。
+    // 自動レベルアップ: 正解率ではなく項目ごと。レベル内の全項目が
+    // 「別のレッスンで続けて2回、その項目の問題を全部正解」で
+    // 完璧になって初めて上がる。間違えた項目は0回に戻る。
     const mastery = window.eval(`(() => {
-      const lesson = (tag, okCount, total = 8, reuse = false) =>
-        Array.from({length: total}, (_, i) => ({
-          itemId: reuse ? 'w:same' + i : 'w:' + tag + '-' + i, ok: i < okCount}));
-      let e = null, flags = [];
-      for(let i = 0; i < 5; i++){
-        const r = recordLessonMastery(e, lesson('a' + i, 8));
-        e = r.entry; flags.push(r.mastered);
+      const homeOf = id => id.startsWith('a') ? 'A' : id.startsWith('b') ? 'B' : null;
+      const idsOf = lv => lv === 'A' ? ['a1','a2'] : ['b1'];
+      const rec = (entries, cur, results) =>
+        recordLessonMastery(entries, cur, results, homeOf, idsOf);
+      let entries = {A:{}, B:{}}, flags = [], stats = [];
+      const lessons = [
+        // a1は同じレッスンで2問正解でも1回分。まだ完璧は0個
+        [{itemId:'a1',ok:true},{itemId:'a1',ok:true},{itemId:'a2',ok:true}],
+        // a1は2レッスン目で完璧。a2は間違えて0回に戻る
+        [{itemId:'a1',ok:true},{itemId:'a2',ok:false}],
+        [{itemId:'a2',ok:true}],
+        // 同じレッスンで正解と不正解が混ざったら失敗で0回に戻る
+        [{itemId:'a2',ok:true},{itemId:'a2',ok:false}],
+        [{itemId:'a2',ok:true}],
+        // 全項目そろって初めて上がる
+        [{itemId:'a2',ok:true}],
+        // 繰り返し上がらない
+        [{itemId:'a1',ok:true},{itemId:'a2',ok:true}]
+      ];
+      for(const results of lessons){
+        const r = rec(entries, 'A', results);
+        entries = r.entries; flags.push(r.mastered);
+        stats.push(r.stats.mastered + '/' + r.stats.total + '+' + r.stats.learning);
       }
-      const perfect5 = flags.join(',');
-      let e2 = null, badFlag = null;
-      for(let i = 0; i < 4; i++) e2 = recordLessonMastery(e2, lesson('b' + i, 8)).entry;
-      badFlag = recordLessonMastery(e2, lesson('b4', 4)).mastered;
-      let e3 = null, lowFlag = null;
-      for(let i = 0; i < 5; i++){
-        const r = recordLessonMastery(e3, lesson('c' + i, 6));
-        e3 = r.entry; lowFlag = r.mastered;
-      }
-      let e4 = null, reuseFlag = null;
-      for(let i = 0; i < 5; i++){
-        const r = recordLessonMastery(e4, lesson('d' + i, 8, 8, true));
-        e4 = r.entry; reuseFlag = r.mastered;
-      }
-      // 悪い回が窓から外れるまで完璧を続けると上がる
-      let e5 = null, recoverFlag = false;
-      for(let i = 0; i < 5; i++) e5 = recordLessonMastery(e5, lesson('e' + i, 4)).entry;
-      for(let i = 0; i < 5; i++){
-        const r = recordLessonMastery(e5, lesson('f' + i, 8));
-        e5 = r.entry; recoverFlag = r.mastered;
-      }
-      return {perfect5, badFlag, lowFlag, reuseFlag, recoverFlag,
-        promotedOnce: !!e.promotedAt &&
-          !recordLessonMastery(e, lesson('g', 8)).mastered};
+      // 下のレベルの項目は、上のレッスンで出ても所属レベルに数える
+      let cross = {A:{}, B:{}};
+      cross = rec(cross, 'A', [{itemId:'b1',ok:true}]).entries;
+      const crossFirst = cross.B.items.b1?.s;
+      const crossDone = rec(cross, 'A', [{itemId:'b1',ok:true}]);
+      // 旧判定（直近5回の正解項目）の記録を引き継ぐ
+      const legacy = migrateLegacyMastery({
+        A:{recent:[{answered:8,correct:8,items:['a1','b1']},
+                   {answered:8,correct:7,items:['a1']}]},
+        B:{}}, homeOf);
+      // アカウント側と端末側の合流
+      const merged = mergeMasteryEntry(
+        {items:{a1:{s:1}}, promotedAt:100},
+        {items:{a1:{s:2,m:50}, a2:{s:1}}, promotedAt:200});
+      // 韓国語の全項目が重複なく4レベルに分かれる
+      const koCounts = LESSON_LEVEL_ORDER.map(lv => koLessonLevelItemIds(lv).length);
+      const koTotal = koCounts.reduce((a,b) => a+b, 0);
+      const koAll = D.words.length + D.grammar.length + D.native.length;
+      // 日本語の全項目も重複なく5レベルに分かれる
+      const jpIds = [
+        ...JP_ALL_WORDS.map(w => 'jp:word:' + w.jp),
+        ...JP_ALL_GRAMMAR.map(g => 'jp:grammar:' + g.pattern),
+        ...JP_ALL_NATIVE.map(n => 'jp:native:' + n.jp)];
+      const jpCounts = [0,1,2,3,4].map(lv =>
+        JP_ALL_WORDS.filter(w => w.level === lv).length +
+        JP_ALL_GRAMMAR.filter(g => g.level === lv).length +
+        JP_ALL_NATIVE.filter(n => n.level === lv).length);
+      return {flags:flags.join(','), stats:stats.join(' '),
+        promotedAt:!!entries.A.promotedAt,
+        crossFirst, crossMastered:crossDone.mastered,
+        crossPromoted:!!crossDone.entries.B.promotedAt,
+        legacyA1:legacy.A.items.a1?.s, legacyB1:legacy.B.items.b1?.s,
+        legacyCleared:legacy.A.recent.length === 0 && legacy.A.v === 2,
+        mergedA1:merged.items.a1?.s, mergedA2:merged.items.a2?.s,
+        mergedPromotedAt:merged.promotedAt,
+        koCounts, koTotal, koAll, jpCounts,
+        jpUnique:new Set(jpIds).size, jpTotal:jpIds.length};
     })()`);
-    check(mastery.perfect5 === 'false,false,false,false,true',
-      '自動レベルアップは1回では上がらず直近5回完璧で上がる');
-    check(mastery.badFlag === false && mastery.lowFlag === false &&
-      mastery.reuseFlag === false,
-      '自動レベルアップは悪い回・正解率不足・同じ言葉だけでは上がらない');
-    check(mastery.recoverFlag === true && mastery.promotedOnce,
-      '自動レベルアップは悪い回が窓から外れれば上がり、繰り返し上がらない');
+    check(mastery.flags === 'false,false,false,false,false,true,false' &&
+      mastery.stats === '0/2+2 1/2+0 1/2+1 1/2+0 1/2+1 2/2+0 2/2+0' &&
+      mastery.promotedAt,
+      `自動レベルアップは全項目が別レッスンで続けて2回正解して初めて上がる (${mastery.flags} / ${mastery.stats})`);
+    check(mastery.crossFirst === 1 && mastery.crossMastered === false &&
+      mastery.crossPromoted,
+      '下のレベルの復習は所属レベルの記録に数える');
+    check(mastery.legacyA1 === 2 && mastery.legacyB1 === 1 &&
+      mastery.legacyCleared,
+      '旧判定の正解記録を項目別記録へ引き継ぐ');
+    check(mastery.mergedA1 === 2 && mastery.mergedA2 === 1 &&
+      mastery.mergedPromotedAt === 100,
+      '項目別記録はアカウント側と端末側で合流する');
+    check(mastery.koTotal === mastery.koAll &&
+      mastery.koCounts.every(n => n > 0),
+      `韓国語の全項目が重複なく4レベルに分かれる (${mastery.koCounts.join('/')})`);
+    check(mastery.jpUnique === mastery.jpTotal &&
+      mastery.jpCounts.every(n => n > 0) &&
+      mastery.jpCounts.reduce((a,b) => a+b, 0) === mastery.jpTotal,
+      `日本語の全項目が重複なく5レベルに分かれる (${mastery.jpCounts.join('/')})`);
     // 発音チェックが定期的に認識しなくなる対策: 空の聞き取り結果は
     // 劣化したAIセッションを捨てて同じ録音を聞き直し、忙しい状態も
     // 残らない。録音中にお手本を押しても再生セッションへ切り替えない。
@@ -637,9 +679,9 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       advPicked.slice(4).every(x => x.advStage === 3),
       '上級レベル判定は前半が入口、後半が終盤になる');
     // 空欄補充は訳に沿って答えが1つに決まる形にする
-    check(window.HL_DATA.grammar.length === 88 &&
+    check(window.HL_DATA.grammar.length === 92 &&
       window.HL_DATA.grammar.every(g => g.quizJa && g.quiz.includes('___')),
-      '文法88項目すべての空欄補充に文の訳がある');
+      '文法92項目すべての空欄補充に文の訳がある');
     check(window.HL_DATA.levelTestStages.every(stage =>
       stage.questions.filter(q => q.field === '文法' && q.q.includes('___'))
         .every(q => /（[^）]+）/.test(q.q))),
