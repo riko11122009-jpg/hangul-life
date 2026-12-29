@@ -1481,3 +1481,355 @@ Object.assign(window.HL_I18N, {
   "表示支持对方的活动或挑战时说。"
  ]
 });
+
+// 2026-12-29 daily content (year-end words/grammar/native)
+Object.assign(window.HL_I18N, {
+ "460語のカード・検索・4択クイズ": [
+  "460 word cards, search, and 4-choice quizzes",
+  "460个单词卡片、搜索和四选一测验"
+ ],
+ "92項目を例文と穴埋めクイズで": [
+  "92 items with example sentences and fill-in-the-blank quizzes",
+  "92项，配例句和填空测验"
+ ],
+ "スラングと推し活用語140表現": [
+  "140 slang and fandom expressions",
+  "140个俚语和追星用语"
+ ],
+ "帰省": [
+  "visiting one's hometown",
+  "回乡探亲"
+ ],
+ "年末に故郷へ帰省します。": [
+  "I visit my hometown at the end of the year.",
+  "年末回故乡。"
+ ],
+ "福": [
+  "good fortune",
+  "福气"
+ ],
+ "新年にたくさんの福を受けてください。": [
+  "May you receive lots of good fortune in the new year.",
+  "新年多福。"
+ ],
+ "会食": [
+  "company dinner",
+  "聚餐"
+ ],
+ "年末の会食があります。": [
+  "There is a year-end company dinner.",
+  "有年末聚餐。"
+ ],
+ "願い・望み": [
+  "wish, hope",
+  "愿望"
+ ],
+ "新年の願いを書きました。": [
+  "I wrote down my New Year wish.",
+  "我写下了新年愿望。"
+ ],
+ "健康": [
+  "health",
+  "健康"
+ ],
+ "健康が一番大切です。": [
+  "Health is the most important thing.",
+  "健康最重要。"
+ ],
+ "幸せ": [
+  "happiness",
+  "幸福"
+ ],
+ "幸せな新年をお迎えください。": [
+  "Wishing you a happy new year.",
+  "祝你新年幸福。"
+ ],
+ "成功": [
+  "success",
+  "成功"
+ ],
+ "今年こそ成功したいです。": [
+  "I want to succeed this year for sure.",
+  "今年一定要成功。"
+ ],
+ "記録": [
+  "record",
+  "记录"
+ ],
+ "一年の記録を整理しました。": [
+  "I organized my records for the year.",
+  "我整理了一年的记录。"
+ ],
+ "感謝の気持ちを伝えました。": [
+  "I conveyed my gratitude.",
+  "我表达了感谢之情。"
+ ],
+ "年始の挨拶（目上へのお辞儀）": [
+  "New Year bow to elders",
+  "向长辈拜年行礼"
+ ],
+ "祖母に年始の挨拶をしました。": [
+  "I gave my grandmother a New Year bow.",
+  "我向奶奶拜了年。"
+ ],
+ "仕上げ・締めくくり": [
+  "wrap-up, finishing",
+  "收尾、总结"
+ ],
+ "一年の締めくくりをうまくしました。": [
+  "I wrapped up the year well.",
+  "我很好地为一年收了尾。"
+ ],
+ "一年": [
+  "one year",
+  "一年"
+ ],
+ "一年間お疲れさまでした。": [
+  "Thank you for your hard work over the past year.",
+  "这一年辛苦了。"
+ ],
+ "来年": [
+  "next year",
+  "明年"
+ ],
+ "来年また会いましょう。": [
+  "Let's meet again next year.",
+  "明年再见。"
+ ],
+ "今年": [
+  "this year",
+  "今年"
+ ],
+ "今年の目標を立てました。": [
+  "I set my goals for this year.",
+  "我定下了今年的目标。"
+ ],
+ "昨年": [
+  "last year",
+  "去年"
+ ],
+ "昨年より韓国語が上手です。": [
+  "My Korean is better than last year.",
+  "韩语比去年好。"
+ ],
+ "祈願・祈り": [
+  "prayer, wish",
+  "祈愿"
+ ],
+ "健康を祈ります。": [
+  "I pray for your health.",
+  "祝愿健康。"
+ ],
+ "祝福": [
+  "blessing",
+  "祝福"
+ ],
+ "祝福に満ちた新年をお迎えください。": [
+  "Wishing you a new year full of blessings.",
+  "祝你新年充满祝福。"
+ ],
+ "成長": [
+  "growth",
+  "成长"
+ ],
+ "今年たくさん成長しました。": [
+  "I grew a lot this year.",
+  "今年成长了很多。"
+ ],
+ "故郷": [
+  "hometown",
+  "故乡"
+ ],
+ "故郷に行きたいです。": [
+  "I want to go to my hometown.",
+  "我想回故乡。"
+ ],
+ "〜しない／〜できない": [
+  "do not / cannot",
+  "不做／不能做"
+ ],
+ "動詞の前に안（しない）・못（できない）を置く。하다動詞は공부 안 해요・공부 못 해요のようにも言う": [
+  "Put 안 (do not) or 못 (cannot) before the verb. With 하다 verbs you can also say 공부 안 해요 / 공부 못 해요.",
+  "在动词前加안（不）或못（不能）。하다动词也可以说공부 안 해요、공부 못 해요。"
+ ],
+ "今日は学校に行きません。": [
+  "I am not going to school today.",
+  "今天不去学校。"
+ ],
+ "辛い食べ物を食べられません。": [
+  "I cannot eat spicy food.",
+  "我不能吃辣的食物。"
+ ],
+ "안は自分の意志や単純な否定、못は能力や事情でできないこと。訳でどちらか決まる。": [
+  "안 is your own will or simple negation; 못 is inability due to ability or circumstances. The translation decides which one fits.",
+  "안表示自己的意志或单纯否定，못表示因能力或情况而不能。由译文决定用哪个。"
+ ],
+ "私は辛い食べ物を食べられません。": [
+  "I cannot eat spicy food.",
+  "我不能吃辣的食物。"
+ ],
+ "〜ても（譲歩）": [
+  "even if, although",
+  "即使……也"
+ ],
+ "語幹+아/어（ㅏ・ㅗは아、それ以外は어、하다→해）+도": [
+  "Stem + 아/어 (아 after ㅏ/ㅗ, 어 otherwise, 하다→해) + 도",
+  "词干+아/어（ㅏ、ㅗ后用아，其他用어，하다→해）+도"
+ ],
+ "雨が降っても行きます。": [
+  "I will go even if it rains.",
+  "即使下雨也去。"
+ ],
+ "遅れても大丈夫です。": [
+  "It is okay even if you are late.",
+  "迟到也没关系。"
+ ],
+ "許可の-아/어도 돼요（〜してもいいです）とは別で、条件を認めても後ろが変わらないことを表す。": [
+  "Different from the permission -아/어도 돼요 (may do); this says the second part does not change even if the condition holds.",
+  "与表示许可的-아/어도 돼요（可以做）不同，表示即使承认条件，后面的内容也不变。"
+ ],
+ "動詞語幹+(으)ㄴ 채로": [
+  "Verb stem + (으)ㄴ 채로",
+  "动词词干+(으)ㄴ 채로"
+ ],
+ "電気をつけたまま寝ました。": [
+  "I slept with the light still on.",
+  "开着灯就睡了。"
+ ],
+ "前の動作の結果の状態が続いたまま、次の動作をすることを表す。": [
+  "The state resulting from the first action continues while the next action happens.",
+  "表示前一动作造成的状态持续着，同时做下一个动作。"
+ ],
+ "〜次第だ（やり方・考え方で決まる）": [
+  "depends on how you do it / think about it",
+  "取决于做法或想法"
+ ],
+ "動詞の語幹＋기 나름이다。마음먹기 나름이다（考え方次第だ）の形でよく使う。": [
+  "Verb stem + 기 나름이다. Often used as 마음먹기 나름이다 (it depends on your mindset).",
+  "动词词干+기 나름이다。常用마음먹기 나름이다（取决于心态）。"
+ ],
+ "結果は努力次第だ。": [
+  "The result depends on your effort.",
+  "结果取决于努力。"
+ ],
+ "幸せは考え方次第だという言葉がある。": [
+  "There is a saying that happiness depends on your mindset.",
+  "有句话说，幸福取决于心态。"
+ ],
+ "結果が、する人のやり方や考え方によって決まることを表す。一般法則の-기 마련이다、道理の-는 법이다と区別する。": [
+  "The outcome is decided by how the person does or thinks about it. Distinguish from -기 마련이다 (general rule) and -는 법이다 (the way things are).",
+  "表示结果由做事者的方式或想法决定。与表示一般规律的-기 마련이다、道理的-는 법이다相区别。"
+ ],
+ "幸せは考え方次第だ。": [
+  "Happiness depends on your mindset.",
+  "幸福取决于心态。"
+ ],
+ "一年間ありがとうございました": [
+  "Thank you for the past year",
+  "感谢这一年"
+ ],
+ "年末に一年の感謝を伝える言葉。": [
+  "For expressing gratitude for the year at year-end.",
+  "年末表达一年感谢的话。"
+ ],
+ "目上には한 해 동안 감사했습니다と言う。": [
+  "To someone senior, say 한 해 동안 감사했습니다.",
+  "对长辈说한 해 동안 감사했습니다。"
+ ],
+ "大変お疲れさまでした（丁寧）": [
+  "Thank you very much for your hard work (polite)",
+  "非常辛苦了（礼貌说法）"
+ ],
+ "相手の労をねぎらう丁寧な言い方。수고하셨습니다より温かい響き。": [
+  "A polite way to appreciate someone's effort; warmer than 수고하셨습니다.",
+  "慰劳对方的礼貌说法，比수고하셨습니다更温暖。"
+ ],
+ "そのまま目上にも使える。": [
+  "Can be used as-is with someone senior.",
+  "可以直接对长辈使用。"
+ ],
+ "良いことばかりありますように": [
+  "May only good things happen to you",
+  "愿好事连连"
+ ],
+ "新年や誕生日に相手の幸せを願う言葉。": [
+  "For wishing someone happiness in the new year or on a birthday.",
+  "新年或生日时祝愿对方幸福的话。"
+ ],
+ "願いが叶いますように": [
+  "May your wish come true",
+  "愿你的愿望实现"
+ ],
+ "相手の願いが叶うよう祈る言葉。": [
+  "For praying that someone's wish comes true.",
+  "祝愿对方愿望实现的话。"
+ ],
+ "目上には소원 이루시길 바랍니다と言う。": [
+  "To someone senior, say 소원 이루시길 바랍니다.",
+  "对长辈说소원 이루시길 바랍니다。"
+ ],
+ "来年会いましょう": [
+  "See you next year",
+  "明年见"
+ ],
+ "年末に別れる相手へ言う言葉。": [
+  "Said when parting at the end of the year.",
+  "年末分别时说的话。"
+ ],
+ "目上には내년에 뵙겠습니다と言う。": [
+  "To someone senior, say 내년에 뵙겠습니다.",
+  "对长辈说내년에 뵙겠습니다。"
+ ],
+ "よい年末の締めくくりを": [
+  "Have a good wrap-up to the year",
+  "祝年末收尾顺利"
+ ],
+ "年末に相手へ送る挨拶。": [
+  "A greeting sent at year-end.",
+  "年末送给对方的问候。"
+ ],
+ "新年には良いことばかりありますように": [
+  "May the new year bring only good things",
+  "愿新年好事连连"
+ ],
+ "カードやメッセージの締めに使う願い言葉。": [
+  "A wish used to close a card or message.",
+  "用在卡片或消息结尾的祝愿语。"
+ ],
+ "文の終わりを-길で止める書き言葉寄りの形。": [
+  "Ends the sentence with -길, a more written style.",
+  "以-길结尾，偏书面语的形式。"
+ ],
+ "遠くから応援しています": [
+  "I am cheering for you from afar",
+  "我在远方为你加油"
+ ],
+ "離れた場所から応援の気持ちを伝えるとき。": [
+  "For conveying support from a distance.",
+  "从远方传达支持之情时说。"
+ ],
+ "目上には멀리서 응원하겠습니다と言う。": [
+  "To someone senior, say 멀리서 응원하겠습니다.",
+  "对长辈说멀리서 응원하겠습니다。"
+ ],
+ "いつも健康が一番です": [
+  "Health always comes first",
+  "健康永远最重要"
+ ],
+ "健康の大切さを伝える言葉。": [
+  "For conveying the importance of health.",
+  "传达健康重要性的话。"
+ ],
+ "今年もお疲れさまでした": [
+  "Thank you for your hard work this year too",
+  "今年也辛苦了"
+ ],
+ "一年頑張った相手をねぎらう言葉。고생하다は苦労する・頑張るという意味。": [
+  "For appreciating someone who worked hard all year. 고생하다 means to go through hardship / work hard.",
+  "慰劳努力了一年的人。고생하다表示辛苦、努力。"
+ ],
+ "目上には올해도 고생 많으셨습니다と言う。": [
+  "To someone senior, say 올해도 고생 많으셨습니다.",
+  "对长辈说올해도 고생 많으셨습니다。"
+ ]
+});
