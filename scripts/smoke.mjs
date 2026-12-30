@@ -490,8 +490,8 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
     check(advWords.length === 30 && advWords.every(x => x.exShort && x.exShort.length < x.ex.length),
       '上級単語30語すべてに短い例文がある');
     const advGrammar = window.HL_DATA.grammar.filter(x => x.level.includes('上級'));
-    check(advGrammar.length === 21 && advGrammar.every(x => x.ex1Short && x.ex2Short),
-      '上級文法21項目すべてに短い例文がある');
+    check(advGrammar.length === 22 && advGrammar.every(x => x.ex1Short && x.ex2Short),
+      '上級文法22項目すべてに短い例文がある');
     const advTest = window.HL_DATA.levelTestStages.find(x => x.id === 'advanced').questions;
     check(advTest.slice(0, 10).every(x => x.qShort) &&
       advTest.filter(x => x.field === 'リスニング').every(x => x.extraShort && x.optionsShort?.length === 4) &&
@@ -679,9 +679,9 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       advPicked.slice(4).every(x => x.advStage === 3),
       '上級レベル判定は前半が入口、後半が終盤になる');
     // 空欄補充は訳に沿って答えが1つに決まる形にする
-    check(window.HL_DATA.grammar.length === 92 &&
+    check(window.HL_DATA.grammar.length === 96 &&
       window.HL_DATA.grammar.every(g => g.quizJa && g.quiz.includes('___')),
-      '文法92項目すべての空欄補充に文の訳がある');
+      '文法96項目すべての空欄補充に文の訳がある');
     check(window.HL_DATA.levelTestStages.every(stage =>
       stage.questions.filter(q => q.field === '文法' && q.q.includes('___'))
         .every(q => /（[^）]+）/.test(q.q))),
