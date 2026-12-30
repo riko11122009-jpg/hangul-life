@@ -1831,5 +1831,389 @@ Object.assign(window.HL_I18N, {
  "目上には올해도 고생 많으셨습니다と言う。": [
   "To someone senior, say 올해도 고생 많으셨습니다.",
   "对长辈说올해도 고생 많으셨습니다。"
+ ],
+ "起きる": [
+  "to get up",
+  "起床"
+ ],
+ "朝7時に起きます。": [
+  "I get up at seven in the morning.",
+  "我早上七点起床。"
+ ],
+ "洗う": [
+  "to wash",
+  "洗"
+ ],
+ "手を洗います。": [
+  "I wash my hands.",
+  "我洗手。"
+ ],
+ "着る": [
+  "to wear, to put on (clothes)",
+  "穿"
+ ],
+ "コートを着ます。": [
+  "I put on a coat.",
+  "我穿外套。"
+ ],
+ "脱ぐ": [
+  "to take off (clothes, shoes)",
+  "脱"
+ ],
+ "靴を脱ぎます。": [
+  "I take off my shoes.",
+  "我脱鞋。"
+ ],
+ "作る": [
+  "to make",
+  "做、制作"
+ ],
+ "キンパを作ります。": [
+  "I make kimbap.",
+  "我做紫菜包饭。"
+ ],
+ "買う": [
+  "to buy",
+  "买"
+ ],
+ "新しいかばんを買いました。": [
+  "I bought a new bag.",
+  "我买了新包。"
+ ],
+ "売る": [
+  "to sell",
+  "卖"
+ ],
+ "この店で花を売っています。": [
+  "This shop sells flowers.",
+  "这家店卖花。"
+ ],
+ "開ける": [
+  "to open",
+  "打开"
+ ],
+ "窓を開けます。": [
+  "I open the window.",
+  "我打开窗户。"
+ ],
+ "閉める": [
+  "to close",
+  "关"
+ ],
+ "つける（電気など）": [
+  "to turn on (a light, etc.)",
+  "打开（灯等）"
+ ],
+ "電気をつけます。": [
+  "I turn on the light.",
+  "我开灯。"
+ ],
+ "消す（電気など）": [
+  "to turn off (a light, etc.)",
+  "关掉（灯等）"
+ ],
+ "寝る前に電気を消します。": [
+  "I turn off the light before bed.",
+  "睡前我关灯。"
+ ],
+ "探す": [
+  "to look for",
+  "寻找"
+ ],
+ "鍵を探しています。": [
+  "I am looking for my key.",
+  "我在找钥匙。"
+ ],
+ "忘れる": [
+  "to forget",
+  "忘记"
+ ],
+ "約束を忘れました。": [
+  "I forgot the appointment.",
+  "我忘了约定。"
+ ],
+ "覚えている・記憶する": [
+  "to remember",
+  "记得"
+ ],
+ "その日を覚えています。": [
+  "I remember that day.",
+  "我记得那一天。"
+ ],
+ "手伝う・助ける": [
+  "to help",
+  "帮忙、帮助"
+ ],
+ "友達を手伝います。": [
+  "I help my friend.",
+  "我帮朋友。"
+ ],
+ "教える": [
+  "to teach",
+  "教"
+ ],
+ "韓国語を教えます。": [
+  "I teach Korean.",
+  "我教韩语。"
+ ],
+ "習う": [
+  "to learn",
+  "学习"
+ ],
+ "ピアノを習っています。": [
+  "I am learning the piano.",
+  "我在学钢琴。"
+ ],
+ "休む": [
+  "to rest",
+  "休息"
+ ],
+ "今日は家で休みます。": [
+  "Today I rest at home.",
+  "今天我在家休息。"
+ ],
+ "夜11時に寝ます。": [
+  "I go to bed at eleven at night.",
+  "我晚上十一点睡觉。"
+ ],
+ "歩く": [
+  "to walk",
+  "走路"
+ ],
+ "公園を歩きます。": [
+  "I walk in the park.",
+  "我在公园散步。"
+ ],
+ "〜ですよね（確認・同意）": [
+  "~isn't it? (seeking agreement)",
+  "~对吧（确认、同意）"
+ ],
+ "動詞・形容詞の語幹+지요、話し言葉では죠": [
+  "Verb/adjective stem + 지요; 죠 in speech",
+  "动词、形容词词干+지요，口语中用죠"
+ ],
+ "天気がいいですよね。": [
+  "The weather is nice, isn't it?",
+  "天气很好，对吧。"
+ ],
+ "この歌、いいですよね。": [
+  "This song is good, isn't it?",
+  "这首歌很好听，对吧。"
+ ],
+ "相手も知っていることへの確認や同意に使う。": [
+  "Used to confirm something the listener also knows, or to seek agreement.",
+  "用于确认对方也知道的事情，或寻求同意。"
+ ],
+ "今日は天気がいいですよね。": [
+  "The weather is nice today, isn't it?",
+  "今天天气很好，对吧。"
+ ],
+ "〜して差し上げる（謙譲）": [
+  "to do something for a senior (humble)",
+  "为长辈做某事（谦让）"
+ ],
+ "語幹+아/어 드리다。目上の人への行為に使う": [
+  "Stem + 아/어 드리다; used for actions done for a senior",
+  "词干+아/어 드리다。用于为长辈做的行为"
+ ],
+ "私がお手伝いします。": [
+  "Let me help you.",
+  "让我来帮您。"
+ ],
+ "祖母に手紙を書いて差し上げました。": [
+  "I wrote a letter for my grandmother.",
+  "我给奶奶写了信。"
+ ],
+ "自分の行為を低めて言う謙譲表現。相手がしてくれる場合は-아/어 주시다。": [
+  "A humble expression that lowers your own action. When a senior does something for you, use -아/어 주시다.",
+  "是贬低自己行为的谦让表达。长辈为自己做事时用-아/어 주시다。"
+ ],
+ "私がかばんを持って差し上げます。": [
+  "Let me carry your bag for you.",
+  "我来帮您拿包。"
+ ],
+ "〜しておく（準備・結果の保持）": [
+  "to do something in advance / leave it done",
+  "事先做好、保持结果"
+ ],
+ "語幹+아/어 두다": [
+  "Stem + 아/어 두다",
+  "词干+아/어 두다"
+ ],
+ "あらかじめ準備しておきました。": [
+  "I prepared it in advance.",
+  "我事先准备好了。"
+ ],
+ "窓を開けておいてください。": [
+  "Please leave the window open.",
+  "请让窗户开着。"
+ ],
+ "-아/어 놓다と似ているが、두다はその状態を保つ含みが強い。": [
+  "Similar to -아/어 놓다, but 두다 more strongly implies keeping the resulting state.",
+  "与-아/어 놓다相似，但두다更强调保持该状态。"
+ ],
+ "明日着る服をあらかじめ出しておきました。": [
+  "I took out the clothes to wear tomorrow in advance.",
+  "我事先把明天要穿的衣服拿出来了。"
+ ],
+ "〜この上ない、限りなく〜だ": [
+  "extremely, beyond measure",
+  "无比、极其"
+ ],
+ "形容詞の語幹+기 그지없다。書き言葉寄り": [
+  "Adjective stem + 기 그지없다; rather literary",
+  "形容词词干+기 그지없다。偏书面语"
+ ],
+ "新年の挨拶をいただき、この上なく嬉しいです。": [
+  "I am extremely happy to receive your New Year greeting.",
+  "收到新年祝福，我无比高兴。"
+ ],
+ "彼の説明はこの上なく明快だった。": [
+  "His explanation was extremely clear.",
+  "他的说明无比明快。"
+ ],
+ "-기 짝이 없다と似た強い強調。日常会話より文章で使う。": [
+  "A strong emphasis similar to -기 짝이 없다; used more in writing than in daily conversation.",
+  "与-기 짝이 없다相似的强烈强调。比起日常会话，更用于文章。"
+ ],
+ "助けていただき、この上なく感謝しています。": [
+  "I am extremely grateful for your help.",
+  "承蒙帮助，我无比感激。"
+ ],
+ "この上なく嬉しい。": [
+  "I am extremely happy.",
+  "无比高兴。"
+ ],
+ "この上なく明快だった。": [
+  "It was extremely clear.",
+  "无比明快。"
+ ],
+ "よい週末をお過ごしください": [
+  "Have a good weekend.",
+  "祝周末愉快。"
+ ],
+ "週末前の別れ際に相手へ送る挨拶。": [
+  "A greeting sent before the weekend when parting.",
+  "周末前告别时送给对方的问候。"
+ ],
+ "おいしく召し上がってください": [
+  "Please enjoy your meal.",
+  "请慢用。"
+ ],
+ "食事を出すときや、食べ始める相手への一言。": [
+  "Said when serving food or to someone about to eat.",
+  "上菜时或对刚要吃饭的人说的话。"
+ ],
+ "親しい相手には맛있게 먹어と言う。": [
+  "To someone close, say 맛있게 먹어.",
+  "对亲近的人说맛있게 먹어。"
+ ],
+ "ゆっくり召し上がってください": [
+  "Please eat slowly / take your time.",
+  "请慢慢吃。"
+ ],
+ "急がなくてよいと伝えるときに使う。": [
+  "Used to tell someone there is no need to hurry.",
+  "用于告诉对方不必着急。"
+ ],
+ "親しい相手には천천히 먹어と言う。": [
+  "To someone close, say 천천히 먹어.",
+  "对亲近的人说천천히 먹어。"
+ ],
+ "お座りください": [
+  "Please sit down.",
+  "请坐。"
+ ],
+ "相手に座るよう勧める丁寧な言い方。": [
+  "A polite way to invite someone to sit.",
+  "请对方坐下的礼貌说法。"
+ ],
+ "親しい相手には앉아と言う。": [
+  "To someone close, say 앉아.",
+  "对亲近的人说앉아。"
+ ],
+ "少々お待ちください": [
+  "Just a moment, please.",
+  "请稍等。"
+ ],
+ "店や電話で少し待ってもらうときに使う。": [
+  "Used in a shop or on the phone to ask someone to wait a little.",
+  "在店里或电话中请对方稍等时使用。"
+ ],
+ "長く待たせるときは죄송합니다と添えると丁寧。": [
+  "If the wait is long, adding 죄송합니다 is polite.",
+  "让对方久等时，加上죄송합니다更礼貌。"
+ ],
+ "大丈夫ですか": [
+  "Are you okay?",
+  "您没事吧？"
+ ],
+ "相手の体調や様子を気遣って聞く言い方。": [
+  "Asking with concern about how someone is feeling.",
+  "关心地询问对方身体或状态的说法。"
+ ],
+ "親しい相手には괜찮아?と聞く。": [
+  "To someone close, ask 괜찮아?",
+  "对亲近的人问괜찮아?。"
+ ],
+ "どこへ行かれるんですか": [
+  "Where are you going?",
+  "您去哪儿？"
+ ],
+ "出かける相手への挨拶代わりの質問。": [
+  "A greeting-like question to someone heading out.",
+  "对要出门的人像打招呼一样问的话。"
+ ],
+ "親しい相手には어디 가?と聞く。": [
+  "To someone close, ask 어디 가?",
+  "对亲近的人问어디 가?。"
+ ],
+ "何時ですか": [
+  "What time is it?",
+  "现在几点？"
+ ],
+ "現在の時刻を聞く基本の言い方。": [
+  "The basic way to ask the current time.",
+  "询问当前时间的基本说法。"
+ ],
+ "約束の時刻を聞くときは몇 시에 만나요?と言う。": [
+  "To ask a meeting time, say 몇 시에 만나요?",
+  "询问约定时间时说몇 시에 만나요?。"
+ ],
+ "どれくらいかかりますか": [
+  "How long does it take?",
+  "需要多长时间？"
+ ],
+ "移動や作業にかかる時間を聞くときに使う。": [
+  "Used to ask how much time travel or a task takes.",
+  "用于询问移动或作业所需时间。"
+ ],
+ "答えは한 시간쯤 걸려요のように言う。": [
+  "Answer like 한 시간쯤 걸려요.",
+  "回答时像한 시간쯤 걸려요这样说。"
+ ],
+ "もう一度言ってください": [
+  "Please say that once more.",
+  "请再说一遍。"
+ ],
+ "聞き取れなかったときに丁寧に頼む言い方。": [
+  "A polite request when you could not hear something.",
+  "没听清时礼貌请求的说法。"
+ ],
+ "親しい相手には다시 말해 줘と言う。": [
+  "To someone close, say 다시 말해 줘.",
+  "对亲近的人说다시 말해 줘。"
+ ],
+ "480語のカード・検索・4択クイズ": [
+  "480 word cards, search, and 4-choice quizzes",
+  "480个单词卡片、搜索和四选一测验"
+ ],
+ "96項目を例文と穴埋めクイズで": [
+  "96 grammar points with examples and fill-in-the-blank quizzes",
+  "96个语法项目，配例句和填空测验"
+ ],
+ "スラングと推し活用語150表現": [
+  "150 slang and fandom phrases",
+  "150个俚语和追星用语表达"
  ]
 });
