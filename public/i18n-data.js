@@ -2217,3 +2217,391 @@ Object.assign(window.HL_I18N, {
   "150个俚语和追星用语表达"
  ]
 });
+
+// 2026-12-31 daily check additions (v20261231-1)
+Object.assign(window.HL_I18N, {
+ "500語のカード・検索・4択クイズ": [
+  "500 word cards, search, and 4-choice quizzes",
+  "500个单词卡片、搜索和四选一测验"
+ ],
+ "100項目を例文と穴埋めクイズで": [
+  "100 grammar points with examples and fill-in-the-blank quizzes",
+  "100个语法项目，配例句和填空测验"
+ ],
+ "スラングと推し活用語160表現": [
+  "160 slang and fandom phrases",
+  "160个俚语和追星用语表达"
+ ],
+ "夜明け": [
+  "dawn",
+  "黎明"
+ ],
+ "夜明けに早く起きました。": [
+  "I woke up early at dawn.",
+  "我在黎明时早早醒来了。"
+ ],
+ "正午": [
+  "noon",
+  "正午"
+ ],
+ "正午に昼ごはんを食べます。": [
+  "I eat lunch at noon.",
+  "我在正午吃午饭。"
+ ],
+ "深夜0時": [
+  "midnight",
+  "午夜12点"
+ ],
+ "深夜0時を過ぎて寝ました。": [
+  "I went to bed after midnight.",
+  "我过了午夜才睡觉。"
+ ],
+ "季節": [
+  "season",
+  "季节"
+ ],
+ "韓国は四季がはっきりしています。": [
+  "Korea has four distinct seasons.",
+  "韩国四季分明。"
+ ],
+ "春": [
+  "spring",
+  "春天"
+ ],
+ "春には花がたくさん咲きます。": [
+  "Many flowers bloom in spring.",
+  "春天很多花盛开。"
+ ],
+ "夏": [
+  "summer",
+  "夏天"
+ ],
+ "夏には海に行きます。": [
+  "I go to the sea in summer.",
+  "夏天我去海边。"
+ ],
+ "秋": [
+  "autumn",
+  "秋天"
+ ],
+ "秋の空は澄んでいます。": [
+  "The autumn sky is clear.",
+  "秋天的天空很清澈。"
+ ],
+ "学校の長期休暇": [
+  "school vacation",
+  "学校长假"
+ ],
+ "冬休みに韓国語を勉強します。": [
+  "I study Korean during winter vacation.",
+  "寒假我学习韩语。"
+ ],
+ "散歩": [
+  "a walk",
+  "散步"
+ ],
+ "夕方に公園を散歩します。": [
+  "I take a walk in the park in the evening.",
+  "傍晚我在公园散步。"
+ ],
+ "お出かけ": [
+  "an outing",
+  "出游"
+ ],
+ "週末に家族とお出かけしました。": [
+  "I went on an outing with my family on the weekend.",
+  "周末我和家人去出游了。"
+ ],
+ "読書": [
+  "reading",
+  "读书"
+ ],
+ "寝る前に読書をします。": [
+  "I read before going to bed.",
+  "睡前我读书。"
+ ],
+ "昼寝": [
+  "a nap",
+  "午睡"
+ ],
+ "昼ごはんを食べて昼寝をしました。": [
+  "I ate lunch and took a nap.",
+  "我吃了午饭，睡了午觉。"
+ ],
+ "お風呂・入浴": [
+  "a bath",
+  "洗澡"
+ ],
+ "お風呂に入ってぐっすり寝ました。": [
+  "I took a bath and slept soundly.",
+  "我洗了澡，睡得很香。"
+ ],
+ "掃除": [
+  "cleaning",
+  "打扫"
+ ],
+ "週末に部屋の掃除をします。": [
+  "I clean my room on the weekend.",
+  "周末我打扫房间。"
+ ],
+ "洗濯": [
+  "laundry",
+  "洗衣服"
+ ],
+ "洗濯物を干しました。": [
+  "I hung up the laundry.",
+  "我晾了衣服。"
+ ],
+ "料理": [
+  "cooking",
+  "做饭"
+ ],
+ "お母さんと一緒に料理をします。": [
+  "I cook together with my mother.",
+  "我和妈妈一起做饭。"
+ ],
+ "趣味": [
+  "hobby",
+  "爱好"
+ ],
+ "私の趣味は歌を聞くことです。": [
+  "My hobby is listening to songs.",
+  "我的爱好是听歌。"
+ ],
+ "楽器": [
+  "musical instrument",
+  "乐器"
+ ],
+ "どんな楽器を演奏しますか。": [
+  "What instrument do you play?",
+  "你演奏什么乐器？"
+ ],
+ "絵": [
+  "a picture / drawing",
+  "画"
+ ],
+ "絵を描くのが好きです。": [
+  "I like drawing pictures.",
+  "我喜欢画画。"
+ ],
+ "歌": [
+  "a song",
+  "歌"
+ ],
+ "この歌をよく聞きます。": [
+  "I listen to this song often.",
+  "我经常听这首歌。"
+ ],
+ "〜しか〜ない": [
+  "only ~ (with a negative)",
+  "只有~（与否定连用）"
+ ],
+ "名詞+밖에+否定（없어요・안・못など）": [
+  "noun + 밖에 + negative (없어요, 안, 못, etc.)",
+  "名词+밖에+否定（없어요、안、못等）"
+ ],
+ "水しかありません。": [
+  "There is only water.",
+  "只有水。"
+ ],
+ "今日は1時間しか勉強できませんでした。": [
+  "I could only study for one hour today.",
+  "今天我只学习了一个小时。"
+ ],
+ "「それ以外はない」という限定で、必ず否定と一緒に使う。만（〜だけ）は肯定文でも使える。": [
+  "A limit meaning 'nothing other than that'; always used with a negative. 만 (only) can also be used in affirmative sentences.",
+  "表示“除此之外没有”的限定，必须与否定连用。만（只）也可以用于肯定句。"
+ ],
+ "〜してから（時間の経過）": [
+  "since ~ing (time passed)",
+  "自从~以来（时间流逝）"
+ ],
+ "動詞語幹+(으)ㄴ 지 + 期間 + 됐어요": [
+  "verb stem + (으)ㄴ 지 + period of time + 됐어요",
+  "动词词干+(으)ㄴ 지 + 时间段 + 됐어요"
+ ],
+ "韓国語を勉強してから1年になります。": [
+  "It has been one year since I started studying Korean.",
+  "我学韩语已经一年了。"
+ ],
+ "ソウルに来てから1か月になります。": [
+  "It has been one month since I came to Seoul.",
+  "我来首尔已经一个月了。"
+ ],
+ "始めてから今までの期間を表す。지の前は過去の連体形-(으)ㄴを使う。": [
+  "Expresses the period from when something started until now. Use the past adnominal form -(으)ㄴ before 지.",
+  "表示从开始到现在的期间。지前使用过去冠形词尾-(으)ㄴ。"
+ ],
+ "〜する価値がある": [
+  "worth ~ing",
+  "值得~"
+ ],
+ "動詞語幹+(으)ㄹ 만하다": [
+  "verb stem + (으)ㄹ 만하다",
+  "动词词干+(으)ㄹ 만하다"
+ ],
+ "この映画は見る価値があります。": [
+  "This movie is worth watching.",
+  "这部电影值得一看。"
+ ],
+ "その食堂は行ってみる価値があります。": [
+  "That restaurant is worth visiting.",
+  "那家餐厅值得去看看。"
+ ],
+ "할 만하다（やる価値がある）のように、相手に勧める気持ちも含む。": [
+  "As in 할 만하다 (worth doing), it also carries a feeling of recommending it.",
+  "如할 만하다（值得做），也带有推荐的语气。"
+ ],
+ "〜この上ない、限りなく〜だ（짝이 없다）": [
+  "extremely ~, ~ beyond compare (짝이 없다)",
+  "无比~、极其~（짝이 없다）"
+ ],
+ "形容詞の語幹+기 짝이 없다。書き言葉寄り": [
+  "adjective stem + 기 짝이 없다. Rather written style.",
+  "形容词词干+기 짝이 없다。偏书面语。"
+ ],
+ "突然の知らせを聞いて、この上なく残念でした。": [
+  "Hearing the sudden news, I was extremely sorry.",
+  "听到突如其来的消息，我无比惋惜。"
+ ],
+ "彼の態度はこの上なく無礼だった。": [
+  "His attitude was extremely rude.",
+  "他的态度无比无礼。"
+ ],
+ "-기 그지없다とほぼ同義の強い強調。日常会話より文章や改まった場面で使う。": [
+  "A strong emphasis almost synonymous with -기 그지없다. Used in writing and formal situations rather than daily conversation.",
+  "与-기 그지없다几乎同义的强烈强调。用于文章和正式场合，而非日常会话。"
+ ],
+ "知らせを聞いて、この上なく残念でした。": [
+  "Hearing the news, I was extremely sorry.",
+  "听到消息，我无比惋惜。"
+ ],
+ "この上なく残念でした。": [
+  "I was extremely sorry.",
+  "无比惋惜。"
+ ],
+ "この上なく無礼だった。": [
+  "It was extremely rude.",
+  "无比无礼。"
+ ],
+ "今日は今年最後の日です": [
+  "Today is the last day of the year",
+  "今天是今年的最后一天"
+ ],
+ "大晦日に一年の最後の日であることを伝える言い方。": [
+  "A way to say it is the last day of the year, on New Year's Eve.",
+  "在大晦日表示这是今年最后一天的说法。"
+ ],
+ "改まった場面では올해 마지막 날입니다と言う。": [
+  "In formal situations, say 올해 마지막 날입니다.",
+  "在正式场合说올해 마지막 날입니다。"
+ ],
+ "一年間、本当にお疲れさまでした（目上向け）": [
+  "Thank you for all your hard work this year (to a senior)",
+  "这一年您辛苦了（对长辈）"
+ ],
+ "目上や改まった相手に、一年の労をねぎらう挨拶。": [
+  "A greeting thanking a senior or formal counterpart for their work over the year.",
+  "向长辈或正式对象慰劳一年辛劳的问候。"
+ ],
+ "親しい相手には한 해 동안 수고했어と言う。": [
+  "To someone close, say 한 해 동안 수고했어.",
+  "对亲近的人说한 해 동안 수고했어。"
+ ],
+ "新年最初の日をよくお過ごしください": [
+  "Have a good first day of the new year",
+  "祝你新年第一天过得愉快"
+ ],
+ "元日に相手の新年の始まりを願う挨拶。": [
+  "A New Year's Day greeting wishing someone a good start to the year.",
+  "元旦祝愿对方新年开个好头的问候。"
+ ],
+ "親しい相手には새해 첫날 잘 보내と言う。": [
+  "To someone close, say 새해 첫날 잘 보내.",
+  "对亲近的人说새해 첫날 잘 보내。"
+ ],
+ "よい休暇をお過ごしください": [
+  "Have a good vacation",
+  "祝你假期愉快"
+ ],
+ "学校の長期休暇に入る相手への挨拶。": [
+  "A greeting to someone starting a long school vacation.",
+  "对开始学校长假的人的问候。"
+ ],
+ "親しい相手には방학 잘 보내と言う。": [
+  "To someone close, say 방학 잘 보내.",
+  "对亲近的人说방학 잘 보내。"
+ ],
+ "暖かくしてお休みください": [
+  "Sleep warmly / stay warm tonight",
+  "请暖暖地休息"
+ ],
+ "寒い夜に相手の睡眠を気遣う丁寧な言い方。주무시다は자다の尊敬語。": [
+  "A polite way to care about someone's sleep on a cold night. 주무시다 is the honorific of 자다.",
+  "寒夜里关心对方睡眠的礼貌说法。주무시다是자다的敬语。"
+ ],
+ "親しい相手には따뜻하게 자と言う。": [
+  "To someone close, say 따뜻하게 자.",
+  "对亲近的人说따뜻하게 자。"
+ ],
+ "明日の朝に会いましょう": [
+  "Let's meet tomorrow morning",
+  "明天早上见吧"
+ ],
+ "翌朝の約束を確認する言い方。": [
+  "A way to confirm plans for the next morning.",
+  "确认第二天早上约定的说法。"
+ ],
+ "親しい相手には내일 아침에 보자と言う。": [
+  "To someone close, say 내일 아침에 보자.",
+  "对亲近的人说내일 아침에 보자。"
+ ],
+ "今年も一緒にいてくれてありがとう": [
+  "Thank you for being with me again this year",
+  "谢谢你今年也陪伴着我"
+ ],
+ "一年を振り返って感謝を伝える言葉。": [
+  "Words of gratitude looking back on the year.",
+  "回顾一年表达感谢的话。"
+ ],
+ "目上には올해도 함께해 주셔서 감사합니다と言う。": [
+  "To a senior, say 올해도 함께해 주셔서 감사합니다.",
+  "对长辈说올해도 함께해 주셔서 감사합니다。"
+ ],
+ "来年もよろしくお願いします": [
+  "I look forward to working with you again next year",
+  "明年也请多关照"
+ ],
+ "年末に翌年への挨拶として使う。": [
+  "Used at year-end as a greeting for the coming year.",
+  "年末用作对来年的问候。"
+ ],
+ "目上には내년에도 잘 부탁드립니다と言う。": [
+  "To a senior, say 내년에도 잘 부탁드립니다.",
+  "对长辈说내년에도 잘 부탁드립니다。"
+ ],
+ "新年の目標を立てました": [
+  "I set a New Year's goal",
+  "我制定了新年目标"
+ ],
+ "新年に決めた目標を話すときに使う。": [
+  "Used when talking about a goal set for the new year.",
+  "谈论新年制定的目标时使用。"
+ ],
+ "目標そのものを言うときは올해 목표는〜예요と続ける。": [
+  "To state the goal itself, continue with 올해 목표는〜예요.",
+  "说目标本身时，接着说올해 목표는〜예요。"
+ ],
+ "願い事をしました": [
+  "I made a wish",
+  "我许了愿"
+ ],
+ "初詣や誕生日などに願いをかけたことを言う。": [
+  "Says you made a wish, e.g. at a New Year shrine visit or on a birthday.",
+  "表示在新年参拜或生日等时许了愿。"
+ ],
+ "願い事の内容は秘密にしたい人もいるので、無理に聞かない。": [
+  "Some people want to keep their wish secret, so do not press them to tell.",
+  "有些人想保密愿望内容，不要勉强追问。"
+ ]
+});
