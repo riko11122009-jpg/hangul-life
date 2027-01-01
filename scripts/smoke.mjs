@@ -533,6 +533,70 @@ async function runScenario({ JSDOM, VirtualConsole }, base, scenario, failures) 
       '入門の書き取りは正解1つの4択になる');
     check(dictQs[1].blank?.display.includes('＿＿＿') && !!dictQs[1].blank?.answer,
       '初級の書き取りは空欄1単語になる');
+    // レッスン単語の優先順位: どのレベルでも日常単語を推し活用
+    // 単語より先に出す。推し活用単語は消えず、入門の新出では
+    // 日常3 : 推し活1で混ざり、復習では3レッスンに1回先に出る
+    // ので、完璧判定（2回正解）も止まらない。
+    const dailyFirst = window.eval(`(() => {
+      const oshiCat = LESSON_OSHI_WORD_CAT;
+      const introWordCats = lv => buildLesson(lv, {seen:{}, lessonsDone:0})
+        .filter(x => x.type === 'intro' && x.kind === 'word')
+        .map(x => x.item.cat);
+      const levels = ['入門','初級','中級','上級','ミックス'];
+      const firstCats = Object.fromEntries(levels.map(lv => [lv, introWordCats(lv)]));
+      // 入門の新出を順に消費すると日常3 : 推し活1で出て、
+      // 推し活用単語45語が全部、日常単語を使い切る前に出そろう
+      const seen = {};
+      const freshSeq = [];
+      let oshiIntroduced = 0, dailyIntroduced = 0, lessonsUsed = 0;
+      for(let i = 0; i < 200 && oshiIntroduced < 45; i++){
+        const intros = buildLesson('入門', {seen, lessonsDone:i})
+          .filter(x => x.type === 'intro' && x.kind === 'word');
+        if(!intros.length) break;
+        lessonsUsed++;
+        for(const x of intros){
+          const isOshi = x.item.cat === oshiCat;
+          freshSeq.push(isOshi ? 'O' : 'D');
+          if(isOshi) oshiIntroduced++; else dailyIntroduced++;
+          seen[x.itemId] = 1000 + i;
+        }
+      }
+      // 復習: 推し活用単語が一番古くても、通常レッスンでは日常
+      // 単語の復習が先。3レッスンに1回だけ推し活用単語が先に出る
+      const greet = D.words.find(w => w.cat === '挨拶・基本');
+      const daily = D.words.find(w => w.cat === '日常');
+      const oshi = D.words.find(w => w.cat === oshiCat);
+      const reviewSeen = {
+        ['w:' + oshi.ko]: 1000,
+        ['w:' + greet.ko]: 2000,
+        ['w:' + daily.ko]: 3000
+      };
+      const listenCat = done => buildLesson('初級',
+        {seen:{...reviewSeen}, lessonsDone:done, masteryS:() => 0})
+        .find(x => x.type === 'listen')?.item?.cat;
+      return {
+        firstCats,
+        freshSeq: freshSeq.slice(0, 12).join(''),
+        oshiTotal: D.words.filter(w => w.cat === oshiCat).length,
+        jpOshiKept: JP_ALL_WORDS.some(w => w.jp === '推し'),
+        oshiIntroduced, dailyIntroduced, lessonsUsed,
+        listenCats: [0,1,2,3,4,5].map(listenCat)
+      };
+    })()`);
+    check(Object.values(dailyFirst.firstCats).every(cats =>
+        cats.length > 0 && cats.every(cat => cat !== '推し活・K-POP')) &&
+      dailyFirst.firstCats['入門'].includes('挨拶・基本'),
+      `どのレベルでも新出単語は日常単語が先に出る (${JSON.stringify(dailyFirst.firstCats)})`);
+    check(dailyFirst.freshSeq === 'DDDODDDODDDO' &&
+      dailyFirst.oshiTotal === 45 && dailyFirst.jpOshiKept &&
+      dailyFirst.oshiIntroduced === 45 &&
+      dailyFirst.dailyIntroduced === 135 &&
+      dailyFirst.lessonsUsed === 90,
+      `入門の新出は日常3:推し活1で、推し活用単語も全部出そろう (${dailyFirst.freshSeq} / 推し活${dailyFirst.oshiIntroduced}語・日常${dailyFirst.dailyIntroduced}語・${dailyFirst.lessonsUsed}レッスン)`);
+    check(JSON.stringify(dailyFirst.listenCats) === JSON.stringify(
+        ['挨拶・基本','挨拶・基本','推し活・K-POP',
+         '挨拶・基本','挨拶・基本','推し活・K-POP']),
+      `復習は日常単語が先で、3レッスンに1回だけ推し活用単語が先に出る (${dailyFirst.listenCats.join('/')})`);
     // 自動レベルアップ: 正解率ではなく項目ごと。レベル内の全項目が
     // 「別のレッスンで続けて2回、その項目の問題を全部正解」で
     // 完璧になって初めて上がる。間違えた項目は0回に戻る。
