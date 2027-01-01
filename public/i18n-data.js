@@ -2605,3 +2605,375 @@ Object.assign(window.HL_I18N, {
   "有些人想保密愿望内容，不要勉强追问。"
  ]
 });
+
+// 2027-01-01 daily check additions (v20270101-1)
+Object.assign(window.HL_I18N, {
+ "帽子": [
+  "hat",
+  "帽子"
+ ],
+ "冬には帽子をかぶります。": [
+  "In winter I wear a hat.",
+  "冬天我戴帽子。"
+ ],
+ "枕": [
+  "pillow",
+  "枕头"
+ ],
+ "枕が柔らかいです。": [
+  "The pillow is soft.",
+  "枕头很软。"
+ ],
+ "新年の日の出を見ました。": [
+  "I watched the New Year sunrise.",
+  "我看了新年的日出。"
+ ],
+ "満月": [
+  "full moon",
+  "满月"
+ ],
+ "満月が明るいです。": [
+  "The full moon is bright.",
+  "满月很明亮。"
+ ],
+ "夜空に星が多いです。": [
+  "There are many stars in the night sky.",
+  "夜空中有很多星星。"
+ ],
+ "雲": [
+  "cloud",
+  "云"
+ ],
+ "雲が空を覆いました。": [
+  "Clouds covered the sky.",
+  "云遮住了天空。"
+ ],
+ "日差し": [
+  "sunlight",
+  "阳光"
+ ],
+ "日差しが暖かいです。": [
+  "The sunlight is warm.",
+  "阳光很温暖。"
+ ],
+ "影": [
+  "shadow",
+  "影子"
+ ],
+ "影が長いです。": [
+  "The shadow is long.",
+  "影子很长。"
+ ],
+ "暖房器具・ヒーター": [
+  "heater",
+  "取暖器・加热器"
+ ],
+ "ヒーターをつけました。": [
+  "I turned on the heater.",
+  "我打开了取暖器。"
+ ],
+ "手を温めるカイロ": [
+  "hand warmer",
+  "暖手宝"
+ ],
+ "カイロが暖かいです。": [
+  "The hand warmer is warm.",
+  "暖手宝很暖和。"
+ ],
+ "スキー": [
+  "skiing",
+  "滑雪"
+ ],
+ "スキーをします。": [
+  "I go skiing.",
+  "我去滑雪。"
+ ],
+ "そり": [
+  "sled",
+  "雪橇"
+ ],
+ "そりに乗ります。": [
+  "I ride a sled.",
+  "我坐雪橇。"
+ ],
+ "雪合戦": [
+  "snowball fight",
+  "打雪仗"
+ ],
+ "子どもたちが雪合戦をしています。": [
+  "The children are having a snowball fight.",
+  "孩子们在打雪仗。"
+ ],
+ "つらら": [
+  "icicle",
+  "冰柱"
+ ],
+ "屋根につららができました。": [
+  "Icicles formed on the roof.",
+  "屋顶上结了冰柱。"
+ ],
+ "霜": [
+  "frost",
+  "霜"
+ ],
+ "朝に霜が降りました。": [
+  "Frost formed in the morning.",
+  "早上结了霜。"
+ ],
+ "霧": [
+  "fog",
+  "雾"
+ ],
+ "霧が濃いです。": [
+  "The fog is thick.",
+  "雾很浓。"
+ ],
+ "虹": [
+  "rainbow",
+  "彩虹"
+ ],
+ "雨がやんで虹が出ました。": [
+  "The rain stopped and a rainbow appeared.",
+  "雨停了，出现了彩虹。"
+ ],
+ "月": [
+  "moon",
+  "月亮"
+ ],
+ "月が丸いです。": [
+  "The moon is round.",
+  "月亮很圆。"
+ ],
+ "太陽": [
+  "sun",
+  "太阳"
+ ],
+ "太陽が昇りました。": [
+  "The sun has risen.",
+  "太阳升起来了。"
+ ],
+ "寒い": [
+  "cold (weather)",
+  "冷"
+ ],
+ "今日は本当に寒いです。": [
+  "It is really cold today.",
+  "今天真的很冷。"
+ ],
+ "〜しますか（誘い）／〜したいです": [
+  "shall we ~? (invitation) / I want to ~",
+  "要一起～吗（邀请）／我想～"
+ ],
+ "パッチムあり+을래요、なし+ㄹ래요。親しい相手への誘いや自分の希望": [
+  "With batchim +을래요, without +ㄹ래요. An invitation to someone close, or your own wish.",
+  "有收音+을래요，无收音+ㄹ래요。用于邀请亲近的人或表达自己的愿望。"
+ ],
+ "一緒にコーヒー飲みますか。": [
+  "Shall we have coffee together?",
+  "一起喝咖啡吗？"
+ ],
+ "私は家に帰りたいです。": [
+  "I want to go home.",
+  "我想回家。"
+ ],
+ "目上には使わない。誘いには-(으)ㄹ까요も使う。": [
+  "Do not use it with superiors. -(으)ㄹ까요 is also used for invitations.",
+  "不要对长辈使用。邀请也可以用-(으)ㄹ까요。"
+ ],
+ "一緒に映画を見ますか。（誘い）": [
+  "Shall we watch a movie together? (invitation)",
+  "一起看电影吗？（邀请）"
+ ],
+ "〜だから・〜ので": [
+  "because ~, so ~",
+  "因为～，所以～"
+ ],
+ "パッチムあり+으니까、なし+니까": [
+  "With batchim +으니까, without +니까.",
+  "有收音+으니까，无收音+니까。"
+ ],
+ "雨が降っているので傘を持ってください。": [
+  "It is raining, so please take an umbrella.",
+  "因为在下雨，请带上伞。"
+ ],
+ "時間がないので早く行きましょう。": [
+  "We have no time, so let us hurry.",
+  "因为没有时间，我们快走吧。"
+ ],
+ "命令・勧誘の理由に使える。-아서/어서は命令文に使えない。": [
+  "It can give the reason for a command or suggestion. -아서/어서 cannot be used in commands.",
+  "可以表示命令、劝诱的理由。-아서/어서不能用于命令句。"
+ ],
+ "〜のせいで（悪い状況）": [
+  "because of ~ (a bad situation)",
+  "因为～（不好的情况）"
+ ],
+ "子どもたちが騒ぐせいで集中できません。": [
+  "I cannot concentrate because the children are making noise.",
+  "因为孩子们吵闹，我无法集中注意力。"
+ ],
+ "-는 바람에と似て、悪い状況が続く含みが強い。": [
+  "Similar to -는 바람에, with a stronger sense of a bad situation continuing.",
+  "与-는 바람에相似，更强调不好的情况持续。"
+ ],
+ "〜したところで（譲歩・反語）": [
+  "even if you ~ (concession / rhetorical)",
+  "即使～也（让步・反问）"
+ ],
+ "動詞・形容詞語幹+(으)ㄴ들。書き言葉寄り": [
+  "Verb/adjective stem + (으)ㄴ들. Rather written style.",
+  "动词・形容词词干+(으)ㄴ들。偏书面语。"
+ ],
+ "今後悔したところで仕方がない。": [
+  "Regretting it now will not help.",
+  "现在后悔也没有用。"
+ ],
+ "いくら努力したところで一朝一夕に実力が伸びるわけではない。": [
+  "No matter how hard you try, your skills will not improve overnight.",
+  "无论多努力，实力也不会一夜之间提高。"
+ ],
+ "後ろには否定的な内容が来ることが多い。": [
+  "A negative statement often follows.",
+  "后面常接否定的内容。"
+ ],
+ "健康でいてください": [
+  "Stay healthy.",
+  "请保持健康。"
+ ],
+ "新年の挨拶や別れ際に相手の健康を願う言葉。": [
+  "Words wishing someone health, in New Year greetings or when parting.",
+  "在新年问候或告别时祝愿对方健康的说法。"
+ ],
+ "目上には건강하시길 바랍니다と言うと改まる。": [
+  "To superiors, 건강하시길 바랍니다 sounds more formal.",
+  "对长辈说건강하시길 바랍니다更正式。"
+ ],
+ "幸せでいてください": [
+  "Be happy.",
+  "请幸福。"
+ ],
+ "相手の幸せを願う挨拶。": [
+  "A greeting wishing someone happiness.",
+  "祝愿对方幸福的问候。"
+ ],
+ "親しい相手には행복해と言う。": [
+  "To someone close, say 행복해.",
+  "对亲近的人说행복해。"
+ ],
+ "願いがかなうように": [
+  "May your wish come true.",
+  "愿你的愿望实现。"
+ ],
+ "新年や誕生日に相手の願いがかなうことを願う言葉。": [
+  "Words wishing someone's wish comes true, at New Year or on a birthday.",
+  "在新年或生日时祝愿对方愿望实现的说法。"
+ ],
+ "改まった場面では소원 성취하시길 바랍니다と言う。": [
+  "In formal situations, say 소원 성취하시길 바랍니다.",
+  "正式场合说소원 성취하시길 바랍니다。"
+ ],
+ "大成功しますように": [
+  "Wishing you great success.",
+  "祝你大获成功。"
+ ],
+ "商売や挑戦の成功を願う若者寄りの表現。": [
+  "A youthful expression wishing success in business or a challenge.",
+  "祝愿生意或挑战成功的年轻化表达。"
+ ],
+ "目上や改まった場面では使わない。": [
+  "Do not use it with superiors or in formal situations.",
+  "不要对长辈或在正式场合使用。"
+ ],
+ "花道だけを歩いてください": [
+  "Walk only on flower paths.",
+  "只走花路吧。"
+ ],
+ "これから良いことばかりありますようにというファンの応援表現。": [
+  "A fan cheering expression meaning may only good things happen from now on.",
+  "粉丝应援表达，意为今后只有好事。"
+ ],
+ "直訳ではなく比喩として使う。": [
+  "Use it as a metaphor, not literally.",
+  "用作比喻，不要按字面理解。"
+ ],
+ "ファイト・頑張って": [
+  "Fighting! You can do it!",
+  "加油！"
+ ],
+ "応援や励ましのときに使う掛け声。": [
+  "A cheer used to support or encourage someone.",
+  "用于应援或鼓励的口号。"
+ ],
+ "改まった場面では힘내세요と言う。": [
+  "In formal situations, say 힘내세요.",
+  "正式场合说힘내세요。"
+ ],
+ "ゆっくりやっても大丈夫です": [
+  "It is okay to take your time.",
+  "慢慢来也没关系。"
+ ],
+ "焦らなくてよいと相手を安心させる言葉。": [
+  "Words to reassure someone that there is no need to hurry.",
+  "安慰对方不必着急的说法。"
+ ],
+ "目上には천천히 하셔도 됩니다と言う。": [
+  "To superiors, say 천천히 하셔도 됩니다.",
+  "对长辈说천천히 하셔도 됩니다。"
+ ],
+ "無理せず少しずつやってください": [
+  "Take it easy, little by little.",
+  "不要勉强，一点点来。"
+ ],
+ "休みながら進めるよう勧める言葉。": [
+  "Words recommending making progress while resting.",
+  "建议边休息边推进的说法。"
+ ],
+ "怠けるという意味ではなく、ペースを落とす勧め。": [
+  "It does not mean being lazy; it recommends slowing the pace.",
+  "不是偷懒的意思，而是建议放慢节奏。"
+ ],
+ "風邪に気をつけてください": [
+  "Be careful not to catch a cold.",
+  "小心别感冒。"
+ ],
+ "寒い時期に相手の体調を気遣う挨拶。": [
+  "A greeting showing concern for someone's health in the cold season.",
+  "寒冷时节关心对方身体的问候。"
+ ],
+ "親しい相手には감기 조심해と言う。": [
+  "To someone close, say 감기 조심해.",
+  "对亲近的人说감기 조심해。"
+ ],
+ "雪道に気をつけてください": [
+  "Be careful on snowy roads.",
+  "雪天路滑，小心。"
+ ],
+ "雪の日や冬の外出時に安全を願う言葉。": [
+  "Words wishing someone safety when going out in snow or winter.",
+  "下雪天或冬天外出时祝愿对方安全的说法。"
+ ],
+ "親しい相手には눈길 조심해と言う。": [
+  "To someone close, say 눈길 조심해.",
+  "对亲近的人说눈길 조심해。"
+ ],
+ "520語のカード・検索・4択クイズ": [
+  "520 word cards, search, and 4-choice quizzes",
+  "520个单词卡片・搜索・四选一测验"
+ ],
+ "104項目を例文と穴埋めクイズで": [
+  "104 items with example sentences and fill-in-the-blank quizzes",
+  "104个项目，配例句和填空测验"
+ ],
+ "スラングと推し活用語170表現": [
+  "170 slang and fandom expressions",
+  "170个俚语和追星用语"
+ ],
+ "努力したところで一朝一夕に伸びるわけではない。": [
+  "Even if you try hard, you will not improve overnight.",
+  "即使努力，也不会一夜之间进步。"
+ ],
+ "日の出の時刻": [
+  "sunrise (time of sunrise)",
+  "日出的时刻"
+ ]
+});
