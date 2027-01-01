@@ -325,6 +325,55 @@ function migrateKoLessonMastery(entries, learned, boxes){
   return out;
 }
 
+// ---- レッスン単語の優先順位: 日常単語 > 推し活用単語 ----
+// りこの指示（2027-01-01）: どのレベルでも、推し活用単語より
+// 日常で使う単語を優先してレッスンで出す。推し活用単語は消さず、
+// 単語帳にも残し、出題順・頻度だけを変える。
+// 新出は日常単語を先に出す（入門だけは推し活用単語が入門の
+// 完璧判定の対象なので、2レッスンに1回だけ2つ目の新出単語を
+// 推し活用単語にして日常3 : 推し活1を保ち、推し活用単語が
+// いつまでも出ずに完璧になれない形にしない）。
+// 復習は3レッスンに1回だけ推し活用単語を先に出し、それ以外は
+// 日常単語の復習を先に出す。推し活用単語の復習が定期的に必ず
+// 回ってくるので、2回目の正解で完璧になる道も止まらない。
+const LESSON_OSHI_WORD_CAT = '推し活・K-POP';
+const LESSON_OSHI_REVIEW_EVERY = 3;
+// 新出単語の並び。日常単語を先に並べる。allowOshiSlot のときだけ
+// （入門）、2レッスンに1回、2つ目の新出単語の位置に推し活用
+// 単語を1つ入れる。1レッスンの新出単語は2つなので、全体では
+// 日常3 : 推し活1になる。並びを毎回作り直しても推し活用単語が
+// 後ろへ押し出され続けないよう、レッスン回数で決める。
+function orderLessonFreshWords(list, isOshiWord, lessonsDone,
+    allowOshiSlot){
+  const daily = (list || []).filter(item => !isOshiWord(item));
+  const oshi = (list || []).filter(item => isOshiWord(item));
+  const oshiSlot = allowOshiSlot && daily.length && oshi.length &&
+    Math.abs(Math.floor(Number(lessonsDone) || 0)) % 2 === 1;
+  return oshiSlot
+    ? [daily[0], oshi[0], ...daily.slice(1), ...oshi.slice(1)]
+    : [...daily, ...oshi];
+}
+// review は「まだ完璧でない項目が先、その中では久しぶりの順」に
+// 並んでいる前提。完璧かどうか（masteredRank 0/1）の順序は崩さず、
+// 各グループの中で日常単語と推し活用単語の順序だけを調整する。
+function orderLessonReviewWords(review, isOshiWord, masteredRank,
+    lessonsDone){
+  const allowOshiFirst =
+    Math.abs(Math.floor(Number(lessonsDone) || 0)) %
+      LESSON_OSHI_REVIEW_EVERY === LESSON_OSHI_REVIEW_EVERY - 1;
+  const out = [];
+  for(const rank of [0, 1]){
+    const group = (review || []).filter(item => masteredRank(item) === rank);
+    const daily = group.filter(item => !isOshiWord(item));
+    const oshi = group.filter(item => isOshiWord(item));
+    if(allowOshiFirst && oshi.length && daily.length)
+      out.push(oshi[0], ...daily, ...oshi.slice(1));
+    else
+      out.push(...daily, ...oshi);
+  }
+  return out;
+}
+
 // ---- Lazy oshi-conversation data ----
 // The per-member chat data (mock turns / keyword reactions / flavor
 // asides / scenarios for all 172 members, ~700KB) lives in
@@ -1656,7 +1705,19 @@ function mountJapaneseLesson(root){
           (masteryS(itemId(kind,b)) >= LESSON_MASTERY_RULE.successLessons) ||
           seen[itemId(kind,a)] - seen[itemId(kind,b)])
     });
-    const W = split('word', P.words), G = split('grammar', P.grammar), N = split('native', P.native);
+    const Wraw = split('word', P.words), G = split('grammar', P.grammar), N = split('native', P.native);
+    // 日常単語を推し活用単語（「推し」）より優先する。新出は日常
+    // 単語を先に全部出し、復習は3レッスンに1回だけ「推し」を先に
+    // 出して、完璧判定の2回目の正解も止まらないようにする。
+    const isJpOshiWord = w => w.jp === '推し';
+    const W = {
+      fresh: orderLessonFreshWords(Wraw.fresh, isJpOshiWord,
+        store.done, false),
+      review: orderLessonReviewWords(Wraw.review, isJpOshiWord,
+        w => masteryS(itemId('word', w)) >=
+          LESSON_MASTERY_RULE.successLessons ? 1 : 0,
+        store.done)
+    };
     const preferGrammar = store.done % 2 === 0;
     const newItems = [];
     const addNew = (kind, item) => {
@@ -7496,14 +7557,18 @@ function buildLesson(level, opts = {}){
   // レベルごとの出題範囲。cats/grammar の並び順がそのまま新出の優先順になる
   // （例：初級では挨拶の復習より日常単語の新出を先に、中級では初級文法より
   // 中級文法の新出を先に出す）。native は難易度順に並んだ表現の範囲 [開始,終了)。
+  // 単語はどのレベルでも日常で使うカテゴリを推し活・K-POPより前に置く。
+  // 入門にも日常・食べ物を入れて、挨拶の次が推し活用単語ばかりに
+  // ならないようにする（入門の新出の混ぜ方は下の W で調整する）。
+  // 上級は推し活用単語を含まないので、そのまま上級表現だけにする。
   const conf = {
-    '入門': {cats:['挨拶・基本','推し活・K-POP'], grammar:['入門'], native:[0,16], practice:['入門']},
-    '初級': {cats:['日常','食べ物','旅行','推し活・K-POP','挨拶・基本'], grammar:['初級（TOPIK1-2）','入門'], native:[0,36], practice:['初級','入門']},
-    '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','推し活・K-POP','挨拶・基本'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,170], practice:['中級','初級']},
+    '入門': {cats:['挨拶・基本','日常','食べ物','推し活・K-POP'], grammar:['入門'], native:[0,16], practice:['入門']},
+    '初級': {cats:['日常','食べ物','旅行','挨拶・基本','推し活・K-POP'], grammar:['初級（TOPIK1-2）','入門'], native:[0,36], practice:['初級','入門']},
+    '中級': {cats:['感情','学校・仕事','旅行','食べ物','日常','挨拶・基本','推し活・K-POP'], grammar:['中級（TOPIK3-4）','初級（TOPIK1-2）'], native:[16,170], practice:['中級','初級']},
     // 上級は中級以下を混ぜず、入口→中盤→終盤（TOPIK5-6）へ段階的に上げる
     '上級': {cats:['上級表現'], grammar:['上級（TOPIK5-6）'], native:[36,60], practice:['上級']},
-    'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,170], practice:null}
-  }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','推し活・K-POP','感情','学校・仕事','上級表現'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,170], practice:null};
+    'ミックス': {cats:['挨拶・基本','日常','食べ物','旅行','感情','学校・仕事','上級表現','推し活・K-POP'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,170], practice:null}
+  }[level] || {cats:['挨拶・基本','日常','食べ物','旅行','感情','学校・仕事','上級表現','推し活・K-POP'], grammar:['入門','初級（TOPIK1-2）','中級（TOPIK3-4）','上級（TOPIK5-6）'], native:[0,170], practice:null};
   // 学習順序を意識した並び（カテゴリ順→上級段階→データ順）。
   // 上級の新出は入口から取り、進むにつれて終盤（TOPIK5-6）へ上がる。
   const ordered = (pool, rank) => pool.map((item,i)=>({item,i}))
@@ -7526,7 +7591,20 @@ function buildLesson(level, opts = {}){
       .sort((a,b)=>masteredRank(kind,a)-masteredRank(kind,b) ||
         (level==='上級' ? advStageOf(a)-advStageOf(b) : 0) || seenTs(kind,a)-seenTs(kind,b))
   });
-  const W = split('word', wordPool), G = split('grammar', grammarPool), N = split('native', nativePool);
+  const Wraw = split('word', wordPool), G = split('grammar', grammarPool), N = split('native', nativePool);
+  // 日常単語を推し活用単語より優先する。新出はカテゴリ順で日常
+  // 単語が先に来るが、入門だけは推し活用単語が入門の完璧判定の
+  // 対象なので、2レッスンに1回だけ2つ目の新出単語を推し活用
+  // 単語にして日常3 : 推し活1を保ち、推し活用単語が定期的に出て
+  // 完璧になれる形を保つ。復習は3レッスンに1回だけ推し活用単語を
+  // 先に出し、それ以外は日常単語の復習を先に出す。
+  const isOshiWord = w => w.cat === LESSON_OSHI_WORD_CAT;
+  const W = {
+    fresh: orderLessonFreshWords(Wraw.fresh, isOshiWord,
+      opts.lessonsDone || 0, level === '入門'),
+    review: orderLessonReviewWords(Wraw.review, isOshiWord,
+      w => masteredRank('word', w), opts.lessonsDone || 0)
+  };
   // 新出は3つまで: 単語2つ＋文法かネイティブ表現1つ（レッスンごとに交互）。
   // 足りない種類はほかの種類で補う。
   const preferGrammar = (opts.lessonsDone || 0) % 2 === 0;
