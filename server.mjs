@@ -1824,15 +1824,32 @@ function boardValidateText(text){
   if(PERSONAL_PATTERNS.some(p => p.test(t))) return {error:'personal', message:'電話番号・メール・SNSのID・URLなどの個人情報は投稿できません。'};
   return {text:t};
 }
-function boardRateLimited(key){
+function boardRateLimited(key, gapMs = 8_000, maxPerMin = 6){
   const now = Date.now();
   const arr = (boardRate.get(key) || []).filter(t => now - t < 60_000);
-  if(arr.length && now - arr[arr.length-1] < 8_000) return '少し待ってから投稿してください。';
-  if(arr.length >= 6) return '投稿が多すぎます。1分ほど待ってください。';
+  if(arr.length && now - arr[arr.length-1] < gapMs) return '少し待ってから投稿してください。';
+  if(arr.length >= maxPerMin) return '投稿が多すぎます。1分ほど待ってください。';
   arr.push(now);
   boardRate.set(key, arr);
   if(boardRate.size > 2000){ let n = 500; for(const k of boardRate.keys()){ boardRate.delete(k); if(--n <= 0) break; } }
   return '';
+}
+// 2026-12-26 flood: ~50 near-identical posts (same text + a changing
+// number, each with a fresh clientId) filled the board's first page.
+// Per-client rate limits cannot see that, so also cap per-IP posting
+// and reject a normalized text that already flooded the last 10
+// minutes. Short greetings are exempt (many people legitimately post
+// the same short phrase).
+function boardDuplicateFlood(text){
+  const norm = t => String(t || '').replace(/[\d\s]+/g, '');
+  const target = norm(text);
+  if([...target].length < 8) return false;
+  const since = Date.now() - 600_000;
+  let count = 0;
+  for(const p of boardPosts){
+    if(p.createdAt >= since && norm(p.text) === target && ++count >= 5) return true;
+  }
+  return false;
 }
 async function readJsonBody(req, limit = 96 * 1024){
   const chunks = []; let total = 0;
@@ -2034,8 +2051,10 @@ async function handleBoard(req, res, url){
     if(v.error) return sendJson(res, 400, v);
     const meta = boardCleanMeta(body);
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || '';
-    const limited = boardRateLimited(ip + '|' + meta.clientId);
+    const limited = boardRateLimited(ip + '|' + meta.clientId)
+      || boardRateLimited('ip:' + ip, 1_500, 15);
     if(limited) return sendJson(res, 429, {error:'rate', message:limited});
+    if(boardDuplicateFlood(v.text)) return sendJson(res, 429, {error:'rate', message:'同じ内容の投稿が続いています。少し待ってください。'});
     const profile = boardSaveProfile(body, meta);
     const post = {id:'p'+(++boardSeq)+'-'+Date.now().toString(36), ...meta, authorId:meta.clientId,
       mini:profile ? profile.mini : '', xp:profile ? profile.xp : 0, level:profile ? profile.level : 1, streak:profile ? profile.streak : 0,
@@ -2066,7 +2085,8 @@ async function handleBoard(req, res, url){
     if(v.error) return sendJson(res, 400, v);
     if(post.replies.length >= BOARD_MAX_REPLIES) return sendJson(res, 400, {error:'full', message:'返信が多すぎます。新しい投稿をしてみてください。'});
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || '';
-    const limited = boardRateLimited(ip + '|' + meta.clientId);
+    const limited = boardRateLimited(ip + '|' + meta.clientId)
+      || boardRateLimited('ip:' + ip, 1_500, 15);
     if(limited) return sendJson(res, 429, {error:'rate', message:limited});
     const profile = boardSaveProfile(body, meta);
     const reply = {id:'r'+(++boardSeq)+'-'+Date.now().toString(36), ...meta, authorId:meta.clientId,
